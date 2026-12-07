@@ -1,24 +1,33 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import Icon from '../../../components/ui/Icon';
 import '../auth.css';
 
-const roles = [
-  ['Admin', 'shield', 'Manage your entire gym'],
-  ['Receptionist', 'members', 'Members, memberships and check-ins'],
-  ['Trainer', 'trainers', 'Draft timetables and submit reports'],
-  ['Accountant', 'payments', 'Payments, expenses and reports'],
-];
-
 export default function LoginPage() {
-  const [role, setRole] = useState('Admin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const { login } = useAuth();
-  function submit(event) {
+  const { login, recoverable, error: sessionError } = useAuth();
+
+  async function submit(event) {
     event.preventDefault();
-    try { login(role); location.hash = '/dashboard'; }
-    catch (error) { setError(error.message || 'Unable to start your session.'); }
+    if (submitting) return;
+    setError('');
+    setSubmitting(true);
+    try {
+      await login({ email: email.trim(), password });
+      setEmail('');
+      setPassword('');
+      location.hash = '/dashboard';
+    } catch (loginError) {
+      setPassword('');
+      setError(loginError?.status === 401 ? 'Invalid email or password.' : 'Unable to sign in. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   }
+
   return <main className="auth-screen">
     <section className="auth-story" aria-label="IronPulse Fitness">
       <div className="auth-logo"><span className="brand-mark"><Icon name="trainers" size={26} /></span>IRON<span>PULSE</span></div>
@@ -26,13 +35,16 @@ export default function LoginPage() {
       <div className="auth-story-footer"><span>IRONPULSE FITNESS</span><span>Yangon · Myanmar</span></div>
     </section>
     <section className="auth-entry"><div className="auth-card">
-      <span className="auth-badge"><span />DEMO WORKSPACE</span>
+      <span className="auth-badge"><span />SECURE WORKSPACE</span>
       {location.hash === '#/signed-out' && <div className="auth-signed-out" role="status">You’re signed out. See you next session.</div>}
-      <h2>Welcome back.</h2><p>Choose your role to explore your workspace.</p>
-      <form onSubmit={submit}><fieldset className="auth-roles"><legend>Continue as</legend>{roles.map(([name, icon, description]) => <label className={'auth-role' + (role === name ? ' selected' : '')} key={name}><input type="radio" name="role" value={name} checked={role === name} onChange={() => {setRole(name); setError('');}} /><span className="auth-role-icon"><Icon name={icon} size={21} /></span><span className="auth-role-copy"><strong>{name}</strong><small>{description}</small></span><span className="auth-radio" aria-hidden="true" /></label>)}</fieldset>
-      <div className="auth-account"><span className="avatar">{role === 'Admin' ? 'AM' : role.slice(0,2)}</span><div><strong>{role === 'Admin' ? 'Alex Morgan' : role + ' Demo'}</strong><small>{role} workspace</small></div></div>
-      {error && <p className="alert" role="alert">{error}</p>}<button className="button primary full auth-submit" type="submit">Sign in as {role}<Icon name="chevron" size={18} /></button></form>
-      <p className="auth-demo-note"><Icon name="shield" size={17} /><span>Demo access · No password required.<br />Sample data stays in this browser. Use sample information only.</span></p>
+      <h2>Welcome back.</h2><p>Sign in to continue to your workspace.</p>
+      <form onSubmit={submit} className="auth-form">
+        <label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" required disabled={submitting} /></label>
+        <label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" minLength="8" maxLength="128" required disabled={submitting} /></label>
+        {(error || (recoverable && sessionError)) && <p className="alert" role="alert">{error || 'Unable to restore your session. You can sign in again.'}</p>}
+        <button className="button primary full auth-submit" type="submit" disabled={submitting}>{submitting ? 'Signing in…' : 'Sign in'}<Icon name="chevron" size={18} /></button>
+      </form>
+      <p className="auth-demo-note"><Icon name="shield" size={17} /><span>Your account permissions are verified by the server.<br />Use your staff account credentials.</span></p>
     </div><p className="auth-entry-footer">One workspace. A stronger everyday.</p></section>
   </main>;
 }
