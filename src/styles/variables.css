@@ -1,0 +1,14 @@
+:root {
+  font-family: Inter, "Segoe UI", sans-serif;
+  color: #f5f5f6;
+  background: #0d0e11;
+  font-synthesis: none;
+  --bg: #0d0e11;
+  --panel: #16171c;
+  --border: #292b33;
+  --muted: #989ba8;
+  --red: #ef3648;
+  --green: #6cdbad;
+  --radius: 16px;
+  color-scheme: dark;
+}

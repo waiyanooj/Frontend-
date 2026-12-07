@@ -1,0 +1,1 @@
+import Icon from '../../../components/ui/Icon';export default function SummaryCard({title,value,detail,icon,accent}){return <article className={'stat-card '+(accent?'accent':'')}><div className="stat-label">{title}<span className="stat-icon"><Icon name={icon}/></span></div><div className="stat-value">{value}</div><div className="stat-detail">{detail}</div></article>}

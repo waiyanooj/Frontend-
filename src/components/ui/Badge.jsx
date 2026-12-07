@@ -1,0 +1,1 @@
+export default function Badge({children}){const tone=/^(active|paid|completed|available|confirmed)$/i.test(children)?'green':/expired|cancelled|maintenance|failed/i.test(children)?'red':'amber';return <span className={`badge ${tone}`}>{children}</span>}

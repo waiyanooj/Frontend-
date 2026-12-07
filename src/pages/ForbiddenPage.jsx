@@ -1,0 +1,1 @@
+export default function ForbiddenPage(){return <div className="empty-state"><span className="eyebrow">403 · ACCESS RESTRICTED</span><h1>This space is restricted.</h1><p>Your role does not have permission to view this feature.</p><a className="button primary" href="#/dashboard">Back to overview</a></div>}

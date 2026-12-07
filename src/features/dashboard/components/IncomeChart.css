@@ -1,0 +1,61 @@
+﻿.revenue-line-chart {
+  padding: 20px 24px 14px;
+}
+
+.revenue-line-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.revenue-axis-label,
+.revenue-axis-unit {
+  fill: var(--muted);
+  font-size: 11px;
+  font-family: inherit;
+}
+
+.revenue-axis-unit {
+  font-size: 9px;
+  letter-spacing: 1px;
+}
+
+.revenue-grid {
+  stroke: var(--border);
+  stroke-dasharray: 3 5;
+  vector-effect: non-scaling-stroke;
+}
+
+.revenue-line {
+  fill: none;
+  stroke: var(--red);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.revenue-point {
+  fill: var(--panel);
+  stroke: #ff6373;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.revenue-point:hover {
+  fill: #ff6373;
+  r: 6px;
+}
+
+.chart-panel .chart-legend i {
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+@media (max-width: 600px) {
+  .revenue-line-chart {
+    padding: 20px 12px 12px;
+  }
+}

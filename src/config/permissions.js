@@ -1,0 +1,3 @@
+export const permissions={Admin:['*'],Receptionist:['dashboard','members','subscriptions','plans','payments','attendance','classes','trainers','notifications'],Trainer:['dashboard','classes','trainers','notifications'],Accountant:['dashboard','payments','expenses','categories','reports','payment-report','notifications']};
+export function canAccess(role,feature){return !!permissions[role]?.some(p=>p==='*'||p===feature)}
+export function canWrite(role,feature){return canAccess(role,feature)&&!(role==='Receptionist'&&['plans','trainers'].includes(feature))&&!(role==='Trainer'&&feature==='trainers')}

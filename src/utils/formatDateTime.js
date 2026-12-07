@@ -1,0 +1,1 @@
+export const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Rangoon',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());export default function formatDateTime(value){if(!value)return '—';return new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Rangoon'}).format(new Date(value))}
