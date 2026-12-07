@@ -8,6 +8,9 @@ export const navigation = [
       ["plans", "Membership plans"],
       ["attendance", "Check-in & attendance"],
       ["classes", "Class schedule"],
+      ["class-attendance", "Class attendance"],
+      ["daily-passes", "Daily passes"],
+      ["pass-sales", "Pass sales"],
     ],
   },
   {
@@ -26,6 +29,9 @@ export const navigation = [
     items: [
       ["trainers", "Trainers"],
       ["staff", "Staff"],
+      ["staff-attendance", "Staff attendance"],
+      ["staff-reports", "Staff reports"],
+      ["announcements", "Announcements"],
       ["equipment", "Equipment"],
       ["users", "User access"],
       ["notifications", "Notifications"],

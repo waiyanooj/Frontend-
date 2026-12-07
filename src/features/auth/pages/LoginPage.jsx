@@ -6,7 +6,7 @@ import '../auth.css';
 const roles = [
   ['Admin', 'shield', 'Manage your entire gym'],
   ['Receptionist', 'members', 'Members, memberships and check-ins'],
-  ['Trainer', 'trainers', 'Classes, bookings and attendance'],
+  ['Trainer', 'trainers', 'Draft timetables and submit reports'],
   ['Accountant', 'payments', 'Payments, expenses and reports'],
 ];
 
@@ -17,7 +17,7 @@ export default function LoginPage() {
   function submit(event) {
     event.preventDefault();
     try { login(role); location.hash = '/dashboard'; }
-    catch { setError('Unable to start your session. Allow browser storage and try again.'); }
+    catch (error) { setError(error.message || 'Unable to start your session.'); }
   }
   return <main className="auth-screen">
     <section className="auth-story" aria-label="IronPulse Fitness">

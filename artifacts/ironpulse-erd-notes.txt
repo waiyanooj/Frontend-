@@ -1,0 +1,18 @@
+IronPulse ERD - reverse engineered frontend logical model
+
+Scope: 15 collections from src/lib/demoData.js. This is not a verified database schema. The app stores records in localStorage (src/lib/dataStore.jsx); PK/FK and types describe a relational interpretation, not database-enforced constraints.
+Fields also sourced from src/lib/resourceConfig.js, src/components/common/ResourcePage.jsx, src/lib/subscriptionRules.js, src/features/attendance/pages/CheckInPage.jsx and src/features/notifications/pages/NotificationListPage.jsx.
+
+UK labels reflect case-insensitive duplicate checks in ResourcePage: plans.name, promotions.code, users.email, categories.name and trainers.staff_id. Database implementation should preserve the intended case-insensitive uniqueness. Member code uniqueness and payment idempotency uniqueness are recommended but not enforced here.
+All relationships are non-identifying because child records have independent IDs. Optional promotion and attendance subscription references are explicit in the code. Staff has zero or one trainer because staff_id uniqueness is checked by the UI.
+Seed records omit some fields added by creation flows, including subscription snapshots/audit fields, payment idempotency fields and attendance audit fields. Requiredness must be decided during migration.
+
+Review findings:
+1. AuthProvider generates numeric auth_id from role order (1-4), but users IDs are strings US-1 etc. No persisted auth identity entity or verified mapping exists. Therefore users and notifications are intentionally disconnected, and created_by, received_by, checked_in_by, checked_out_by, exception_authorized_by and recipient_auth_id are not marked FK. Before backend implementation, map these to real stable user IDs; do not rely on role position.
+2. No staff-user foreign key exists. Matching email addresses are not a declared relationship.
+3. Attendance records gym visits, with no class_id or booking_id. Do not interpret it as class attendance.
+4. Bookings are evidenced by demoData only; some feature/API files are empty placeholders. Membership eligibility, class capacity and duplicate booking enforcement must be specified for a backend.
+5. Equipment has no declared relation to expenses or categories. Reports/dashboard are derived views, not independent tables.
+6. Outstanding balance is derived from subscription final_price minus payments (subscriptionRules.js), not a stored entity/column. Promotion/plan snapshot fields preserve purchase-time terms.
+
+Backend recommendations (not existing implementation): add FK constraints, stable authentication identity mapping, unique member_code and payment idempotency_key, booking uniqueness policy, positive monetary/duration checks and date-order checks. Require attendance subscription to belong to the same member, and enforce exception authorization and one open visit per member server-side. Preserve historical subscriptions when plans/promotions change.

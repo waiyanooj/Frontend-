@@ -1,3 +1,5 @@
+import OperationsPage from '../features/operations/OperationsPage';
+import ReceiptPage from '../features/payments/pages/ReceiptPage';
 import { useSyncExternalStore } from "react";
 import MemberListPage from "../features/members/pages/MemberListPage";
 import PlanListPage from "../features/plans/pages/PlanListPage";
@@ -21,6 +23,8 @@ import DashboardLayout from "../layouts/DashboardLayout";
 import { navigation } from "../config/navigation";
 import { useData } from "../lib/useData";
 const pages = {
+  ...Object.fromEntries(['daily-passes','pass-sales','staff-attendance','class-attendance','staff-reports','announcements'].map(feature=>[feature,()=> <OperationsPage feature={feature}/>])),
+  receipt: ReceiptPage,
   members: MemberListPage,
   plans: PlanListPage,
   subscriptions: SubscriptionListPage,
@@ -60,7 +64,7 @@ export default function Router() {
         </div>
       )}
       {Page ? (
-        <RequirePermission feature={route}>
+        <RequirePermission feature={route==='receipt'?'payments':route}>
           <Page key={route} />
         </RequirePermission>
       ) : (

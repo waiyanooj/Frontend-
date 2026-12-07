@@ -1,0 +1,154 @@
+erDiagram
+ direction LR
+ members ||..o{ subscriptions : "holds"
+ plans ||..o{ subscriptions : "defines"
+ promotions |o..o{ subscriptions : "discounts"
+ subscriptions ||..o{ payments : "receives"
+ members ||..o{ attendance : "visits"
+ subscriptions |o..o{ attendance : "permits"
+ staff ||..o| trainers : "trainer profile"
+ trainers ||..o{ classes : "teaches"
+ classes ||..o{ bookings : "has"
+ members ||..o{ bookings : "books"
+ categories ||..o{ expenses : "categorizes"
+ members {
+ string id PK
+ string member_code
+ string full_name
+ string phone
+ string email
+ string address
+ date joined_on
+ string status
+ }
+ plans {
+ string id PK
+ string name UK
+ int duration_months
+ decimal price
+ string currency
+ string description
+ string status
+ }
+ subscriptions {
+ string id PK
+ string member_id FK
+ string plan_id FK
+ string promotion_id FK "Nullable"
+ date start_date
+ date end_date
+ string plan_name_snapshot
+ int duration_months_snapshot
+ decimal base_price
+ decimal discount_amount
+ decimal final_price
+ string currency
+ string promotion_code_snapshot
+ string discount_type_snapshot
+ decimal discount_value_snapshot
+ int created_by "Unresolved auth identity"
+ }
+ payments {
+ string id PK
+ string subscription_id FK
+ decimal amount
+ string currency
+ string method
+ string provider
+ datetime paid_at
+ int received_by "Unresolved auth identity"
+ string reference_no
+ string note
+ string idempotency_key
+ }
+ attendance {
+ string id PK
+ string member_id FK
+ string subscription_id FK "Null for exception entry"
+ datetime check_in_at
+ datetime check_out_at
+ string entry_type
+ int checked_in_by "Unresolved auth identity"
+ int checked_out_by "Nullable auth identity"
+ int exception_authorized_by "Nullable auth identity"
+ string exception_reason
+ }
+ staff {
+ string id PK
+ string full_name
+ string position
+ string phone
+ string contact_email
+ date hire_date
+ string status
+ }
+ trainers {
+ string id PK
+ string staff_id FK, UK
+ string specialty
+ string bio
+ string status
+ }
+ classes {
+ string id PK
+ string trainer_id FK
+ string name
+ datetime starts_at
+ datetime ends_at
+ int capacity
+ string location
+ string status
+ }
+ bookings {
+ string id PK
+ string class_id FK
+ string member_id FK
+ string status
+ }
+ categories {
+ string id PK
+ string name UK
+ string status
+ }
+ expenses {
+ string id PK
+ string category_id FK
+ decimal amount
+ string currency
+ date expense_date
+ string description
+ }
+ promotions {
+ string id PK
+ string code UK
+ string name
+ string discount_type
+ decimal discount_value
+ date valid_from
+ date valid_until
+ string status
+ }
+ equipment {
+ string id PK
+ string name
+ int quantity
+ string condition_status
+ date last_maintenance_on
+ date next_maintenance_on
+ string notes
+ }
+ users {
+ string id PK
+ string email UK
+ string role
+ string status
+ }
+ notifications {
+ string id PK
+ int recipient_auth_id "Unresolved auth identity"
+ string type
+ string message
+ bool is_read
+ datetime read_at
+ }
+
