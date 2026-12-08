@@ -41,13 +41,22 @@ function createSnapshot(status, { user = null, error = null, recoverable = false
   return { status, user, error, recoverable };
 }
 
+export class ObsoleteSessionError extends Error {
+  constructor() {
+    super('The protected operation belongs to an obsolete session.');
+    this.name = 'ObsoleteSessionError';
+    this.code = 'SESSION_OBSOLETE';
+  }
+}
+
 export function createSessionManager({
   authApi: api = authApi,
   BroadcastChannelImpl = typeof window === 'undefined' ? null : globalThis.BroadcastChannel,
   lockManager = typeof window === 'undefined' ? null : globalThis.navigator?.locks,
 } = {}) {
   let accessToken = null;
-  let snapshot = createSnapshot('unauthenticated');
+  let sessionVersion = 0;
+  let snapshot = { ...createSnapshot('unauthenticated'), sessionVersion };
   let generation = 0;
   let initialization = null;
   let refresh = null;
@@ -66,70 +75,117 @@ export function createSessionManager({
   }
 
   function setSnapshot(next) {
-    snapshot = next;
+    snapshot = { ...next, sessionVersion };
     publish();
   }
 
-  function invalidate({ error = null, recoverable = false } = {}) {
+  function sameAuthorization(first, second) {
+    return first?.id === second?.id
+      && first?.roleId === second?.roleId
+      && first?.role === second?.role;
+  }
+
+  function captureAuthenticatedScope() {
+    if (snapshot.status !== 'authenticated' || !accessToken) return null;
+    return { sessionVersion, user: snapshot.user };
+  }
+
+  function isCurrentAuthenticatedScope(scope) {
+    return Boolean(
+      scope
+      && snapshot.status === 'authenticated'
+      && sessionVersion === scope.sessionVersion
+      && sameAuthorization(snapshot.user, scope.user),
+    );
+  }
+
+  function assertCurrentAuthenticatedScope(scope) {
+    if (!isCurrentAuthenticatedScope(scope)) throw new ObsoleteSessionError();
+  }
+
+  function isCurrentRefreshContext(context) {
+    if (generation !== context.generation || sessionVersion !== context.sessionVersion) return false;
+    return context.scope
+      ? isCurrentAuthenticatedScope(context.scope)
+      : snapshot.status === 'initializing';
+  }
+
+  function invalidate({ error = null, recoverable = false, status = 'unauthenticated' } = {}) {
     generation += 1;
+    sessionVersion += 1;
     accessToken = null;
-    setSnapshot(createSnapshot('unauthenticated', { error, recoverable }));
+    setSnapshot(createSnapshot(status, { error, recoverable }));
   }
 
   function acceptAuthentication(result) {
     const authentication = normalizeAuthentication(result);
+    const establishesSession = snapshot.status !== 'authenticated';
+    const authorizationChanged = !establishesSession && !sameAuthorization(snapshot.user, authentication.user);
     accessToken = authentication.accessToken;
     generation += 1;
+    if (establishesSession || authorizationChanged) sessionVersion += 1;
     setSnapshot(createSnapshot('authenticated', { user: authentication.user }));
     return snapshot;
   }
 
-  async function refreshSession(expectedGeneration) {
-    if (refresh) return refresh;
+  async function refreshSession(context) {
+    if (!isCurrentRefreshContext(context)) throw new ObsoleteSessionError();
+    if (refresh?.sessionVersion === context.sessionVersion) return refresh.promise;
 
-    refresh = (async () => {
+    const refreshRecord = { sessionVersion: context.sessionVersion, promise: null };
+    refreshRecord.promise = (async () => {
       try {
         const { authentication, currentUser } = await withAuthCookieLock(async () => {
+          if (!isCurrentRefreshContext(context)) throw new ObsoleteSessionError();
           const refreshedAuthentication = normalizeAuthentication(await api.refresh());
+          if (!isCurrentRefreshContext(context)) throw new ObsoleteSessionError();
           return {
             authentication: refreshedAuthentication,
             currentUser: normalizeUser(await api.getCurrentUser(refreshedAuthentication.accessToken)),
           };
         });
+        if (!isCurrentRefreshContext(context)) throw new ObsoleteSessionError();
         if (
           currentUser.id !== authentication.user.id
           || currentUser.roleId !== authentication.user.roleId
+          || currentUser.role !== authentication.user.role
         ) {
           throw new TypeError('The authentication response is inconsistent.');
         }
-        if (expectedGeneration !== generation) return null;
+        if (context.scope && currentUser.id !== context.scope.user.id) {
+          invalidate();
+          throw new TypeError('The authenticated identity changed during refresh.');
+        }
+        const establishesSession = snapshot.status !== 'authenticated';
+        const authorizationChanged = context.scope && !sameAuthorization(currentUser, context.scope.user);
         accessToken = authentication.accessToken;
         generation += 1;
+        if (establishesSession || authorizationChanged) sessionVersion += 1;
         setSnapshot(createSnapshot('authenticated', { user: currentUser }));
         return { accessToken, user: currentUser };
       } catch (error) {
-        if (expectedGeneration === generation) {
+        if (error instanceof ObsoleteSessionError) throw error;
+        if (isCurrentRefreshContext(context)) {
           if (isUnauthorized(error)) {
             invalidate();
           } else {
-            accessToken = null;
-            setSnapshot(createSnapshot('error', { error, recoverable: true }));
+            invalidate({ error, recoverable: true, status: 'error' });
           }
         }
         throw error;
       } finally {
-        refresh = null;
+        if (refresh === refreshRecord) refresh = null;
       }
     })();
-
-    return refresh;
+    refresh = refreshRecord;
+    return refreshRecord.promise;
   }
 
   async function initialize() {
     if (initialization) return initialization;
-    const expectedGeneration = generation;
+    const context = { generation, sessionVersion, scope: null };
     setSnapshot(createSnapshot('initializing'));
-    initialization = refreshSession(expectedGeneration)
+    initialization = refreshSession(context)
       .then(() => snapshot)
       .catch(() => snapshot)
       .finally(() => { initialization = null; });
@@ -137,35 +193,48 @@ export function createSessionManager({
   }
 
   async function login(credentials, { signal } = {}) {
-    generation += 1;
+    invalidate();
     const expectedGeneration = generation;
-    accessToken = null;
-    setSnapshot(createSnapshot('unauthenticated'));
-    const authentication = await withAuthCookieLock(() => api.login(credentials, { signal }));
-    if (expectedGeneration !== generation) return snapshot;
+    const authentication = await withAuthCookieLock(() => (
+      expectedGeneration === generation ? api.login(credentials, { signal }) : null
+    ));
+    if (!authentication || expectedGeneration !== generation) return snapshot;
     const accepted = acceptAuthentication(authentication);
     channel?.postMessage({ type: 'session-changed' });
     return accepted;
   }
 
   async function withAccessToken(operation, { signal } = {}) {
+    const scope = captureAuthenticatedScope();
     const initialToken = accessToken;
-    if (!initialToken) throw new ApiHttpError({ status: 401, code: 'AUTHENTICATION_REQUIRED', message: 'Authentication is required.' });
+    if (!scope || !initialToken) throw new ApiHttpError({ status: 401, code: 'AUTHENTICATION_REQUIRED', message: 'Authentication is required.' });
+
+    const execute = async (token) => {
+      assertCurrentAuthenticatedScope(scope);
+      const result = await operation(token, signal);
+      assertCurrentAuthenticatedScope(scope);
+      return result;
+    };
 
     try {
-      return await operation(initialToken, signal);
+      return await execute(initialToken);
     } catch (error) {
+      if (error instanceof ObsoleteSessionError) throw error;
       if (!isUnauthorized(error) || signal?.aborted) throw error;
 
+      assertCurrentAuthenticatedScope(scope);
+
       if (accessToken && accessToken !== initialToken) {
-        return operation(accessToken, signal);
+        return execute(accessToken);
       }
 
       try {
-        const refreshed = await refreshSession(generation);
+        const refreshed = await refreshSession({ generation, sessionVersion: scope.sessionVersion, scope });
+        assertCurrentAuthenticatedScope(scope);
         if (!refreshed?.accessToken || signal?.aborted) throw error;
-        return operation(refreshed.accessToken, signal);
-      } catch {
+        return execute(refreshed.accessToken);
+      } catch (recoveryError) {
+        if (recoveryError instanceof ObsoleteSessionError || recoveryError instanceof TypeError) throw recoveryError;
         throw error;
       }
     }
@@ -175,7 +244,9 @@ export function createSessionManager({
     invalidate();
     const expectedGeneration = generation;
     try {
-      const result = await withAuthCookieLock(() => api.logout());
+      const result = await withAuthCookieLock(() => (
+        expectedGeneration === generation ? api.logout() : null
+      ));
       channel?.postMessage({ type: 'logout' });
       return result;
     } catch (error) {
@@ -191,7 +262,9 @@ export function createSessionManager({
     invalidate();
     const expectedGeneration = generation;
     try {
-      const result = await withAuthCookieLock(() => api.logoutAll(token));
+      const result = await withAuthCookieLock(() => (
+        expectedGeneration === generation ? api.logoutAll(token) : null
+      ));
       channel?.postMessage({ type: 'logout' });
       return result;
     } catch (error) {
@@ -208,9 +281,11 @@ export function createSessionManager({
 
   return {
     acceptAuthentication,
+    captureAuthenticatedScope,
     getAccessToken: () => accessToken,
     getSnapshot: () => snapshot,
     initialize,
+    isCurrentAuthenticatedScope,
     login,
     logout,
     logoutAll,

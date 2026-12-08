@@ -14,3 +14,6 @@
  body:has(.payment-receipt) .payment-receipt { position:absolute; left:0; top:0; width:100%; border:0; box-shadow:none; }
  body:has(.payment-receipt) .payment-receipt button { display:none; }
 }
+
+/* Shared opt-in wide dialog variant; feature-specific form rules live with their features. */
+dialog.modal-wide { width:min(720px,calc(100% - 32px)); overflow:auto; }

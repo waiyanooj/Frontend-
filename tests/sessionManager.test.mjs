@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApiHttpError, ApiNetworkError } from '../src/lib/httpClient.js';
-import { createSessionManager } from '../src/features/auth/session/sessionManager.js';
+import { ObsoleteSessionError, createSessionManager } from '../src/features/auth/session/sessionManager.js';
 
 const authResult = {
   accessToken: 'access-token',
@@ -10,6 +10,22 @@ const authResult = {
 
 function unauthorized() {
   return new ApiHttpError({ status: 401, code: 'AUTHENTICATION_REQUIRED', message: 'Authentication is required.' });
+}
+
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((promiseResolve, promiseReject) => {
+    resolve = promiseResolve;
+    reject = promiseReject;
+  });
+  return { promise, resolve, reject };
+}
+
+async function flushAsyncWork() {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
 }
 
 function createExclusiveLockManager() {
@@ -154,7 +170,7 @@ test('concurrent 401 requests share one refresh and delayed stale failures reuse
     if (secondCalls++ === 0) throw unauthorized();
     return 'second retried';
   });
-  await Promise.resolve();
+  await flushAsyncWork();
   resolveRefresh();
   assert.deepEqual(await Promise.all([first, second]), ['first retried', 'second retried']);
   assert.equal(refreshCount, 1);
@@ -185,6 +201,26 @@ test('session manager does not refresh 403 responses or retry a request more tha
   await assert.rejects(() => manager.withAccessToken(async () => { throw forbidden; }), (error) => error === forbidden);
   await assert.rejects(() => manager.withAccessToken(async () => { throw unauthorized(); }), (error) => error.status === 401);
   assert.equal(refreshCount, 1);
+});
+
+test('session cache scope rotates at authentication boundaries but not ordinary token refresh', async () => {
+  const manager = createSessionManager({
+    authApi: {
+      refresh: async () => ({ ...authResult, accessToken: 'refreshed-token' }),
+      getCurrentUser: async () => authResult.user,
+      logout: async () => ({ message: 'Logged out.' }),
+    },
+  });
+  manager.acceptAuthentication(authResult);
+  const authenticatedScope = manager.getSnapshot().sessionVersion;
+  let attempts = 0;
+  await manager.withAccessToken(async () => {
+    if (attempts++ === 0) throw unauthorized();
+    return 'retried';
+  });
+  assert.equal(manager.getSnapshot().sessionVersion, authenticatedScope);
+  await manager.logout();
+  assert.notEqual(manager.getSnapshot().sessionVersion, authenticatedScope);
 });
 
 test('session manager does not refresh canceled requests or use browser storage for credentials', async () => {
@@ -247,7 +283,7 @@ test('a stale logout failure cannot overwrite newer authentication state', async
   });
   manager.acceptAuthentication(authResult);
   const logout = manager.logout();
-  await Promise.resolve();
+  await flushAsyncWork();
   manager.acceptAuthentication({ ...authResult, accessToken: 'newer-token' });
   rejectLogout(new Error('offline'));
 
@@ -275,4 +311,184 @@ test('session manager coalesces duplicate initialization and validates login/log
   await manager.login({ email: 'staff@example.test', password: 'password123' });
   await manager.logoutAll();
   assert.equal(manager.getSnapshot().status, 'unauthenticated');
+});
+
+test('a delayed 401 from account A cannot retry with account B credentials', async () => {
+  const delayedFailure = deferred();
+  const calls = [];
+  const accountB = { ...authResult, accessToken: 'account-b-token', user: { ...authResult.user, userId: 22, email: 'other@example.test' } };
+  const manager = createSessionManager({
+    authApi: {
+      login: async () => accountB,
+      logout: async () => ({ message: 'Logged out.' }),
+      refresh: async () => { throw new Error('obsolete operations must not refresh'); },
+    },
+  });
+  manager.acceptAuthentication({ ...authResult, accessToken: 'account-a-token' });
+  const operation = manager.withAccessToken((token) => {
+    calls.push(token);
+    return delayedFailure.promise;
+  });
+
+  await manager.logout();
+  await manager.login({ email: 'other@example.test', password: 'password123' });
+  delayedFailure.reject(unauthorized());
+
+  await assert.rejects(() => operation, (error) => error instanceof ObsoleteSessionError);
+  assert.deepEqual(calls, ['account-a-token']);
+  assert.equal(manager.getSnapshot().user.id, 22);
+});
+
+test('a delayed 401 after logout cannot refresh or restore authentication', async () => {
+  const delayedFailure = deferred();
+  let refreshes = 0;
+  const manager = createSessionManager({
+    authApi: {
+      logout: async () => ({ message: 'Logged out.' }),
+      refresh: async () => { refreshes += 1; return authResult; },
+      getCurrentUser: async () => authResult.user,
+    },
+  });
+  manager.acceptAuthentication(authResult);
+  const operation = manager.withAccessToken(() => delayedFailure.promise);
+
+  await manager.logout();
+  delayedFailure.reject(unauthorized());
+
+  await assert.rejects(() => operation, (error) => error instanceof ObsoleteSessionError);
+  assert.equal(refreshes, 0);
+  assert.equal(manager.getSnapshot().status, 'unauthenticated');
+});
+
+test('a delayed 401 cannot retry after logout and login as the same user', async () => {
+  const delayedFailure = deferred();
+  const calls = [];
+  const manager = createSessionManager({
+    authApi: {
+      login: async () => ({ ...authResult, accessToken: 'new-login-token' }),
+      logout: async () => ({ message: 'Logged out.' }),
+    },
+  });
+  manager.acceptAuthentication({ ...authResult, accessToken: 'old-login-token' });
+  const operation = manager.withAccessToken((token) => {
+    calls.push(token);
+    return delayedFailure.promise;
+  });
+
+  await manager.logout();
+  await manager.login({ email: authResult.user.email, password: 'password123' });
+  delayedFailure.reject(unauthorized());
+
+  await assert.rejects(() => operation, (error) => error instanceof ObsoleteSessionError);
+  assert.deepEqual(calls, ['old-login-token']);
+});
+
+test('cross-tab invalidation rejects an obsolete protected completion', async () => {
+  const BroadcastChannelImpl = createBroadcastChannelClass();
+  const delayedSuccess = deferred();
+  const firstTab = createSessionManager({ BroadcastChannelImpl, authApi: { logout: async () => ({ message: 'Logged out.' }) } });
+  const secondTab = createSessionManager({ BroadcastChannelImpl, authApi: { login: async () => authResult } });
+  firstTab.acceptAuthentication(authResult);
+  const operation = firstTab.withAccessToken(() => delayedSuccess.promise);
+
+  await secondTab.login({ email: authResult.user.email, password: 'password123' });
+  delayedSuccess.resolve('backend mutation already executed');
+
+  await assert.rejects(() => operation, (error) => error instanceof ObsoleteSessionError);
+  assert.equal(firstTab.getSnapshot().status, 'unauthenticated');
+});
+
+test('obsolete refresh cleanup cannot clear a newer session refresh promise', async () => {
+  const refreshes = [];
+  const manager = createSessionManager({
+    lockManager: null,
+    authApi: {
+      refresh: async () => {
+        const next = deferred();
+        refreshes.push(next);
+        return next.promise;
+      },
+      getCurrentUser: async (token) => token.startsWith('b-')
+        ? { userId: 22, email: 'other@example.test', role: { roleId: 3, name: 'Trainer' } }
+        : authResult.user,
+      logout: async () => ({ message: 'Logged out.' }),
+      login: async () => ({ ...authResult, accessToken: 'b-login-token', user: { ...authResult.user, userId: 22, email: 'other@example.test' } }),
+    },
+  });
+  manager.acceptAuthentication({ ...authResult, accessToken: 'a-token' });
+  const accountA = manager.withAccessToken(async () => { throw unauthorized(); });
+  await flushAsyncWork();
+  assert.equal(refreshes.length, 1);
+
+  await manager.logout();
+  await manager.login({ email: 'other@example.test', password: 'password123' });
+  const accountB = manager.withAccessToken(async () => { throw unauthorized(); });
+  await flushAsyncWork();
+  assert.equal(refreshes.length, 2);
+
+  refreshes[0].resolve({ ...authResult, accessToken: 'a-refreshed-token' });
+  await assert.rejects(() => accountA, (error) => error instanceof ObsoleteSessionError);
+
+  const joinsAccountBRefresh = manager.withAccessToken(async () => { throw unauthorized(); });
+  await flushAsyncWork();
+  assert.equal(refreshes.length, 2);
+  refreshes[1].resolve({ ...authResult, accessToken: 'b-refreshed-token', user: { ...authResult.user, userId: 22, email: 'other@example.test' } });
+  await assert.rejects(() => Promise.all([accountB, joinsAccountBRefresh]), (error) => error.status === 401);
+});
+
+test('a refresh queued behind a Web Lock is invalidated before cookie mutation', async () => {
+  const lockManager = createExclusiveLockManager();
+  const blocker = deferred();
+  let refreshes = 0;
+  const manager = createSessionManager({
+    lockManager,
+    authApi: {
+      refresh: async () => { refreshes += 1; return authResult; },
+      getCurrentUser: async () => authResult.user,
+      logout: async () => ({ message: 'Logged out.' }),
+    },
+  });
+  manager.acceptAuthentication(authResult);
+  const heldLock = lockManager.request('ironpulse-auth-cookie-mutation', { mode: 'exclusive' }, () => blocker.promise);
+  const operation = manager.withAccessToken(async () => { throw unauthorized(); });
+  void operation.catch(() => {});
+
+  await flushAsyncWork();
+  const logout = manager.logout();
+  blocker.resolve();
+  await Promise.all([heldLock, logout]);
+
+  await assert.rejects(() => operation, (error) => error instanceof ObsoleteSessionError);
+  assert.equal(refreshes, 0);
+});
+
+test('refreshing with an observed role change rotates the protected session scope', async () => {
+  const admin = { ...authResult, accessToken: 'admin-token', user: { ...authResult.user, role: { roleId: 1, name: 'Admin' } } };
+  const trainer = { ...authResult, accessToken: 'trainer-token' };
+  const manager = createSessionManager({
+    authApi: { refresh: async () => trainer, getCurrentUser: async () => trainer.user },
+  });
+  manager.acceptAuthentication(admin);
+  const before = manager.getSnapshot().sessionVersion;
+  let calls = 0;
+
+  await assert.rejects(() => manager.withAccessToken(async () => {
+    calls += 1;
+    throw unauthorized();
+  }), (error) => error instanceof ObsoleteSessionError);
+  assert.equal(calls, 1);
+  assert.equal(manager.getSnapshot().user.role, 'Trainer');
+  assert.notEqual(manager.getSnapshot().sessionVersion, before);
+});
+
+test('an unexpected refreshed identity invalidates instead of adopting another account', async () => {
+  const otherAccount = { ...authResult, accessToken: 'other-token', user: { ...authResult.user, userId: 22, email: 'other@example.test' } };
+  const manager = createSessionManager({
+    authApi: { refresh: async () => otherAccount, getCurrentUser: async () => otherAccount.user },
+  });
+  manager.acceptAuthentication(authResult);
+
+  await assert.rejects(() => manager.withAccessToken(async () => { throw unauthorized(); }), /identity changed/);
+  assert.equal(manager.getSnapshot().status, 'unauthenticated');
+  assert.equal(manager.getAccessToken(), null);
 });

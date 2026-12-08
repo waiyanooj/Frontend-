@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   ApiHttpError,
   ApiNetworkError,
+  ApiResponseParseError,
   createApiClient,
 } from '../src/lib/httpClient.js';
 import { createAuthApi } from '../src/features/auth/api/authApi.js';
@@ -85,6 +86,31 @@ test('client surfaces HTTP errors with the backend error contract', async () => 
       && error.code === 'FORBIDDEN'
       && error.message === 'You do not have permission to perform this action.',
   );
+});
+
+test('client classifies unreadable successful JSON while retaining the HTTP status', async () => {
+  const client = createApiClient({
+    baseUrl: 'https://api.example.test',
+    fetchImpl: async () => new Response('{', { status: 201, headers: { 'content-type': 'application/json' } }),
+  });
+
+  await assert.rejects(
+    () => client.post('/staff', { json: { fullName: 'Aye Aye' } }),
+    (error) => error instanceof ApiResponseParseError && error.status === 201 && error.code === 'RESPONSE_PARSE_FAILED',
+  );
+});
+
+test('client retains authoritative authorization status when an error body is unreadable', async () => {
+  for (const status of [401, 403]) {
+    const client = createApiClient({
+      baseUrl: 'https://api.example.test',
+      fetchImpl: async () => new Response('{', { status, headers: { 'content-type': 'application/json' } }),
+    });
+    await assert.rejects(
+      () => client.get('/staff'),
+      (error) => error instanceof ApiHttpError && error.status === status && error.code === 'HTTP_ERROR',
+    );
+  }
 });
 
 test('client normalizes network failures without exposing request data', async () => {

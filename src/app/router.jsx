@@ -7,6 +7,7 @@ import SubscriptionListPage from "../features/subscriptions/pages/SubscriptionLi
 import PaymentListPage from "../features/payments/pages/PaymentListPage";
 import TrainerListPage from "../features/trainers/pages/TrainerListPage";
 import StaffListPage from "../features/staff/pages/StaffListPage";
+import StaffDetailsPage from "../features/staff/pages/StaffDetailsPage";
 import UserListPage from "../features/users/pages/UserListPage";
 import EquipmentListPage from "../features/equipment/pages/EquipmentListPage";
 import ExpenseListPage from "../features/expenses/pages/ExpenseListPage";
@@ -22,6 +23,7 @@ import RequirePermission from "../features/auth/guards/RequirePermission";
 import DashboardLayout from "../layouts/DashboardLayout";
 import { navigation } from "../config/navigation";
 import { useData } from "../lib/useData";
+import { resolveAppRoute } from './routeMatcher.js';
 const pages = {
   ...Object.fromEntries(['daily-passes','pass-sales','staff-attendance','class-attendance','staff-reports','announcements'].map(feature=>[feature,()=> <OperationsPage feature={feature}/>])),
   receipt: ReceiptPage,
@@ -51,21 +53,22 @@ const snapshot = () =>
   location.hash.replace(/^#\/?/, "").split("?")[0] || "dashboard";
 export default function Router() {
   const route = useSyncExternalStore(subscribe, snapshot);
+  const { feature, page, staffId } = resolveAppRoute(route);
   const { storageError } = useData();
-  const Page = pages[route];
+  const Page = page === 'staff-detail' ? StaffDetailsPage : pages[page];
   const title =
-    navigation.flatMap((g) => g.items).find(([id]) => id === route)?.[1] ||
+    navigation.flatMap((g) => g.items).find(([id]) => id === feature)?.[1] ||
     "Not found";
   return (
-    <DashboardLayout route={route} title={title}>
+    <DashboardLayout route={feature} title={title}>
       {storageError && (
         <div className="alert" role="status">
           {storageError}
         </div>
       )}
       {Page ? (
-        <RequirePermission feature={route==='receipt'?'payments':route}>
-          <Page key={route} />
+        <RequirePermission feature={feature==='receipt'?'payments':feature}>
+          <Page key={route} staffId={staffId} />
         </RequirePermission>
       ) : (
         <NotFoundPage />
