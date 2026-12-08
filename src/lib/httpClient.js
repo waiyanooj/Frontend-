@@ -22,6 +22,16 @@ export class ApiNetworkError extends Error {
   }
 }
 
+export class ApiResponseParseError extends Error {
+  constructor({ status, cause }) {
+    super('The server returned an unreadable response.');
+    this.name = 'ApiResponseParseError';
+    this.status = status;
+    this.code = 'RESPONSE_PARSE_FAILED';
+    this.cause = cause;
+  }
+}
+
 function assertApiPath(path) {
   if (
     typeof path !== 'string'
@@ -117,7 +127,13 @@ export function createApiClient({ baseUrl = API_BASE_URL, fetchImpl = globalThis
       throw new ApiNetworkError(error);
     }
 
-    const payload = await parseResponse(response, responseType);
+    let payload;
+    try {
+      payload = await parseResponse(response, responseType);
+    } catch (error) {
+      if (!response.ok) throw createHttpError(response.status);
+      throw new ApiResponseParseError({ status: response.status, cause: error });
+    }
     if (!response.ok) throw createHttpError(response.status, payload);
     return payload;
   }

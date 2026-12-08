@@ -17,6 +17,8 @@ export default function AuthProvider({ children }) {
     logout: sessionManager.logout,
     logoutAll: sessionManager.logoutAll,
     withAccessToken: sessionManager.withAccessToken,
+    captureAuthenticatedSession: sessionManager.captureAuthenticatedScope,
+    isCurrentAuthenticatedSession: sessionManager.isCurrentAuthenticatedScope,
   }), [snapshot]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
