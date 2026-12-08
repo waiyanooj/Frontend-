@@ -2,7 +2,8 @@ import OperationsPage from '../features/operations/OperationsPage';
 import ReceiptPage from '../features/payments/pages/ReceiptPage';
 import { useSyncExternalStore } from "react";
 import MemberListPage from "../features/members/pages/MemberListPage";
-import PlanListPage from "../features/plans/pages/PlanListPage";
+import MembershipPlansPage from "../features/plans/pages/MembershipPlansPage";
+import DailyPassesPage from "../features/plans/pages/DailyPassesPage";
 import SubscriptionListPage from "../features/subscriptions/pages/SubscriptionListPage";
 import PaymentListPage from "../features/payments/pages/PaymentListPage";
 import TrainerListPage from "../features/trainers/pages/TrainerListPage";
@@ -22,11 +23,17 @@ import RequirePermission from "../features/auth/guards/RequirePermission";
 import DashboardLayout from "../layouts/DashboardLayout";
 import { navigation } from "../config/navigation";
 import { useData } from "../lib/useData";
+
 const pages = {
-  ...Object.fromEntries(['daily-passes','pass-sales','staff-attendance','class-attendance','staff-reports','announcements'].map(feature=>[feature,()=> <OperationsPage feature={feature}/>])),
+  ...Object.fromEntries(
+    ['pass-sales', 'staff-attendance', 'class-attendance', 'staff-reports', 'announcements'].map(
+      (feature) => [feature, () => <OperationsPage feature={feature} />]
+    )
+  ),
   receipt: ReceiptPage,
   members: MemberListPage,
-  plans: PlanListPage,
+  plans: MembershipPlansPage,
+  "daily-passes": DailyPassesPage,
   subscriptions: SubscriptionListPage,
   payments: PaymentListPage,
   trainers: TrainerListPage,
@@ -43,12 +50,15 @@ const pages = {
   "payment-report": () => <FinancialReportPage paymentsOnly />,
   notifications: NotificationListPage,
 };
+
 function subscribe(callback) {
   window.addEventListener("hashchange", callback);
   return () => window.removeEventListener("hashchange", callback);
 }
+
 const snapshot = () =>
   location.hash.replace(/^#\/?/, "").split("?")[0] || "dashboard";
+
 export default function Router() {
   const route = useSyncExternalStore(subscribe, snapshot);
   const { storageError } = useData();
@@ -56,6 +66,7 @@ export default function Router() {
   const title =
     navigation.flatMap((g) => g.items).find(([id]) => id === route)?.[1] ||
     "Not found";
+
   return (
     <DashboardLayout route={route} title={title}>
       {storageError && (
@@ -64,7 +75,7 @@ export default function Router() {
         </div>
       )}
       {Page ? (
-        <RequirePermission feature={route==='receipt'?'payments':route}>
+        <RequirePermission feature={route === 'receipt' ? 'payments' : route}>
           <Page key={route} />
         </RequirePermission>
       ) : (

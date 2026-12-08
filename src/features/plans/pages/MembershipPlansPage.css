@@ -1,0 +1,154 @@
+.pl-section {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.pl-form {
+  padding: 24px;
+}
+
+.pl-form__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 18px;
+}
+
+.pl-form__top h3 {
+  margin: 0;
+}
+
+.pl-form__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
+}
+
+.pl-field--full {
+  grid-column: 1 / -1;
+}
+
+.pl-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.pl-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+  background: var(--panel);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.pl-card:hover {
+  transform: translateY(-2px);
+  border-color: #3d404c;
+}
+
+.pl-card.featured {
+  border-color: var(--red);
+  background: linear-gradient(145deg, #321c25, #17171d 60%);
+}
+
+.pl-card__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.pl-card__eyebrow {
+  margin-bottom: 0;
+  color: #ed7a87;
+}
+
+.pl-card__title {
+  margin: 0;
+  font-size: 20px;
+}
+
+.pl-card__duration {
+  margin: 4px 0 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.pl-card__price {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pl-card__price strong {
+  font-size: 26px;
+  letter-spacing: -0.6px;
+  color: var(--red);
+}
+
+.pl-card__price span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.pl-card__fee {
+  margin: 10px 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.pl-benefits {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13px;
+  flex: 1;
+}
+
+.pl-benefits li::before {
+  content: '• ';
+  color: var(--green);
+  font-weight: 700;
+}
+
+.pl-card__actions {
+  display: flex;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.pl-card__actions .button {
+  flex: 1;
+}
+
+.button.pl-btn--danger {
+  border-color: #643440;
+  background: #41232c;
+  color: #f18c99;
+}
+
+.button.pl-btn--danger:hover {
+  background: #522936;
+}
+
+@media (max-width: 1200px) {
+  .pl-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .pl-grid {
+    grid-template-columns: 1fr;
+  }
+}

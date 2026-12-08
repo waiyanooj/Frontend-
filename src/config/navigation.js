@@ -5,12 +5,17 @@ export const navigation = [
       ["dashboard", "Overview"],
       ["members", "Members"],
       ["subscriptions", "Subscriptions"],
-      ["plans", "Membership plans"],
       ["attendance", "Check-in & attendance"],
       ["classes", "Class schedule"],
       ["class-attendance", "Class attendance"],
-      ["daily-passes", "Daily passes"],
       ["pass-sales", "Pass sales"],
+    ],
+  },
+  {
+    label: "PLANS",
+    items: [
+      ["plans", "Membership Plan"],
+      ["daily-passes", "Daily Pass Plan"],
     ],
   },
   {
