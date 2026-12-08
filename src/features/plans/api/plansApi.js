@@ -18,18 +18,44 @@ function unwrapPayload(data) {
   return data;
 }
 
-async function request(url, options = {}) {
-  const res = await fetch(`${API_BASE}${url}`, {
-    ...options,
-    headers: {
-      ...getAuthHeaders(),
-      ...(options.headers || {})
+function getErrorMessage(data, fallback) {
+  const candidates = [data?.message, data?.error, data?.details];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim()) return candidate;
+    if (Array.isArray(candidate)) {
+      const messages = candidate
+        .map((item) => typeof item === 'string' ? item : item?.message)
+        .filter((item) => typeof item === 'string' && item.trim());
+      if (messages.length) return messages.join(', ');
     }
-  });
+    if (candidate && typeof candidate === 'object') {
+      const message = candidate.message || candidate.error || candidate.detail;
+      if (typeof message === 'string' && message.trim()) return message;
+    }
+  }
+  return fallback;
+}
+
+async function request(url, options = {}) {
+  let res;
+  try {
+    res = await fetch(`${API_BASE}${url}`, {
+      ...options,
+      headers: {
+        ...getAuthHeaders(),
+        ...(options.headers || {})
+      }
+    });
+  } catch (cause) {
+    if (cause?.name === 'TypeError') {
+      throw new Error(`Cannot connect to the API at ${API_BASE}. Start the backend server and check the VITE_API_URL setting (Vite proxy defaults to http://127.0.0.1:3000).`);
+    }
+    throw cause;
+  }
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.message || data.error || `Request failed (${res.status})`);
+    throw new Error(getErrorMessage(data, `Request failed (${res.status})`));
   }
   return unwrapPayload(data);
 }

@@ -60,6 +60,7 @@ function parseFacilitiesToText(source) {
 const EMPTY_DAILY_PASS = {
   tier: '',
   price: '',
+  currency: 'MMK',
   facilitiesText: '',
   status: 'active'
 };
@@ -86,6 +87,7 @@ export default function DailyPassForm({
           typeof editingPass.price !== 'object'
             ? sanitizePositiveNumber(String(editingPass.price))
             : '',
+        currency: toSafePrimitiveText(editingPass.currency || 'MMK').toUpperCase(),
         facilitiesText: parseFacilitiesToText(rawFacilities),
         status: editingPass.status === 'inactive' ? 'inactive' : 'active'
       });
@@ -140,6 +142,7 @@ export default function DailyPassForm({
     const nextErrors = {};
     const cleanTier = sanitizeEnglishTier(form.tier).trim();
     const cleanPrice = sanitizePositiveNumber(form.price);
+    const cleanCurrency = toSafePrimitiveText(form.currency).trim();
     const trimmedFacilities = toSafePrimitiveText(form.facilitiesText).trim();
 
     if (!cleanTier || !ENGLISH_TIER_REGEX.test(cleanTier)) {
@@ -149,6 +152,10 @@ export default function DailyPassForm({
 
     if (!cleanPrice || Number.isNaN(Number(cleanPrice)) || Number(cleanPrice) < 1) {
       nextErrors.price = 'Price cannot be empty, space, or start with 0.';
+    }
+
+    if (!cleanCurrency) {
+      nextErrors.currency = 'Currency is required.';
     }
 
     if (!trimmedFacilities) {
@@ -179,6 +186,7 @@ export default function DailyPassForm({
       name: `${cleanTier} Pass`,
       tier: cleanTier,
       price: Number(sanitizePositiveNumber(form.price)),
+      currency: toSafePrimitiveText(form.currency || 'MMK').trim().toUpperCase(),
       facilities
     };
 
@@ -236,6 +244,20 @@ export default function DailyPassForm({
             placeholder="8000"
           />
           {errors.price && <small className="pl-error">{toSafePrimitiveText(errors.price)}</small>}
+        </label>
+
+        <label>
+          <span>Currency *</span>
+          <input
+            type="text"
+            name="currency"
+            value={toSafePrimitiveText(form.currency)}
+            onChange={handleChange}
+            placeholder="MMK"
+            maxLength={3}
+            required
+          />
+          {errors.currency && <small className="pl-error">{toSafePrimitiveText(errors.currency)}</small>}
         </label>
 
         {isEdit && (
