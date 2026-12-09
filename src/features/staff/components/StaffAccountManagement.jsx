@@ -13,6 +13,7 @@ import {
 } from '../hooks/staffMutationOptions.js';
 import { staffApi } from '../api/staffApi.js';
 import { staffErrorMessage } from '../utils/staffErrors.js';
+import { useNotifications } from '../../../components/notifications/notificationContext.js';
 import {
   assignableRoles,
   canAssignStaffAccount,
@@ -30,6 +31,7 @@ function AssignmentModal({ staff, onClose, onRefreshFailure }) {
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
   const { pending, run } = useStaffDetailsMutation();
+  const { notify } = useNotifications();
   const assignmentMutation = useMutation(staffAccountAssignmentMutationOptions({ withAccessToken }));
   const lookups = useStaffAccountLookups({
     enabled: true,
@@ -71,7 +73,10 @@ function AssignmentModal({ staff, onClose, onRefreshFailure }) {
     try {
       const outcome = await run(operation, { staffId: staff.staffId, accountMode: prepared.values.mode });
       resolveStaffMutationOutcome(outcome, {
-        onConfirmed: () => onClose(),
+        onConfirmed: () => {
+          notify({ id: `staff:${staff.staffId}:account-assignment`, type: 'success', message: 'Login account assigned.' });
+          onClose();
+        },
         onRefreshFailure: () => onRefreshFailure?.('Account assignment'),
         onFailure: (requestError) => {
           if (['ACCOUNT_ALREADY_LINKED', 'ACCOUNT_UNAVAILABLE', 'ACCOUNT_NOT_FOUND', 'STAFF_ACCOUNT_ASSIGNMENT_CONFLICT'].includes(requestError?.code)) {
@@ -116,6 +121,7 @@ function RoleModal({ staff, onClose, onRefreshFailure }) {
   const [roleError, setRoleError] = useState('');
   const [error, setError] = useState('');
   const { pending, run } = useStaffDetailsMutation();
+  const { notify } = useNotifications();
   const roleMutation = useMutation(staffRoleChangeMutationOptions({ withAccessToken }));
   const lookups = useStaffAccountLookups({ enabled: true, includeUsers: false, withAccessToken });
   const currentRole = staff.user?.role?.name;
@@ -153,7 +159,10 @@ function RoleModal({ staff, onClose, onRefreshFailure }) {
         { staffId: staff.staffId },
       );
       resolveStaffMutationOutcome(outcome, {
-        onConfirmed: () => onClose(),
+        onConfirmed: () => {
+          notify({ id: `staff:${staff.staffId}:role-change`, type: 'success', message: 'Account role updated.' });
+          onClose();
+        },
         onRefreshFailure: () => onRefreshFailure?.('Account role change'),
         onFailure: (requestError) => {
           setRoleError('');

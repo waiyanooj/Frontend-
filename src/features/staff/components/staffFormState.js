@@ -1,4 +1,4 @@
-import { isValidEmail, normalizeEmail } from '../utils/staffValidation.js';
+import { isValidEmail, normalizeEmail, normalizeStaffSalary } from '../utils/staffValidation.js';
 import {
   SALARY_TYPES,
   STAFF_EMAIL_MAX_LENGTH,
@@ -11,7 +11,7 @@ export const initialStaffFormValues = Object.freeze({
 });
 
 function optionalText(value) {
-  const text = String(value || '').trim();
+  const text = String(value ?? '').trim();
   return text || null;
 }
 
@@ -23,8 +23,8 @@ function validDate(value) {
 
 export function staffFormValuesFromStaff(staff) {
   return {
-    fullName: staff?.fullName || '', phone: staff?.phone || '', contactEmail: staff?.contactEmail || '',
-    position: staff?.position || '', hireDate: staff?.hireDate || '', salaryType: staff?.salaryType || '', baseSalary: staff?.baseSalary || '',
+    fullName: staff?.fullName ?? '', phone: staff?.phone ?? '', contactEmail: staff?.contactEmail ?? '',
+    position: staff?.position ?? '', hireDate: staff?.hireDate ?? '', salaryType: staff?.salaryType ?? '', baseSalary: String(staff?.baseSalary ?? ''),
   };
 }
 
@@ -35,22 +35,25 @@ export function prepareStaffPayload(formValues) {
   const position = optionalText(formValues.position);
   const hireDate = optionalText(formValues.hireDate);
   const salaryType = optionalText(formValues.salaryType);
-  const baseSalary = optionalText(formValues.baseSalary);
+  const baseSalaryInput = optionalText(formValues.baseSalary);
+  const normalizedSalary = normalizeStaffSalary(baseSalaryInput);
+  const baseSalary = normalizedSalary.value;
   const errors = {};
 
   if (!fullName) errors.fullName = 'Full name is required.';
   else if (Array.from(fullName).length > STAFF_FULL_NAME_MAX_LENGTH) errors.fullName = `Full name must not exceed ${STAFF_FULL_NAME_MAX_LENGTH} characters.`;
-  if (phone && !/^09\d{9}$/.test(phone)) errors.phone = 'Phone must be 11 digits and start with 09.';
+  if (!phone) errors.phone = 'Phone is required.';
+  else if (!/^09\d{9}$/.test(phone)) errors.phone = 'Phone must be 11 digits and start with 09.';
   if (contactEmail && !isValidEmail(contactEmail)) errors.contactEmail = `Enter a valid contact email of at most ${STAFF_EMAIL_MAX_LENGTH} characters.`;
-  if (position && Array.from(position).length > STAFF_POSITION_MAX_LENGTH) errors.position = `Position must not exceed ${STAFF_POSITION_MAX_LENGTH} characters.`;
-  if (hireDate && (!validDate(hireDate) || hireDate > new Date().toISOString().slice(0, 10))) errors.hireDate = 'Hire date must be valid and not in the future.';
+  if (!position) errors.position = 'Position is required.';
+  else if (Array.from(position).length > STAFF_POSITION_MAX_LENGTH) errors.position = `Position must not exceed ${STAFF_POSITION_MAX_LENGTH} characters.`;
+  if (!hireDate) errors.hireDate = 'Hire date is required.';
+  else if (!validDate(hireDate) || hireDate > new Date().toISOString().slice(0, 10)) errors.hireDate = 'Hire date must be valid and not in the future.';
 
-  if (salaryType || baseSalary) {
-    if (!salaryType) errors.salaryType = 'Select a salary type when a base salary is provided.';
-    if (!baseSalary) errors.baseSalary = 'Enter a base salary when a salary type is selected.';
-    if (salaryType && !SALARY_TYPES.includes(salaryType)) errors.salaryType = 'Choose a supported salary type.';
-    if (baseSalary && !/^\d{1,10}(?:\.\d{1,2})?$/.test(baseSalary)) errors.baseSalary = 'Use a non-negative decimal amount with up to 2 decimal places.';
-  }
+  if (!salaryType) errors.salaryType = 'Salary type is required.';
+  else if (!SALARY_TYPES.includes(salaryType)) errors.salaryType = 'Choose a supported salary type.';
+  if (!baseSalaryInput) errors.baseSalary = 'Base salary is required.';
+  else if (!normalizedSalary.valid) errors.baseSalary = 'Use a non-negative decimal amount with correctly grouped commas and up to 2 decimal places.';
 
   const values = {
     fullName, phone, contactEmail, position, hireDate,

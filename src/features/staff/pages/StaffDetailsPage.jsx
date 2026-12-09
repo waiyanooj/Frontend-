@@ -12,6 +12,8 @@ import { StaffDetailsMutationProvider } from '../context/StaffDetailsMutationCon
 import { useStaffDetailsMutation } from '../context/staffDetailsMutationContext.js';
 import { useAuth } from '../../auth/hooks/useAuth.js';
 import { shouldCloseStaffDetailsDialog, useStaffDetails } from '../hooks/useStaffDetails.js';
+import { formatStaffSalary, staffSalaryTypeLabel } from '../utils/staffValidation.js';
+import { useNotifications } from '../../../components/notifications/notificationContext.js';
 
 function display(value) {
   return value || '—';
@@ -37,16 +39,33 @@ function DetailsLayout({ headerActions, children }) {
   );
 }
 
-function DetailsContent({ staff, withAccessToken }) {
+function DetailsContent({ staff, withAccessToken, canManageDetails, onRefreshFailure }) {
   return (
-    <div className="dashboard-grid">
-      <section className="panel">
+    <>
+      <section className="staff-details-identity">
+        <div className="staff-details-summary">
+          <StaffAvatar staff={staff} withAccessToken={withAccessToken} alt="" />
+          <div>
+            <p className="eyebrow">Staff profile</p>
+            <h2>{staff.fullName}</h2>
+            <p>{display(staff.position)}</p>
+          </div>
+          <Badge>{staff.status}</Badge>
+        </div>
+        {canManageDetails && (
+          <StaffProfileImageManagement
+            staff={staff}
+            onRefreshFailure={onRefreshFailure}
+          />
+        )}
+      </section>
+      <div className="staff-details-grid">
+      <section className="panel staff-details-card">
         <div className="panel-heading">
           <div>
             <h2>Personal information</h2>
             <p>Employment contact information.</p>
           </div>
-          <StaffAvatar staff={staff} withAccessToken={withAccessToken} />
         </div>
         <dl className="detail-list">
           <DetailField label="Staff ID">{staff.staffId}</DetailField>
@@ -55,7 +74,7 @@ function DetailsContent({ staff, withAccessToken }) {
           <DetailField label="Contact email">{display(staff.contactEmail)}</DetailField>
         </dl>
       </section>
-      <section className="panel">
+      <section className="panel staff-details-card">
         <div className="panel-heading">
           <div>
             <h2>Employment information</h2>
@@ -67,26 +86,45 @@ function DetailsContent({ staff, withAccessToken }) {
           <DetailField label="Position">{display(staff.position)}</DetailField>
           <DetailField label="Hire date">{display(staff.hireDate)}</DetailField>
           <DetailField label="Employment status">{staff.status}</DetailField>
-          <DetailField label="Salary type">{display(staff.salaryType)}</DetailField>
-          <DetailField label="Base salary">{staff.baseSalary ? `${staff.baseSalary} MMK` : '—'}</DetailField>
+          <DetailField label="Salary type">{staffSalaryTypeLabel(staff.salaryType)}</DetailField>
+          <DetailField label="Base salary">{formatStaffSalary(staff.baseSalary)}</DetailField>
         </dl>
+        {canManageDetails && (
+          <StaffEmploymentStatusManagement
+            staff={staff}
+            onRefreshFailure={onRefreshFailure}
+          />
+        )}
       </section>
-      <section className="panel">
+      <section className="panel staff-details-card staff-account-card">
         <div className="panel-heading">
           <div>
             <h2>Linked user account</h2>
             <p>Login identity, separate from employment data.</p>
           </div>
+          {canManageDetails && (
+            <StaffAccountManagement
+              staff={staff}
+              onRefreshFailure={onRefreshFailure}
+            />
+          )}
         </div>
-        <dl className="detail-list">
-          <DetailField label="Account linked">{staff.user ? 'Yes' : 'No'}</DetailField>
-          <DetailField label="User ID">{staff.user?.userId}</DetailField>
-          <DetailField label="Login email">{staff.user?.email}</DetailField>
-          <DetailField label="Assigned role">{staff.user?.role?.name}</DetailField>
-          <DetailField label="Account status">{staff.user?.status}</DetailField>
-        </dl>
+        {staff.user ? (
+          <dl className="detail-list">
+            <DetailField label="User ID">{staff.user.userId}</DetailField>
+            <DetailField label="Login email">{staff.user.email}</DetailField>
+            <DetailField label="Assigned role">{staff.user.role?.name}</DetailField>
+            <DetailField label="Account status">{staff.user.status}</DetailField>
+          </dl>
+        ) : (
+          <div className="staff-account-empty-state">
+            <h3>No linked account</h3>
+            <p>This staff member does not have a system login account.</p>
+          </div>
+        )}
       </section>
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -94,6 +132,7 @@ function StaffDetailsPageContent({ staffId }) {
   const { withAccessToken } = useAuth();
   const { status, staff, retry, refreshError } = useStaffDetails(staffId, { withAccessToken });
   const [mutationNotice, setMutationNotice] = useState('');
+  const { notify } = useNotifications();
   const { activeDialog, openDialog, closeDialog, pending: detailsPending, run } = useStaffDetailsMutation();
   const canManageDetails = status === 'success' && !refreshError;
 
@@ -116,6 +155,11 @@ function StaffDetailsPageContent({ staffId }) {
 
   function notifyRefreshFailure(operation) {
     setMutationNotice(`${operation} was saved, but the latest staff details could not be refreshed. Reload before making another change.`);
+    notify({
+      id: `staff:${staffId}:${operation}:refresh-failed`,
+      type: 'warning',
+      message: `${operation} was saved, but the latest details could not be refreshed. Reload before making another change.`,
+    });
   }
 
   if (status === 'invalid') {
@@ -186,10 +230,12 @@ function StaffDetailsPageContent({ staffId }) {
           Showing previously loaded staff details. The latest refresh failed; reload before making another change.
         </div>
       )}
-      {canManageDetails && <StaffProfileImageManagement staff={staff} onRefreshFailure={notifyRefreshFailure} />}
-      {canManageDetails && <StaffEmploymentStatusManagement staff={staff} onRefreshFailure={notifyRefreshFailure} />}
-      {canManageDetails && <StaffAccountManagement staff={staff} onRefreshFailure={notifyRefreshFailure} />}
-      <DetailsContent staff={staff} withAccessToken={withAccessToken} />
+      <DetailsContent
+        staff={staff}
+        withAccessToken={withAccessToken}
+        canManageDetails={canManageDetails}
+        onRefreshFailure={notifyRefreshFailure}
+      />
     </DetailsLayout>
   );
 }

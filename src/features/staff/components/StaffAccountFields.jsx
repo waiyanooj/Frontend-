@@ -5,9 +5,9 @@ import {
 import { assignableRoles } from './staffAccountState.js';
 
 const ACCOUNT_MODES = [
-  ['none', 'No account'],
-  ['new', 'Create new account'],
-  ['existing', 'Link eligible account'],
+  ['none', 'No account', 'Create an employment record without system login access.'],
+  ['new', 'Create new account', 'Create a new login account for this staff member.'],
+  ['existing', 'Link eligible account', 'Connect an existing eligible user account.'],
 ];
 
 function NewAccountFields({ account, errors, lookups, onChange, pending }) {
@@ -115,6 +115,7 @@ export default function StaffAccountFields({ account, errors = {}, lookups, onCh
         <select name="mode" value={account.mode} onChange={onChange} disabled={pending}>
           {modes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
+        <small>{modes.find(([value]) => value === account.mode)?.[2]}</small>
       </label>
       {account.mode !== 'none' && lookups.loading && (
         <p className="muted" role="status">Loading account options…</p>

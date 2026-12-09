@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { staffErrorMessage } from '../src/features/staff/utils/staffErrors.js';
+import { staffErrorMessage, staffFieldErrors } from '../src/features/staff/utils/staffErrors.js';
 import { ApiHttpError } from '../src/lib/httpClient.js';
 
 test('staff errors classify obsolete sessions and uncertain network outcomes safely', () => {
@@ -12,4 +12,12 @@ test('staff errors classify obsolete sessions and uncertain network outcomes saf
 
 test('staff errors retain safe operation-specific authorization feedback', () => {
   assert.equal(staffErrorMessage(new ApiHttpError({ status: 403 }), 'change employment status'), 'You do not have permission to perform this action.');
+});
+
+test('staff field errors map only supported API fields for inline feedback', () => {
+  const error = new ApiHttpError({
+    status: 400,
+    data: { error: { fields: { phone: 'Phone already exists.', password: 'Too short.', internal: 'Do not expose.' } } },
+  });
+  assert.deepEqual(staffFieldErrors(error), { phone: 'Phone already exists.', password: 'Too short.' });
 });

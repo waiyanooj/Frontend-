@@ -7,10 +7,12 @@ import { staffImageDeleteMutationOptions, staffImageUploadMutationOptions } from
 import { resolveStaffMutationOutcome } from '../hooks/staffMutationCompletion.js';
 import { staffErrorMessage } from '../utils/staffErrors.js';
 import { createLocalImagePreviewLease, validateStaffImageFile } from './staffImageState.js';
+import { useNotifications } from '../../../components/notifications/notificationContext.js';
 
 function UploadImageModal({ staff, onClose, onRefreshFailure }) {
   const { withAccessToken } = useAuth();
   const { pending, run } = useStaffDetailsMutation();
+  const { notify } = useNotifications();
   const uploadMutation = useMutation(staffImageUploadMutationOptions({ withAccessToken }));
   const [lease] = useState(() => createLocalImagePreviewLease());
   const [selection, setSelection] = useState(null);
@@ -52,7 +54,15 @@ function UploadImageModal({ staff, onClose, onRefreshFailure }) {
         { staffId: staff.staffId },
       );
       resolveStaffMutationOutcome(outcome, {
-        onConfirmed: () => { clearSelection(); onClose(); },
+        onConfirmed: () => {
+          notify({
+            id: `staff:${staff.staffId}:image:${replacing ? 'replace' : 'upload'}`,
+            type: 'success',
+            message: replacing ? 'Profile image replaced.' : 'Profile image uploaded.',
+          });
+          clearSelection();
+          onClose();
+        },
         onRefreshFailure: () => onRefreshFailure?.('Profile image change'),
         onFailure: (requestError) => setError(staffErrorMessage(requestError, 'change the profile image')),
       });
@@ -103,6 +113,7 @@ function UploadImageModal({ staff, onClose, onRefreshFailure }) {
 function DeleteImageModal({ staff, onClose, onRefreshFailure }) {
   const { withAccessToken } = useAuth();
   const { pending, run } = useStaffDetailsMutation();
+  const { notify } = useNotifications();
   const deleteMutation = useMutation(staffImageDeleteMutationOptions({ withAccessToken }));
   const [error, setError] = useState('');
 
@@ -114,7 +125,10 @@ function DeleteImageModal({ staff, onClose, onRefreshFailure }) {
         { staffId: staff.staffId },
       );
       resolveStaffMutationOutcome(outcome, {
-        onConfirmed: () => onClose(),
+        onConfirmed: () => {
+          notify({ id: `staff:${staff.staffId}:image:remove`, type: 'success', message: 'Profile image removed.' });
+          onClose();
+        },
         onRefreshFailure: () => onRefreshFailure?.('Profile image removal'),
         onFailure: (requestError) => setError(staffErrorMessage(requestError, 'change the profile image')),
       });

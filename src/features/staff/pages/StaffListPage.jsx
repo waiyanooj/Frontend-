@@ -7,15 +7,20 @@ import StaffAvatar from '../components/StaffAvatar.jsx';
 import StaffFormModal from '../components/StaffFormModal.jsx';
 import { useAuth } from '../../auth/hooks/useAuth.js';
 import { useStaffList } from '../hooks/useStaffList.js';
+import { formatStaffSalary, staffSalaryTypeLabel } from '../utils/staffValidation.js';
 
 function display(value) {
   return value || '—';
 }
 
-function salary(staff) {
-  return staff.salaryType && staff.baseSalary
-    ? `${staff.baseSalary} MMK · ${staff.salaryType}`
-    : '—';
+function SalaryCell({ staff }) {
+  if (!staff.salaryType || !staff.baseSalary) return '—';
+  return (
+    <span className="staff-salary">
+      <span className="staff-salary-amount">{formatStaffSalary(staff.baseSalary).replace(' MMK', '')}</span>
+      <span className="staff-salary-type">MMK · {staffSalaryTypeLabel(staff.salaryType)}</span>
+    </span>
+  );
 }
 
 function StaffRow({ record, withAccessToken }) {
@@ -34,10 +39,18 @@ function StaffRow({ record, withAccessToken }) {
       </td>
       <td>{display(record.position)}</td>
       <td>{display(record.hireDate)}</td>
-      <td>{salary(record)}</td>
+      <td><SalaryCell staff={record} /></td>
       <td>{display(record.user?.role?.name)}</td>
       <td><Badge>{record.status}</Badge></td>
-      <td><a className="text-button" href={`#/staff/${record.staffId}`}>View details</a></td>
+      <td>
+        <a
+          className="text-button"
+          href={`#/staff/${record.staffId}`}
+          aria-label={`View details for ${display(record.fullName)}`}
+        >
+          View
+        </a>
+      </td>
     </tr>
   );
 }
@@ -124,17 +137,27 @@ export default function StaffListPage() {
             {loading ? 'Loading…' : fetching ? 'Refreshing…' : `${pagination.total} records`}
           </span>
         </div>
-        <div className="table-scroll">
-          <table>
+        <div className="table-scroll staff-table-scroll">
+          <table className="staff-table">
+            <colgroup>
+              <col className="staff-table-name" />
+              <col className="staff-table-contact" />
+              <col className="staff-table-position" />
+              <col className="staff-table-date" />
+              <col className="staff-table-salary" />
+              <col className="staff-table-role" />
+              <col className="staff-table-status" />
+              <col className="staff-table-action" />
+            </colgroup>
             <thead>
               <tr>
-                <th>Staff member</th>
+                <th>Staff</th>
                 <th>Contact</th>
                 <th>Position</th>
                 <th>Hired</th>
                 <th>Salary</th>
-                <th>Account role</th>
-                <th>Employment status</th>
+                <th>Role</th>
+                <th>Status</th>
                 <th>Action</th>
               </tr>
             </thead>
