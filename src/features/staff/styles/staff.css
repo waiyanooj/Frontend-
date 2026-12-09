@@ -1,7 +1,6 @@
 /* Staff feature-owned styles, loaded by the Staff list and details entry points. */
 .staff-form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
   gap: 17px;
 }
 
@@ -16,8 +15,9 @@
   max-width: 100%;
 }
 
-.staff-form > .staff-account-fields {
+.staff-form-section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 17px;
   min-width: 0;
   border: 1px solid var(--border);
@@ -25,30 +25,268 @@
   padding: 16px;
 }
 
+.staff-form-section > legend {
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.staff-form-wide {
+  grid-column: 1 / -1;
+}
+
+.staff-account-fields {
+  margin: 0;
+}
+
 .staff-avatar-image,
 .staff-image-preview {
   object-fit: cover;
 }
 
+.staff-details-identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  padding: 20px 23px;
+  margin: 0 0 22px;
+}
+
+.staff-details-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.staff-details-summary .avatar {
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+}
+
+.staff-details-summary h2 {
+  margin: 2px 0 5px;
+  overflow-wrap: anywhere;
+}
+
+.staff-details-summary p:not(.eyebrow) {
+  color: var(--muted);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.staff-details-summary .badge {
+  margin-left: 4px;
+}
+
+.staff-details-identity .heading-actions,
+.staff-details-card .heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.staff-details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+  margin-bottom: 24px;
+}
+
+.staff-details-card {
+  margin: 0;
+  min-width: 0;
+}
+
+.staff-account-card {
+  grid-column: 1 / -1;
+}
+
+.staff-details-card .detail-list {
+  padding: 0 23px 18px;
+}
+
+.staff-details-card > .heading-actions {
+  padding: 0 23px 18px;
+}
+
+.staff-account-empty-state {
+  padding: 4px 23px 22px;
+}
+
+.staff-account-empty-state h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.staff-account-empty-state p {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0;
+}
+
+.staff-table {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  white-space: normal;
+}
+
+.staff-table-scroll {
+  min-width: 0;
+}
+
+.staff-table th,
+.staff-table td {
+  padding: 11px 12px;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.staff-table-name {
+  width: 15%;
+}
+
+.staff-table-contact {
+  width: 20%;
+}
+
+.staff-table-position {
+  width: 13%;
+}
+
+.staff-table-date {
+  width: 8%;
+}
+
+.staff-table-salary {
+  width: 14%;
+}
+
+.staff-table-role {
+  width: 12%;
+}
+
+.staff-table-status {
+  width: 10%;
+}
+
+.staff-table-action {
+  width: 8%;
+}
+
+.staff-table .person {
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.staff-table .person strong,
+.staff-table .muted {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.staff-salary {
+  display: grid;
+  gap: 3px;
+}
+
+.staff-salary-amount {
+  color: #e3e4ea;
+  font-weight: 550;
+}
+
+.staff-salary-type {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.staff-table td:last-child,
+.staff-table th:last-child {
+  white-space: nowrap;
+  padding-left: 10px;
+  padding-right: 18px;
+}
+
+.staff-table td:nth-child(6) {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+.staff-table .text-button {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 4px;
+}
+
 @media (min-width: 720px) {
-  .staff-form {
+  .staff-form-section {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .staff-form > .staff-form-wide,
-  .staff-form > .staff-account-fields,
-  .staff-form > .alert,
-  .staff-form > .form-actions {
+  .staff-form-section > legend,
+  .staff-account-fields > .alert,
+  .staff-account-fields > .muted {
     grid-column: 1 / -1;
   }
+}
 
-  .staff-form > .staff-account-fields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 960px) {
+  .staff-details-grid {
+    grid-template-columns: 1fr;
   }
 
-  .staff-form > .staff-account-fields > legend,
-  .staff-form > .staff-account-fields > .alert,
-  .staff-form > .staff-account-fields > .muted {
-    grid-column: 1 / -1;
+  .staff-account-card {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 699px) {
+  .staff-details-identity {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 18px;
+  }
+
+  .staff-details-summary {
+    align-items: flex-start;
+    width: 100%;
+  }
+
+  .staff-details-summary .badge {
+    margin-left: auto;
+  }
+  .staff-details-identity .heading-actions,
+  .staff-details-card .heading-actions {
+    justify-content: flex-start;
+    width: 100%;
+  }
+  .staff-details-identity .button,
+  .staff-details-card .heading-actions .button {
+    flex: 1 1 auto;
+  }
+
+  .staff-details-card .detail-list {
+    padding: 0 18px 16px;
+  }
+
+  .staff-account-empty-state {
+    padding: 4px 18px 20px;
+  }
+
+  .staff-details-card > .heading-actions {
+    padding: 0 18px 16px;
+  }
+}
+
+@media (max-width: 760px) {
+  .staff-table {
+    min-width: 820px;
   }
 }

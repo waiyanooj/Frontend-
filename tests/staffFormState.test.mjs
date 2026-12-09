@@ -10,6 +10,17 @@ import {
   staffFormValuesFromStaff,
   updateStaffPayload,
 } from '../src/features/staff/components/staffFormState.js';
+import { formatStaffSalary, sanitizeStaffPhoneInput, sanitizeStaffSalaryInput } from '../src/features/staff/utils/staffValidation.js';
+
+const completeStaffValues = Object.freeze({
+  fullName: 'Aye Aye',
+  phone: '09123456789',
+  contactEmail: '',
+  position: 'Trainer',
+  hireDate: '2026-01-15',
+  salaryType: 'monthly',
+  baseSalary: '300000.50',
+});
 
 test('only staff details retain a direct route after create and edit moved into modals', () => {
   assert.deepEqual(resolveAppRoute('staff/new'), { feature: 'staff/new', page: 'staff/new' });
@@ -38,12 +49,51 @@ test('staff form validates backend-compatible employment values without converti
   });
 });
 
-test('staff form normalizes intentionally empty optional fields to null', () => {
-  const result = prepareStaffPayload({ ...initialStaffFormValues, fullName: 'Aye Aye' });
+test('staff form requires each backend-mandatory field, including whitespace-only values', () => {
+  for (const field of ['fullName', 'phone', 'position', 'hireDate', 'salaryType', 'baseSalary']) {
+    const result = prepareStaffPayload({ ...completeStaffValues, [field]: '   ' });
+    assert.equal(result.valid, false, field);
+    assert.ok(result.errors[field], field);
+  }
+});
+
+test('staff form accepts optional contact email while retaining every required employment value', () => {
+  const result = prepareStaffPayload({ ...completeStaffValues, contactEmail: '   ' });
+
+  assert.equal(result.valid, true);
+  assert.equal(result.values.contactEmail, null);
+});
+
+test('staff form submits grouped and zero salaries as exact decimal strings', () => {
+  const grouped = prepareStaffPayload({ ...completeStaffValues, baseSalary: '300,000.50' });
+  const zero = prepareStaffPayload({ ...completeStaffValues, baseSalary: '0' });
+  const numericZero = prepareStaffPayload({ ...completeStaffValues, baseSalary: 0 });
+
+  assert.equal(grouped.valid, true);
+  assert.equal(grouped.values.baseSalary, '300000.50');
+  assert.equal(zero.valid, true);
+  assert.equal(zero.values.baseSalary, '0');
+  assert.equal(numericZero.valid, true);
+  assert.equal(numericZero.values.baseSalary, '0');
+});
+
+test('staff form produces complete create and update employment payloads', () => {
+  const prepared = prepareStaffPayload(completeStaffValues);
+
+  assert.equal(prepared.valid, true);
+  assert.deepEqual(createStaffPayload(prepared.values), {
+    ...prepared.values,
+    account: { mode: 'none' },
+  });
+  assert.deepEqual(updateStaffPayload(prepared.values), prepared.values);
+});
+
+test('staff form normalizes intentionally empty optional contact email to null', () => {
+  const result = prepareStaffPayload({ ...completeStaffValues, contactEmail: '  ' });
 
   assert.equal(result.valid, true);
   assert.deepEqual(result.values, {
-    fullName: 'Aye Aye', phone: null, contactEmail: null, position: null, hireDate: null, salaryType: null, baseSalary: null,
+    ...completeStaffValues, contactEmail: null,
   });
 });
 
@@ -61,38 +111,28 @@ test('staff form rejects invalid phone, future date, salary pairing, and excessi
 });
 
 test('staff form rejects contact email values longer than the backend maximum', () => {
-  const result = prepareStaffPayload({ ...initialStaffFormValues, fullName: 'Aye Aye', contactEmail: `${'a'.repeat(250)}@test.com` });
+  const result = prepareStaffPayload({ ...completeStaffValues, contactEmail: `${'a'.repeat(250)}@test.com` });
 
   assert.equal(result.valid, false);
   assert.ok(result.errors.contactEmail);
 });
 
 test('staff form requires salary type and base salary together', () => {
-  const result = prepareStaffPayload({ ...initialStaffFormValues, fullName: 'Aye Aye', salaryType: 'daily', baseSalary: '' });
+  const result = prepareStaffPayload({ ...completeStaffValues, salaryType: 'daily', baseSalary: '' });
 
   assert.equal(result.valid, false);
   assert.ok(result.errors.baseSalary);
 });
 
-test('staff form rejects whitespace-only required names and normalizes optional whitespace to null', () => {
-  const invalid = prepareStaffPayload({ ...initialStaffFormValues, fullName: '   ' });
-  const valid = prepareStaffPayload({
-    ...initialStaffFormValues,
-    fullName: 'Aye Aye',
-    phone: '  ',
-    contactEmail: '  ',
-    position: '  ',
-    hireDate: '  ',
-    baseSalary: '  ',
-    salaryType: '  ',
-  });
+test('staff form rejects whitespace-only required names and normalizes optional contact whitespace to null', () => {
+  const invalid = prepareStaffPayload({ ...completeStaffValues, fullName: '   ' });
+  const valid = prepareStaffPayload({ ...completeStaffValues, contactEmail: '  ' });
 
   assert.equal(invalid.valid, false);
   assert.ok(invalid.errors.fullName);
   assert.equal(valid.valid, true);
   assert.deepEqual(valid.values, {
-    fullName: 'Aye Aye', phone: null, contactEmail: null, position: null,
-    hireDate: null, salaryType: null, baseSalary: null,
+    ...completeStaffValues, contactEmail: null,
   });
 });
 
@@ -101,9 +141,9 @@ test('staff form enforces backend length boundaries without rejecting valid maxi
   const longestPosition = 'b'.repeat(100);
   const longestEmail = `${'a'.repeat(249)}@b.co`;
 
-  assert.equal(prepareStaffPayload({ ...initialStaffFormValues, fullName: longestName, position: longestPosition, contactEmail: longestEmail }).valid, true);
+  assert.equal(prepareStaffPayload({ ...completeStaffValues, fullName: longestName, position: longestPosition, contactEmail: longestEmail }).valid, true);
   const tooLong = prepareStaffPayload({
-    ...initialStaffFormValues,
+    ...completeStaffValues,
     fullName: `${longestName}a`,
     position: `${longestPosition}b`,
     contactEmail: `${'a'.repeat(250)}@b.co`,
@@ -118,12 +158,12 @@ test('staff form length validation counts Unicode code points at backend boundar
   const fullName = '😀'.repeat(150);
   const position = '😀'.repeat(100);
   const tooLong = prepareStaffPayload({
-    ...initialStaffFormValues,
+    ...completeStaffValues,
     fullName: `${fullName}😀`,
     position: `${position}😀`,
   });
 
-  assert.equal(prepareStaffPayload({ ...initialStaffFormValues, fullName, position }).valid, true);
+  assert.equal(prepareStaffPayload({ ...completeStaffValues, fullName, position }).valid, true);
   assert.equal(tooLong.valid, false);
   assert.ok(tooLong.errors.fullName);
   assert.ok(tooLong.errors.position);
@@ -131,23 +171,23 @@ test('staff form length validation counts Unicode code points at backend boundar
 
 test('staff form accepts today or a valid past date but rejects future and malformed dates', () => {
   const today = new Date().toISOString().slice(0, 10);
-  assert.equal(prepareStaffPayload({ ...initialStaffFormValues, fullName: 'Aye Aye', hireDate: today }).valid, true);
-  assert.equal(prepareStaffPayload({ ...initialStaffFormValues, fullName: 'Aye Aye', hireDate: '2026-02-30' }).valid, false);
-  assert.equal(prepareStaffPayload({ ...initialStaffFormValues, fullName: 'Aye Aye', hireDate: '2999-01-01' }).valid, false);
+  assert.equal(prepareStaffPayload({ ...completeStaffValues, hireDate: today }).valid, true);
+  assert.equal(prepareStaffPayload({ ...completeStaffValues, hireDate: '2026-02-30' }).valid, false);
+  assert.equal(prepareStaffPayload({ ...completeStaffValues, hireDate: '2999-01-01' }).valid, false);
 });
 
 test('staff form preserves exact decimal salary strings within backend precision', () => {
   const valid = prepareStaffPayload({
-    ...initialStaffFormValues, fullName: 'Aye Aye', salaryType: 'monthly', baseSalary: '1234567890.99',
+    ...completeStaffValues, baseSalary: '1234567890.99',
   });
   const invalidIntegerDigits = prepareStaffPayload({
-    ...initialStaffFormValues, fullName: 'Aye Aye', salaryType: 'monthly', baseSalary: '12345678901',
+    ...completeStaffValues, baseSalary: '12345678901',
   });
   const invalidFraction = prepareStaffPayload({
-    ...initialStaffFormValues, fullName: 'Aye Aye', salaryType: 'monthly', baseSalary: '.5',
+    ...completeStaffValues, baseSalary: '.5',
   });
   const missingType = prepareStaffPayload({
-    ...initialStaffFormValues, fullName: 'Aye Aye', baseSalary: '125000.00',
+    ...completeStaffValues, salaryType: '', baseSalary: '125000.00',
   });
 
   assert.equal(valid.valid, true);
@@ -158,6 +198,77 @@ test('staff form preserves exact decimal salary strings within backend precision
   assert.ok(invalidFraction.errors.baseSalary);
   assert.equal(missingType.valid, false);
   assert.ok(missingType.errors.salaryType);
+});
+
+test('staff form normalizes correctly grouped salary amounts without numeric conversion', () => {
+  const result = prepareStaffPayload({
+    ...completeStaffValues,
+    baseSalary: '1,250,000.50',
+  });
+
+  assert.equal(result.valid, true);
+  assert.equal(result.values.baseSalary, '1250000.50');
+});
+
+test('staff salary normalization enforces canonical precision after removing commas', () => {
+  const validPlain = prepareStaffPayload({
+    ...completeStaffValues, baseSalary: '9999999999.99',
+  });
+  const validGrouped = prepareStaffPayload({
+    ...completeStaffValues, baseSalary: '9,999,999,999.99',
+  });
+  const tooLongPlain = prepareStaffPayload({
+    ...completeStaffValues, baseSalary: '10000000000',
+  });
+  const tooLongGrouped = ['10,000,000,000', '99,999,999,999'].map((baseSalary) => prepareStaffPayload({
+    ...completeStaffValues, baseSalary,
+  }));
+
+  assert.equal(validPlain.valid, true);
+  assert.equal(validGrouped.valid, true);
+  assert.equal(validGrouped.values.baseSalary, '9999999999.99');
+  assert.equal(tooLongPlain.valid, false);
+  assert.ok(tooLongPlain.errors.baseSalary);
+  for (const result of tooLongGrouped) {
+    assert.equal(result.valid, false);
+    assert.ok(result.errors.baseSalary);
+  }
+});
+
+test('staff form accepts plain zero and fractional salary amounts while preserving precision', () => {
+  const zero = prepareStaffPayload({
+    ...completeStaffValues, salaryType: 'hourly', baseSalary: '0',
+  });
+  const fractional = prepareStaffPayload({
+    ...completeStaffValues, salaryType: 'hourly', baseSalary: '0.50',
+  });
+
+  assert.equal(zero.valid, true);
+  assert.equal(zero.values.baseSalary, '0');
+  assert.equal(fractional.valid, true);
+  assert.equal(fractional.values.baseSalary, '0.50');
+});
+
+test('staff form rejects incorrectly grouped, negative, scientific, and malformed salary amounts', () => {
+  for (const baseSalary of ['30,00', '-1', '1e5', '1.2.3', '12.345', 'salary']) {
+    const result = prepareStaffPayload({
+      ...completeStaffValues, baseSalary,
+    });
+    assert.equal(result.valid, false, baseSalary);
+    assert.ok(result.errors.baseSalary, baseSalary);
+  }
+});
+
+test('staff salary formatter groups exact decimal strings and labels salary types for display', () => {
+  assert.equal(formatStaffSalary('300000.00'), '300,000.00 MMK');
+  assert.equal(formatStaffSalary('1250000.50'), '1,250,000.50 MMK');
+  assert.equal(formatStaffSalary(null), 'Not specified');
+});
+
+test('staff phone and salary inputs discard text characters before form validation', () => {
+  assert.equal(sanitizeStaffPhoneInput('09abc12-34 56789'), '09123456789');
+  assert.equal(sanitizeStaffSalaryInput('300,000MMK'), '300,000');
+  assert.equal(sanitizeStaffSalaryInput('300000.50abc'), '300000.50');
 });
 
 test('staff form maps backend records to controlled fields and excludes read-only data from update payloads', () => {
@@ -173,6 +284,29 @@ test('staff form maps backend records to controlled fields and excludes read-onl
   });
   assert.equal(Object.hasOwn(result.values, 'staffId'), false);
   assert.equal(Object.hasOwn(result.values, 'user'), false);
+});
+
+test('previously incomplete Staff records can be completed into a valid update', () => {
+  const incompleteValues = staffFormValuesFromStaff({
+    staffId: 7,
+    fullName: 'Aye Aye',
+    phone: null,
+    position: null,
+    hireDate: null,
+    salaryType: null,
+    baseSalary: null,
+  });
+  const completed = prepareStaffPayload({
+    ...incompleteValues,
+    phone: '09123456789',
+    position: 'Trainer',
+    hireDate: '2026-01-15',
+    salaryType: 'monthly',
+    baseSalary: '300,000.50',
+  });
+
+  assert.equal(completed.valid, true);
+  assert.deepEqual(updateStaffPayload(completed.values), completed.values);
 });
 
 test('staff mutation payloads use account-mode-none for creation and a complete employment replacement for updates', () => {

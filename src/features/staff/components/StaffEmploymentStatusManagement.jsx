@@ -7,10 +7,12 @@ import { staffStatusChangeMutationOptions } from '../hooks/staffMutationOptions.
 import { resolveStaffMutationOutcome } from '../hooks/staffMutationCompletion.js';
 import { staffErrorMessage } from '../utils/staffErrors.js';
 import { getStaffStatusAction } from './staffStatusState.js';
+import { useNotifications } from '../../../components/notifications/notificationContext.js';
 
 function StatusModal({ staff, action, onClose, onRefreshFailure }) {
   const { withAccessToken } = useAuth();
   const { pending, run } = useStaffDetailsMutation();
+  const { notify } = useNotifications();
   const statusMutation = useMutation(staffStatusChangeMutationOptions({ withAccessToken }));
   const [error, setError] = useState('');
   const isDeactivation = action.targetStatus === 'Inactive';
@@ -23,7 +25,14 @@ function StatusModal({ staff, action, onClose, onRefreshFailure }) {
         { staffId: staff.staffId },
       );
       resolveStaffMutationOutcome(outcome, {
-        onConfirmed: () => onClose(),
+        onConfirmed: () => {
+          notify({
+            id: `staff:${staff.staffId}:status:${action.targetStatus}`,
+            type: 'success',
+            message: action.targetStatus === 'Inactive' ? 'Staff deactivated.' : 'Staff activated.',
+          });
+          onClose();
+        },
         onRefreshFailure: () => onRefreshFailure?.('Employment status change'),
         onFailure: (requestError) => setError(staffErrorMessage(requestError, 'change employment status')),
       });

@@ -1,4 +1,14 @@
 import { ApiHttpError, ApiNetworkError } from "../../../lib/httpClient.js";
+
+const STAFF_FIELD_NAMES = new Set(['fullName', 'phone', 'contactEmail', 'hireDate', 'salaryType', 'baseSalary', 'email', 'password', 'role', 'userId']);
+
+export function staffFieldErrors(error) {
+  const fields = error?.data?.error?.fields || error?.data?.fields || error?.data?.errors;
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return {};
+  return Object.fromEntries(Object.entries(fields)
+    .filter(([name, message]) => STAFF_FIELD_NAMES.has(name) && typeof message === 'string' && message.trim())
+    .map(([name, message]) => [name, message.trim()]));
+}
 export function staffErrorMessage(error, operation = "save") {
   if (error?.code === "SESSION_OBSOLETE")
     return "Your session changed. The result was not applied.";

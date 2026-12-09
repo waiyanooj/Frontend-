@@ -5,6 +5,7 @@ import { staffApi } from '../api/staffApi.js';
 import { staffFormValuesFromStaff } from './staffFormState.js';
 import StaffForm from './StaffForm.jsx';
 import { useStaffMutation } from '../hooks/useStaffMutation.js';
+import { useNotifications } from '../../../components/notifications/notificationContext.js';
 import { resolveStaffMutationOutcome } from '../hooks/staffMutationCompletion.js';
 import {
   isCredentialBearingAccount,
@@ -18,6 +19,7 @@ export default function StaffFormModal({ staff, onClose, runMutation, coordinate
   const updateMutation = useMutation(staffUpdateMutationOptions({ withAccessToken }));
   const createMutation = useMutation(staffCreateMutationOptions({ withAccessToken }));
   const localMutation = useStaffMutation({ scope: 'staff-create' });
+  const { notify } = useNotifications();
   const run = runMutation || localMutation.run;
   const pending = coordinatedPending || localMutation.pending || updateMutation.isPending || createMutation.isPending;
 
@@ -43,7 +45,14 @@ export default function StaffFormModal({ staff, onClose, runMutation, coordinate
     try {
       const outcome = await run(operation, meta);
       resolveStaffMutationOutcome(outcome, {
-        onConfirmed: ({ staff: saved }) => onClose(saved),
+        onConfirmed: ({ staff: saved }) => {
+          notify({
+            id: `staff:${saved.staffId}:${editing ? 'edit' : 'create'}`,
+            type: 'success',
+            message: editing ? 'Staff details updated.' : 'Staff record created.',
+          });
+          onClose(saved);
+        },
         onRefreshFailure: () => onRefreshFailure?.(editing ? 'Staff changes' : 'Staff creation'),
         onFailure: (error) => { throw error; },
       });
