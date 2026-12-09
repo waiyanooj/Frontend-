@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { canWrite } from '../../../config/permissions';
 import Button from '../../../components/ui/Button';
-import ConfirmDialog from '../../../components/ui/ConfirmDialog';
 import PlanCard from '../components/PlanCard';
 import DailyPassForm from '../components/DailyPassForm';
 import { plansApi } from '../api/plansApi';
@@ -45,7 +44,6 @@ export default function DailyPassesPage() {
   const [selectedTier, setSelectedTier] = useState('All');
   const [showForm, setShowForm] = useState(false);
   const [editingPass, setEditingPass] = useState(null);
-  const [pendingDeletePass, setPendingDeletePass] = useState(null);
 
   const loadPasses = useCallback(async () => {
     setLoading(true);
@@ -73,7 +71,12 @@ export default function DailyPassesPage() {
         return false;
       }
       if (selectedTier === 'All') return true;
-      const tierVal = typeof plan.tier === 'string' ? plan.tier : typeof plan.name === 'string' ? plan.name : '';
+      const tierVal =
+        typeof plan.tier === 'string'
+          ? plan.tier
+          : typeof plan.name === 'string'
+          ? plan.name
+          : '';
       return tierVal.toLowerCase() === selectedTier.toLowerCase();
     });
   }, [plans, canManage, selectedTier]);
@@ -137,28 +140,6 @@ export default function DailyPassesPage() {
       );
     } catch (err) {
       setError(toErrorMessage(err, 'Failed to announce daily pass.'));
-    }
-  }
-
-  async function handleConfirmDelete() {
-    if (!canManage || !pendingDeletePass || submitting) return;
-    setSubmitting(true);
-    setError('');
-    const targetId = pendingDeletePass.id ?? pendingDeletePass.dailyPassId;
-    try {
-      await plansApi.deleteDailyPassPlan(targetId);
-      setPlans((prev) =>
-        prev.filter((p) => (p.id ?? p.dailyPassId) !== targetId)
-      );
-      if (editingPass && (editingPass.id ?? editingPass.dailyPassId) === targetId) {
-        setEditingPass(null);
-        setShowForm(false);
-      }
-      setPendingDeletePass(null);
-    } catch (err) {
-      setError(toErrorMessage(err, 'Failed to delete daily pass.'));
-    } finally {
-      setSubmitting(false);
     }
   }
 
@@ -247,29 +228,11 @@ export default function DailyPassesPage() {
               isDailyPass
               canManage={canManage}
               onEdit={handleEdit}
-              onRequestDelete={(item) => setPendingDeletePass(item)}
               onAnnounce={handleAnnounce}
             />
           ))}
         </div>
       )}
-
-      <ConfirmDialog
-        open={Boolean(pendingDeletePass)}
-        title="Delete Daily Pass Plan"
-        message={
-          pendingDeletePass
-            ? `Are you sure you want to delete "${
-                typeof pendingDeletePass.tier === 'string' && pendingDeletePass.tier
-                  ? pendingDeletePass.tier
-                  : 'this'
-              } pass"? This action cannot be undone.`
-            : ''
-        }
-        confirmLabel={submitting ? 'Deleting...' : 'Confirm Delete'}
-        onConfirm={handleConfirmDelete}
-        onCancel={() => setPendingDeletePass(null)}
-      />
     </section>
   );
 }

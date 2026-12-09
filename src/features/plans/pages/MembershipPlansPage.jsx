@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { canWrite } from '../../../config/permissions';
 import Button from '../../../components/ui/Button';
-import ConfirmDialog from '../../../components/ui/ConfirmDialog';
 import PlanCard from '../components/PlanCard';
 import PlanForm from '../components/PlanForm';
 import { plansApi } from '../api/plansApi';
@@ -21,7 +20,6 @@ export default function MembershipPlansPage() {
   const [selectedTier, setSelectedTier] = useState('All');
   const [showForm, setShowForm] = useState(false);
   const [editingPlan, setEditingPlan] = useState(null);
-  const [pendingDeletePlan, setPendingDeletePlan] = useState(null);
 
   const loadPlans = useCallback(async () => {
     setLoading(true);
@@ -68,7 +66,9 @@ export default function MembershipPlansPage() {
           ...payload,
           announced: false
         });
-        const newItem = created?.id ? created : { ...payload, id: `mem-${Date.now()}`, announced: false };
+        const newItem = created?.id
+          ? created
+          : { ...payload, id: `mem-${Date.now()}`, announced: false };
         setPlans((prev) => [newItem, ...prev]);
       }
       setShowForm(false);
@@ -95,26 +95,6 @@ export default function MembershipPlansPage() {
       );
     } catch (err) {
       setError(err.message || 'Failed to announce plan.');
-    }
-  }
-
-  async function handleConfirmDelete() {
-    if (!canManage || !pendingDeletePlan || submitting) return;
-    setSubmitting(true);
-    setError('');
-    const targetId = pendingDeletePlan.id;
-    try {
-      await plansApi.deleteMembershipPlan(targetId);
-      setPlans((prev) => prev.filter((p) => p.id !== targetId));
-      if (editingPlan?.id === targetId) {
-        setEditingPlan(null);
-        setShowForm(false);
-      }
-      setPendingDeletePlan(null);
-    } catch (err) {
-      setError(err.message || 'Failed to delete membership plan.');
-    } finally {
-      setSubmitting(false);
     }
   }
 
@@ -206,25 +186,11 @@ export default function MembershipPlansPage() {
               unitLabel="Months"
               canManage={canManage}
               onEdit={handleEdit}
-              onRequestDelete={(item) => setPendingDeletePlan(item)}
               onAnnounce={handleAnnounce}
             />
           ))}
         </div>
       )}
-
-      <ConfirmDialog
-        open={Boolean(pendingDeletePlan)}
-        title="Delete Membership Plan"
-        message={
-          pendingDeletePlan
-            ? `Are you sure you want to delete "${pendingDeletePlan.name}"? This action cannot be undone.`
-            : ''
-        }
-        confirmLabel={submitting ? 'Deleting...' : 'Confirm Delete'}
-        onConfirm={handleConfirmDelete}
-        onCancel={() => setPendingDeletePlan(null)}
-      />
     </section>
   );
 }

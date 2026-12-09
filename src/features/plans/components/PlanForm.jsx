@@ -8,7 +8,6 @@ function sanitizeEnglishTier(value) {
   return value.replace(/[^A-Za-z\s-]/g, '');
 }
 
-// ရှေ့ဆုံး (leading) 0 တွေကိုပဲ ဖြုတ်ပြီး နောက်ပိုင်း 0 တွေကို ရိုက်လို့ရအောင် ထားမယ်
 function sanitizePositiveNumber(value) {
   return value.replace(/[^0-9]/g, '').replace(/^0+/, '');
 }

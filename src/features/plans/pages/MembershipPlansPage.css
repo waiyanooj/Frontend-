@@ -131,16 +131,6 @@
   flex: 1;
 }
 
-.button.pl-btn--danger {
-  border-color: #643440;
-  background: #41232c;
-  color: #f18c99;
-}
-
-.button.pl-btn--danger:hover {
-  background: #522936;
-}
-
 @media (max-width: 1200px) {
   .pl-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

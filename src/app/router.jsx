@@ -18,6 +18,7 @@ import CheckInPage from "../features/attendance/pages/CheckInPage";
 import ClassSchedulePage from "../features/classes/pages/ClassSchedulePage";
 import FinancialReportPage from "../features/reports/pages/FinancialReportPage";
 import NotificationListPage from "../features/notifications/pages/NotificationListPage";
+import HistoryAnalyticsPage from "../features/history-analytics/pages/HistoryAnalyticsPage";
 import NotFoundPage from "../pages/NotFoundPage";
 import RequirePermission from "../features/auth/guards/RequirePermission";
 import DashboardLayout from "../layouts/DashboardLayout";
@@ -43,6 +44,7 @@ const pages = {
   expenses: ExpenseListPage,
   categories: ExpenseCategoryPage,
   promotions: PromotionListPage,
+  "history-analytics": HistoryAnalyticsPage,
   dashboard: DashboardPage,
   attendance: CheckInPage,
   classes: ClassSchedulePage,

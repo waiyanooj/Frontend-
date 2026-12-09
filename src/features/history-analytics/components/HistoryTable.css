@@ -1,0 +1,119 @@
+.ht-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--text-primary);
+}
+
+.ht-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ht-view-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ht-btn {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card, var(--bg-surface));
+  color: var(--text-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ht-btn.is-active {
+  border-color: var(--accent-primary);
+}
+
+.ht-search {
+  min-width: 240px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.86rem;
+}
+
+.ht-categories {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ht-chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ht-chip.is-active {
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
+}
+
+.ht-card {
+  background: var(--bg-card, var(--bg-surface));
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.ht-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.ht-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.ht-table th,
+.ht-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-color);
+  text-align: left;
+  color: var(--text-primary);
+}
+
+.ht-table th {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.ht-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  font-family: monospace;
+  font-size: 0.78rem;
+  color: var(--text-primary);
+}
+
+.ht-muted {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.ht-empty {
+  text-align: center;
+  color: var(--text-muted);
+  padding: 18px;
+}

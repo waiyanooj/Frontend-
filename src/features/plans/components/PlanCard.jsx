@@ -32,7 +32,6 @@ export default function PlanCard({
   isDailyPass = false,
   canManage = false,
   onEdit,
-  onRequestDelete,
   onAnnounce,
   onBuy
 }) {
@@ -111,13 +110,6 @@ export default function PlanCard({
           )}
           <Button variant="secondary" onClick={() => onEdit && onEdit(plan)}>
             Edit
-          </Button>
-          <Button
-            variant="secondary"
-            className="pl-btn--danger"
-            onClick={() => onRequestDelete && onRequestDelete(plan)}
-          >
-            Delete
           </Button>
         </div>
       ) : (

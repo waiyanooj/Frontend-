@@ -1,0 +1,245 @@
+.pl-section {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.pl-header-row {
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.pl-title {
+  margin: 0;
+  font-size: 24px;
+  letter-spacing: -0.5px;
+  line-height: 1.2;
+}
+
+.pl-form {
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.pl-form__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pl-form__top h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.pl-form__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
+}
+
+.pl-field--full {
+  grid-column: 1 / -1;
+}
+
+.pl-field-inline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.pl-field-inline input,
+.pl-field-inline select,
+.pl-field-inline textarea {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: inherit;
+  font-family: inherit;
+  font-size: 14px;
+  transition: border-color 0.15s ease;
+}
+
+.pl-field-inline input:focus,
+.pl-field-inline select:focus,
+.pl-field-inline textarea:focus {
+  outline: none;
+  border-color: var(--red);
+}
+
+.pl-field-inline textarea {
+  resize: vertical;
+  min-height: 76px;
+}
+
+.pl-error {
+  color: #ff8390;
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.pl-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.pl-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.pl-form__actions .button {
+  flex: 0 0 auto;
+  min-width: auto;
+}
+
+.pl-card.featured {
+  border-color: var(--red);
+  background: linear-gradient(145deg, #321c25, #17171d 60%);
+}
+
+.pl-card__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.pl-card__badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pl-card__badges .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: none;
+  cursor: default;
+}
+
+.pl-card__badges .badge::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pl-card__eyebrow {
+  margin-bottom: 0;
+  color: #ed7a87;
+}
+
+.pl-card__title {
+  margin: 0;
+  font-size: 20px;
+}
+
+.pl-card__duration {
+  margin: 4px 0 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.pl-card__price {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pl-card__price strong {
+  font-size: 26px;
+  letter-spacing: -0.6px;
+  color: var(--red);
+}
+
+.pl-card__price span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.pl-card__fee {
+  margin: 10px 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.pl-benefits {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13px;
+  flex: 1;
+}
+
+.pl-benefits li::before {
+  content: '• ';
+  color: var(--green);
+  font-weight: 700;
+}
+
+.pl-card__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+  flex-wrap: wrap;
+}
+
+.pl-card__actions .button {
+  flex: 1;
+  min-width: 78px;
+}
+
+.button.pl-btn--announce {
+  background: #1b362a;
+  color: var(--green);
+  border-color: #2c5945;
+  box-shadow: none;
+}
+
+.button.pl-btn--announce:hover {
+  background: #234637;
+}
+
+@media (max-width: 1200px) {
+  .pl-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .pl-grid {
+    grid-template-columns: 1fr;
+  }
+}
