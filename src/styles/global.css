@@ -3,7 +3,7 @@
 }
 body {
   margin: 0;
-  min-width: 360px;
+  min-width: 320px;
 }
 button,
 input,
@@ -101,6 +101,10 @@ hr {
 }
 .negative {
   color: #ff8390;
+}
+html:has(.app-shell) {
+  --dashboard-header-height: 78px;
+  scroll-padding-top: var(--dashboard-header-height);
 }
 .app-shell {
   display: flex;
@@ -256,7 +260,10 @@ nav {
   width: calc(100% - 244px);
 }
 .topbar {
-  height: 78px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: var(--dashboard-header-height);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -1293,8 +1300,10 @@ label small {
   .mobile-only {
     display: inline-flex;
   }
+  html:has(.app-shell) {
+    --dashboard-header-height: 65px;
+  }
   .topbar {
-    height: 65px;
     padding: 0 15px;
   }
   .breadcrumb {
