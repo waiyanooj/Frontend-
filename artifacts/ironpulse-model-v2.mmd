@@ -1,0 +1,283 @@
+erDiagram
+ direction LR
+ roles ||..o{ users : "role_id"
+ users ||..o{ auth_sessions : "user_id"
+ users |o..o| staff : "user_id"
+ staff ||..o| trainers : "staff_id"
+ staff ||..o{ staff_work_attendance : "staff_id"
+ users ||..o{ staff_work_attendance : "recorded_by"
+ members ||..o{ subscriptions : "member_id"
+ plans ||..o{ subscriptions : "plan_id"
+ promotions |o..o{ subscriptions : "promotion_id"
+ subscriptions |o..o| subscriptions : "renewed_from_subscription_id"
+ users |o..o{ subscriptions : "created_by"
+ subscriptions |o..o{ payments : "subscription_id"
+ members |o..o{ payments : "member_id"
+ daily_passes |o..o{ payments : "daily_pass_id"
+ users ||..o{ payments : "received_by"
+ members ||..o{ attendance : "member_id"
+ subscriptions |o..o{ attendance : "subscription_id"
+ users |o..o{ attendance : "checked_in_by"
+ users |o..o{ attendance : "checked_out_by"
+ users |o..o{ attendance : "exception_authorized_by"
+ trainers ||..o{ classes : "trainer_id"
+ users |o..o{ classes : "created_by"
+ classes ||..o{ bookings : "class_id"
+ members ||..o{ bookings : "member_id"
+ users |o..o{ bookings : "booked_by"
+ users |o..o{ bookings : "cancelled_by"
+ classes ||..o{ class_attendance : "class_id"
+ members |o..o{ class_attendance : "member_id"
+ bookings |o..o| class_attendance : "booking_id"
+ users |o..o{ class_attendance : "recorded_by"
+ categories ||..o{ expenses : "category_id"
+ users |o..o{ expenses : "recorded_by"
+ users ||..o{ staff_reports : "submitted_by_user_id"
+ users |o..o{ staff_reports : "reviewed_by_user_id"
+ classes |o..o{ staff_reports : "related_class_id"
+ users |o..o{ notifications : "created_by_user_id"
+ classes |o..o{ notifications : "related_class_id"
+ staff_reports |o..o{ notifications : "report_id"
+ notifications ||..o{ notification_recipients : "notification_id"
+ users ||..o{ notification_recipients : "recipient_user_id"
+ plans |o..o{ promotions : "plan_id"
+ members {
+  string id PK
+  string full_name 
+  string phone 
+  string email 
+  string address 
+  string joined_on 
+  string status 
+  string image 
+  string member_code 
+ }
+ plans {
+  string id PK
+  string name 
+  string tier 
+  decimal registration_fee 
+  string facilities 
+  int duration_months 
+  decimal price 
+  string description 
+  string status 
+  string currency 
+ }
+ subscriptions {
+  string id PK
+  string renewed_from_subscription_id FK
+  string created_by FK
+  int duration_months_snapshot 
+  string facilities_snapshot 
+  string tier_snapshot 
+  decimal registration_fee_snapshot 
+  int bonus_days 
+  string promotion_code_snapshot 
+  string discount_type_snapshot 
+  string discount_value_snapshot 
+  string member_id FK
+  string plan_id FK
+  string promotion_id FK
+  date start_date 
+  date end_date 
+  string plan_name_snapshot 
+  decimal base_price 
+  decimal final_price 
+  decimal discount_amount 
+  string currency 
+ }
+ payments {
+  string id PK
+  string member_id FK
+  string daily_pass_id FK
+  string payment_type 
+  string receipt_no 
+  string status 
+  string idempotency_key 
+  int print_count 
+  string receipt_printed 
+  string pass_name_snapshot 
+  string guest_name 
+  string note 
+  string reference_no 
+  string subscription_id FK
+  decimal amount 
+  string method 
+  datetime paid_at 
+  string provider 
+  string currency 
+  string received_by FK
+ }
+ staff {
+  string id PK
+  string full_name 
+  string phone 
+  string contact_email 
+  string position 
+  date hire_date 
+  string status 
+  string user_id FK
+  string salary_type 
+  decimal base_salary 
+  string image 
+ }
+ trainers {
+  string id PK
+  string staff_id FK
+  string specialty 
+  string bio 
+  string status 
+  decimal session_rate 
+ }
+ classes {
+  string id PK
+  string created_by FK
+  string name 
+  string trainer_id FK
+  datetime starts_at 
+  datetime ends_at 
+  int capacity 
+  string location 
+  string status 
+ }
+ bookings {
+  string id PK
+  string booked_by FK
+  datetime booked_at 
+  string cancelled_by FK
+  datetime cancelled_at 
+  string class_id FK
+  string member_id FK
+  string status 
+ }
+ attendance {
+  string id PK
+  string checked_in_by FK
+  string checked_out_by FK
+  string exception_authorized_by FK
+  string exception_reason 
+  string member_id FK
+  string subscription_id FK
+  datetime check_in_at 
+  datetime check_out_at 
+  string entry_type 
+ }
+ categories {
+  string id PK
+  string name 
+  string status 
+ }
+ expenses {
+  string id PK
+  string recorded_by FK
+  string category_id FK
+  decimal amount 
+  date expense_date 
+  string description 
+  string currency 
+ }
+ equipment {
+  string id PK
+  string name 
+  int quantity 
+  string condition_status 
+  string last_maintenance_on 
+  string next_maintenance_on 
+  string notes 
+ }
+ promotions {
+  string id PK
+  string code 
+  string name 
+  string discount_type 
+  string discount_value 
+  string valid_from 
+  string valid_until 
+  string status 
+  string plan_id FK
+  int bonus_days 
+  int max_uses 
+ }
+ users {
+  string id PK
+  string role_id FK
+  string email 
+  string role 
+  string status 
+ }
+ notifications {
+  string id PK
+  string created_by_user_id FK
+  string related_class_id FK
+  string report_id FK
+  string title 
+  string message 
+  string type 
+  string target_role 
+  datetime created_at 
+ }
+ auth_sessions {
+  string id PK
+  string user_id FK
+  string role 
+  datetime created_at 
+  datetime expires_at 
+  datetime revoked_at 
+ }
+ staff_work_attendance {
+  string id PK
+  string staff_id FK
+  date date 
+  string scheduled_in 
+  string scheduled_out 
+  string actual_in 
+  string actual_out 
+  string status 
+  string notes 
+  string recorded_by FK
+ }
+ daily_passes {
+  string id PK
+  string name 
+  string tier 
+  decimal price 
+  string facilities 
+  string status 
+ }
+ class_attendance {
+  string id PK
+  string class_id FK
+  string member_id FK
+  string booking_id FK
+  string guest_name 
+  string guest_phone 
+  date attendance_date 
+  datetime checked_in_at 
+  string status 
+  string recorded_by FK
+ }
+ staff_reports {
+  string id PK
+  string submitted_by_user_id FK
+  string related_class_id FK
+  string reviewed_by_user_id FK
+  string title 
+  string content 
+  string report_type 
+  string status 
+  datetime reviewed_at 
+  string class_revision_snapshot 
+  datetime created_at 
+ }
+ notification_recipients {
+  string id PK
+  string notification_id FK
+  string recipient_user_id FK
+  string status 
+  datetime read_at 
+ }
+ roles {
+  string id PK
+  string name 
+ }

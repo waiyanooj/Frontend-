@@ -1,0 +1,30 @@
+.notification-viewport {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  z-index: 80;
+  display: grid;
+  gap: 10px;
+  width: min(380px, calc(100vw - 36px));
+}
+
+.notification {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #202127;
+  box-shadow: 0 12px 30px #0007;
+  padding: 13px;
+}
+
+.notification p { margin: 0; font-size: 13px; }
+.notification-success { border-color: #36654e; color: #9be3bc; }
+.notification-warning { border-color: #54432b; color: #e5bd79; }
+.notification-error { border-color: #813b49; color: #ffb4bf; }
+
+@media (max-width: 699px) {
+  .notification-viewport { top: 12px; right: 12px; width: calc(100vw - 24px); }
+}

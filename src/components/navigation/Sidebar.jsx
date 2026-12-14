@@ -1,6 +1,5 @@
 ﻿import Icon from '../ui/Icon';
-import { navigation } from '../../config/navigation';
-import { canAccess } from '../../config/permissions';
+import { getVisibleNavigation } from '../../config/navigation';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import LogoutButton from '../../features/auth/components/LogoutButton';
 
@@ -23,9 +22,9 @@ export default function Sidebar({ route, open, onClose }) {
           </div>
         </div>
         <nav aria-label="Workspace">
-          {navigation.map(group => {
-            const items = group.items.filter(([id]) => canAccess(user.role, id));
-            return items.length > 0 && (
+          {getVisibleNavigation(user.role).map(group => {
+            const { items } = group;
+            return (
               <div className="nav-group" key={group.label}>
                 <div className="nav-label">{group.label}</div>
                 {items.map(([id, label]) => (

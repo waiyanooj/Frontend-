@@ -34,9 +34,9 @@ The ERD names the four roles but does not specify a permission matrix. This impl
 | Role | Access |
 | --- | --- |
 | Admin | All features; exception check-in authorization |
-| Receptionist | Members, subscriptions, manual payments, attendance, classes; read-only plans and trainers |
-| Trainer | Dashboard, classes/bookings/attendance marking, read-only trainer directory, notifications |
-| Accountant | Dashboard, payments, expenses/categories, financial/payment reports, notifications |
+| Receptionist | Members, subscriptions, payments, gym/staff/class attendance, bookings, pass sales, staff reports; read-only schedules, plans, passes and trainers |
+| Trainer | Draft timetable creation/editing, report submission, read-only bookings/class attendance and trainer directory, notifications |
+| Accountant | Payments, pass sales, read-only pass catalog, expenses/categories, financial/payment reports, staff report submission, notifications |
 
 All roles can access their own notifications. Trainer access is role-wide for classes, not limited to personally assigned classes. Change `src/config/permissions.js` to refine the policy.
 
@@ -56,14 +56,30 @@ All roles can access their own notifications. Trainer access is role-wide for cl
 
 ## Demo boundary and backend integration
 
-This repository contains a frontend, not a backend. Data is sample data persisted in browser localStorage; the selected demo role is held in sessionStorage. Do not enter real sensitive data. The demo role picker and guards are UI previews, not a security boundary. User access records do not provision credentials or change the built-in demo personas.
+This repository contains a frontend, not a backend. Data is persisted in browser localStorage; the demo session reference is held in sessionStorage. Do not enter real sensitive data. The demo role picker and guards are UI previews, not a security boundary. Login selects the first active persisted user for the chosen role. User records control demo status and roles but do not provision credentials. Local sessions are revocable and expire after eight hours; they do not implement production refresh tokens or password authentication.
 
 For production, replace the demo AuthProvider and data store with backend endpoints. The server must independently authenticate and authorize every read/write, enforce record ownership, validate foreign keys and business invariants atomically, and implement the ERD's password hashes, sessions, token revocation, and auth_version checks. Do not trust a browser-supplied role or actor ID.
 
 Stripe checkout, payment-attempt processing, webhook verification/idempotency, notifications delivery, and refresh-token rotation require that backend and are not simulated as successful transactions. Payment records here are manual demo entries only. Existing empty API/component scaffold files are reserved for integration; only wired pages are implemented.
 
-Currency defaults to MMK, dates to Asia/Rangoon, with a December 2026 sample dataset. Revenue chart covers July–December 2026; report date ranges are editable. The gym name and branding are placeholder product design choices.
+Currency defaults to MMK, dates to Asia/Rangoon, with a December 2026 sample dataset. Revenue chart covers Julyâ€“December 2026; report date ranges are editable. The gym name and branding are placeholder product design choices.
 
 ## Validation
 
-Production Vite build and nine automated permission/subscription-rule tests pass. Browser visual and interaction QA was unavailable because the browser access host was not connected.
+Run `node --test tests/*.test.mjs`, `npm run lint`, and `npm run build`. `artifacts/check-operations.mjs` checks routes, pass sales/receipts, announcements, timetable approval and mobile overflow in an isolated Chrome context (CDP port 9333, Vite port 5173), without modifying the user's browser data.
+
+## OverviewERD alignment (model v2)
+
+There are now 22 collections. Existing names remain stable: `plans` = `membership_plans`, `classes` = `gym_classes`, `bookings` = `class_bookings`, `attendance` = `gym_member_attendance`, `categories` = `expense_categories`.
+
+- Trainer timetable changes save as Draft. Submit a ClassTimetable staff report; Admin approval schedules the class and notifies Receptionists. Approval rejects timetables changed after submission.
+- Bookings and class attendance are separate. Reception/Admin records booked members or unbooked members/guests; reserved places count against capacity.
+- Staff work attendance records shifts, actual times and status, with one row per staff/date.
+- Daily/trial passes have prices and facilities. Manual pass sales generate receipts and contribute to financial reports. Print counts track print requests, not successful physical prints.
+- Announcements fan out to separate notification recipients with independent read state.
+- Staff link to one user account and carry salary fields. Trainers have session rates. These are stored rates, not payroll calculations.
+- Plan purchases snapshot registration fees, facilities, tiers and prices. Renewals retain predecessor links and do not re-charge registration fees. Promotions support one optional eligible plan, bonus days, usage caps and discounts.
+- Numeric legacy audit IDs migrate to stable user IDs. Old attended bookings migrate to class attendance. Original `ironpulse-data-v1` is untouched; updates persist under `ironpulse-data-v2`.
+
+Latest diagrams: `artifacts/ironpulse-model-v2.mmd` and `artifacts/IronPulse-Model-V2.pdf`. Original ERD files describe the earlier implementation. Arbitrary JSON `plan_benefits` is represented by explicit promotion fields. Stripe lifecycle, password authentication/token rotation, SQL constraints and server authorization still require a backend. No real checkout or authentication success is fabricated.
+

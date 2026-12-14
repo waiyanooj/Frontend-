@@ -29,3 +29,8 @@ tmp/
 
 # Temporary browser profile used to capture documentation screenshots
 /artifacts/guide-browser/
+
+# Local environment configuration
+.env
+.env.*
+!.env.example

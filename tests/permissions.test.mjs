@@ -1,25 +1,102 @@
-import {test} from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {authorize} from '../src/features/auth/guards/permissionMiddleware.js';
-import {navigation} from '../src/config/navigation.js';
-test('anonymous and unknown roles fail closed',()=>{
-  assert.equal(authorize(null,'dashboard').status,401);
-  assert.equal(authorize({role:'Member'},'dashboard').status,403);
+import { ACCESS_LEVELS, canAccess, canCreate, canDelete, canUpdate, getAccessLevel } from '../src/config/permissions.js';
+import { getVisibleNavigation } from '../src/config/navigation.js';
+import { authorize } from '../src/features/auth/guards/permissionMiddleware.js';
+
+test('permission policy matches backend operation allowlists for all fixed roles', () => {
+  const expected = {
+    Admin: { members: 'create update delete', plans: 'create update delete', subscriptions: 'create update delete', payments: 'create update delete', attendance: 'create update delete', staff: 'create update delete', trainers: 'create update delete', classes: 'create update delete', equipment: 'create update delete', promotions: 'create update delete', notifications: 'create update delete', expenses: 'create update delete', users: 'create update delete' },
+    Receptionist: { members: 'create update delete', plans: '', subscriptions: 'create update', payments: 'create', attendance: 'create update', staff: '', trainers: '', classes: '', equipment: '', promotions: '', notifications: '', expenses: '', users: '' },
+    Trainer: { members: '', plans: '', subscriptions: '', payments: '', attendance: '', staff: '', trainers: '', classes: '', equipment: '', promotions: '', notifications: '', expenses: '', users: '' },
+    Accountant: { members: '', plans: '', subscriptions: '', payments: 'create update', attendance: '', staff: '', trainers: '', classes: '', equipment: '', promotions: '', notifications: '', expenses: 'create update delete', users: '' },
+  };
+
+  for (const [role, features] of Object.entries(expected)) {
+    for (const [feature, operations] of Object.entries(features)) {
+      const allowed = operations.split(' ').filter(Boolean);
+      assert.equal(canCreate(role, feature), allowed.includes('create'), `${role} ${feature} create`);
+      assert.equal(canUpdate(role, feature), allowed.includes('update'), `${role} ${feature} update`);
+      assert.equal(canDelete(role, feature), allowed.includes('delete'), `${role} ${feature} delete`);
+    }
+  }
 });
-test('admin can access every registered feature',()=>{
-  for(const [feature] of navigation.flatMap(g=>g.items))assert.equal(authorize({role:'Admin'},feature).allowed,true);
+
+test('read access matches backend role policy for all fixed roles', () => {
+  const expectedReaders = {
+    dashboard: ['Admin', 'Receptionist', 'Trainer', 'Accountant'],
+    members: ['Admin', 'Receptionist', 'Trainer', 'Accountant'],
+    plans: ['Admin', 'Receptionist', 'Accountant'],
+    subscriptions: ['Admin', 'Receptionist', 'Accountant'],
+    payments: ['Admin', 'Receptionist', 'Accountant'],
+    attendance: ['Admin', 'Receptionist', 'Trainer'],
+    staff: ['Admin'],
+    trainers: ['Admin', 'Receptionist', 'Trainer'],
+    classes: ['Admin', 'Receptionist', 'Trainer'],
+    bookings: ['Admin', 'Receptionist', 'Trainer'],
+    equipment: ['Admin', 'Receptionist', 'Trainer'],
+    promotions: ['Admin', 'Receptionist', 'Accountant'],
+    notifications: ['Admin', 'Receptionist', 'Trainer', 'Accountant'],
+    expenses: ['Admin', 'Accountant'],
+    users: ['Admin'],
+    reports: ['Admin', 'Accountant'],
+  };
+
+  for (const [feature, readers] of Object.entries(expectedReaders)) {
+    for (const role of ['Admin', 'Receptionist', 'Trainer', 'Accountant']) {
+      assert.equal(canAccess(role, feature), readers.includes(role), `${role} ${feature} read`);
+    }
+  }
 });
-test('reception cannot open financial reports or change plans',()=>{
-  assert.equal(authorize({role:'Receptionist'},'reports').status,403);
-  assert.equal(authorize({role:'Receptionist'},'users').status,403);
-  assert.equal(authorize({role:'Receptionist'},'plans').allowed,true);
-  assert.equal(authorize({role:'Receptionist'},'plans',{write:true}).status,403);
-  assert.equal(authorize({role:'Receptionist'},'attendance',{write:true}).allowed,true);
+
+test('unknown roles, permissions, and legacy mock-only routes fail closed', () => {
+  assert.equal(authorize(null, 'dashboard').status, 401);
+  assert.equal(authorize({ role: 'Member' }, 'dashboard').status, 403);
+  assert.equal(authorize({ role: 'Admin' }, 'not-a-permission').status, 403);
+  assert.equal(authorize({ role: 'Admin' }, 'daily-passes').status, 403);
+  assert.equal(canAccess('Admin', 'daily-passes'), false);
 });
-test('trainer and accountant access remains separated',()=>{
-  assert.equal(authorize({role:'Trainer'},'classes',{write:true}).allowed,true);
-  for(const feature of ['payments','members','reports','users','attendance'])assert.equal(authorize({role:'Trainer'},feature).status,403);
-  assert.equal(authorize({role:'Accountant'},'reports').allowed,true);
-  assert.equal(authorize({role:'Accountant'},'expenses',{write:true}).allowed,true);
-  assert.equal(authorize({role:'Accountant'},'classes').status,403);
+
+test('Staff Management is Admin-only', () => {
+  for (const role of ['Receptionist', 'Trainer', 'Accountant']) {
+    assert.equal(authorize({ role }, 'staff').status, 403);
+    assert.equal(authorize({ role }, 'staff', { action: 'create' }).status, 403);
+  }
+  assert.equal(authorize({ role: 'Admin' }, 'staff').allowed, true);
+  assert.equal(authorize({ role: 'Admin' }, 'staff', { action: 'update' }).allowed, true);
+});
+
+test('Trainer class schedule access is limited read-only, never schedule write access', () => {
+  assert.equal(getAccessLevel('Trainer', 'classes'), ACCESS_LEVELS.LIMITED);
+  assert.equal(authorize({ role: 'Trainer' }, 'classes').access, ACCESS_LEVELS.LIMITED);
+  for (const action of ['create', 'update', 'delete']) {
+    assert.equal(authorize({ role: 'Trainer' }, 'classes', { action }).status, 403);
+  }
+  assert.equal(canAccess('Trainer', 'bookings', 'create'), false);
+});
+
+test('limited access remains distinct from full read access', () => {
+  assert.equal(getAccessLevel('Receptionist', 'classes'), ACCESS_LEVELS.LIMITED);
+  assert.equal(getAccessLevel('Trainer', 'members'), ACCESS_LEVELS.LIMITED);
+  assert.equal(getAccessLevel('Accountant', 'members'), ACCESS_LEVELS.GRANTED);
+  assert.equal(getAccessLevel('Admin', 'classes'), ACCESS_LEVELS.GRANTED);
+});
+
+test('navigation includes only backend-authorized features', () => {
+  const receptionist = getVisibleNavigation('Receptionist').flatMap((group) => group.items.map(([id]) => id));
+  const trainer = getVisibleNavigation('Trainer').flatMap((group) => group.items.map(([id]) => id));
+  const admin = getVisibleNavigation('Admin').flatMap((group) => group.items.map(([id]) => id));
+
+  assert.equal(receptionist.includes('staff'), false);
+  assert.equal(receptionist.includes('daily-passes'), false);
+  assert.equal(trainer.includes('classes'), true);
+  assert.equal(trainer.includes('staff'), false);
+  assert.equal(admin.includes('staff'), true);
+  assert.equal(admin.includes('daily-passes'), false);
+});
+
+test('permission guard reports 401 for anonymous and 403 for denied actions', () => {
+  assert.equal(authorize(null, 'staff').status, 401);
+  assert.equal(authorize({ role: 'Receptionist' }, 'plans', { action: 'update' }).status, 403);
+  assert.equal(authorize({ role: 'Admin' }, 'plans', { action: 'update' }).status, 200);
 });
