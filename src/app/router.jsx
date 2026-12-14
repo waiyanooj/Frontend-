@@ -21,6 +21,9 @@ import NotificationListPage from "../features/notifications/pages/NotificationLi
 import NotFoundPage from "../pages/NotFoundPage";
 import RequirePermission from "../features/auth/guards/RequirePermission";
 import DashboardLayout from "../layouts/DashboardLayout";
+import { MEMBER_ROLE } from "../constants/roles";
+import { useAuth } from "../features/auth/hooks/useAuth";
+import MemberSite from "../features/member/MemberSite";
 import { navigation } from "../config/navigation";
 import { useData } from "../lib/useData";
 import { resolveAppRoute } from './routeMatcher.js';
@@ -55,6 +58,17 @@ export default function Router() {
   const route = useSyncExternalStore(subscribe, snapshot);
   const { feature, page, staffId } = resolveAppRoute(route);
   const { storageError } = useData();
+  const { user, memberPreview, changeMemberPreview } = useAuth();
+  if (memberPreview || user?.role === MEMBER_ROLE) {
+    return (
+      <MemberSite
+        route={route}
+        storageError={storageError}
+        onExit={memberPreview ? () => { changeMemberPreview(false); location.hash = '/signed-out'; } : undefined}
+      />
+    );
+  }
+
   const Page = page === 'staff-detail' ? StaffDetailsPage : pages[page];
   const title =
     navigation.flatMap((g) => g.items).find(([id]) => id === feature)?.[1] ||
