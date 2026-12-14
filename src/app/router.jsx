@@ -8,6 +8,7 @@ import PaymentListPage from "../features/payments/pages/PaymentListPage";
 import TrainerListPage from "../features/trainers/pages/TrainerListPage";
 import StaffListPage from "../features/staff/pages/StaffListPage";
 import StaffDetailsPage from "../features/staff/pages/StaffDetailsPage";
+import ResourcePage from "../components/common/ResourcePage";
 import UserListPage from "../features/users/pages/UserListPage";
 import EquipmentListPage from "../features/equipment/pages/EquipmentListPage";
 import ExpenseListPage from "../features/expenses/pages/ExpenseListPage";
@@ -27,6 +28,7 @@ import MemberSite from "../features/member/MemberSite";
 import { navigation } from "../config/navigation";
 import { useData } from "../lib/useData";
 import { resolveAppRoute } from './routeMatcher.js';
+const LocalStaffPage = () => <ResourcePage resource="staff" />;
 const pages = {
   ...Object.fromEntries(['daily-passes','pass-sales','staff-attendance','class-attendance','staff-reports','announcements'].map(feature=>[feature,()=> <OperationsPage feature={feature}/>])),
   receipt: ReceiptPage,
@@ -58,7 +60,7 @@ export default function Router() {
   const route = useSyncExternalStore(subscribe, snapshot);
   const { feature, page, staffId } = resolveAppRoute(route);
   const { storageError } = useData();
-  const { user, memberPreview, changeMemberPreview } = useAuth();
+  const { user, demoMode, memberPreview, changeMemberPreview } = useAuth();
   if (memberPreview || user?.role === MEMBER_ROLE) {
     return (
       <MemberSite
@@ -69,7 +71,8 @@ export default function Router() {
     );
   }
 
-  const Page = page === 'staff-detail' ? StaffDetailsPage : pages[page];
+  const Page = demoMode && feature === 'staff' ? LocalStaffPage :
+    page === 'staff-detail' ? StaffDetailsPage : pages[page];
   const title =
     navigation.flatMap((g) => g.items).find(([id]) => id === feature)?.[1] ||
     "Not found";
