@@ -11,9 +11,9 @@ const staffForm = read('../src/features/staff/components/StaffForm.jsx');
 const accountFields = read('../src/features/staff/components/StaffAccountFields.jsx');
 
 test('the shared dialog keeps its 560px default and the generic wide variant stays shared', () => {
-  assert.match(globalCss, /dialog\{[^}]*width:min\(560px,calc\(100% - 32px\)\)/);
-  assert.match(globalCss, /dialog\.modal-wide \{ width:min\(720px,calc\(100% - 32px\)\); overflow:auto; \}/);
-  assert.equal(/\bdialog\s*\{[^}]*width:min\(720px/.test(globalCss), false);
+  assert.match(globalCss, /\bdialog\s*\{[^}]*width\s*:\s*min\(560px,\s*calc\(100% - 32px\)\)/);
+  assert.match(globalCss, /\bdialog\.modal-wide\s*\{[^}]*width\s*:\s*min\(720px,\s*calc\(100% - 32px\)\)[^}]*overflow\s*:\s*auto\s*;/);
+  assert.doesNotMatch(globalCss, /\bdialog\s*\{[^}]*width\s*:\s*min\(720px/);
 });
 
 test('Staff-specific form rules live only in the feature stylesheet', () => {

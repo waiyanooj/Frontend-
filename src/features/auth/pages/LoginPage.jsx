@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import Icon from '../../../components/ui/Icon';
+import { MEMBER_ROLE } from '../../../constants/roles';
+import { memberHome } from '../../member/memberRoutes';
 import '../auth.css';
 
 export default function LoginPage() {
@@ -8,7 +10,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const { login, recoverable, error: sessionError } = useAuth();
+  const { login, recoverable, error: sessionError, changeMemberPreview } = useAuth();
 
   async function submit(event) {
     event.preventDefault();
@@ -16,10 +18,11 @@ export default function LoginPage() {
     setError('');
     setSubmitting(true);
     try {
-      await login({ email: email.trim(), password });
+      const session = await login({ email: email.trim(), password });
+      changeMemberPreview(false);
       setEmail('');
       setPassword('');
-      location.hash = '/dashboard';
+      location.hash = session.user?.role === MEMBER_ROLE ? memberHome : '/dashboard';
     } catch (loginError) {
       setPassword('');
       setError(loginError?.status === 401 ? 'Invalid email or password.' : 'Unable to sign in. Please try again.');
@@ -44,6 +47,12 @@ export default function LoginPage() {
         {(error || (recoverable && sessionError)) && <p className="alert" role="alert">{error || 'Unable to restore your session. You can sign in again.'}</p>}
         <button className="button primary full auth-submit" type="submit" disabled={submitting}>{submitting ? 'Signing in…' : 'Sign in'}<Icon name="chevron" size={18} /></button>
       </form>
+      <button type="button" className="button secondary full auth-member-entry" disabled={submitting} onClick={() => {
+        changeMemberPreview(true);
+        location.hash = memberHome;
+      }}>
+        User <Icon name="chevron" size={18} />
+      </button>
       <p className="auth-demo-note"><Icon name="shield" size={17} /><span>Your account permissions are verified by the server.<br />Use your staff account credentials.</span></p>
     </div><p className="auth-entry-footer">One workspace. A stronger everyday.</p></section>
   </main>;

@@ -1,7 +1,7 @@
 import { useAuth } from "../hooks/useAuth";
 import LoginPage from "../pages/LoginPage";
 export default function RequireAuth({ children }) {
-  const { status, user } = useAuth();
+  const { status, user, memberPreview } = useAuth();
   if (status === "initializing") {
     return (
       <main className="auth-screen">
@@ -13,5 +13,5 @@ export default function RequireAuth({ children }) {
       </main>
     );
   }
-  return user ? children : <LoginPage />;
+  return user || memberPreview ? children : <LoginPage />;
 }
