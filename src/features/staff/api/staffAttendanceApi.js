@@ -1,0 +1,79 @@
+import { httpClient } from '../../../lib/httpClient.js';
+
+function validateStaffId(staffId) {
+  if (!Number.isSafeInteger(Number(staffId)) || Number(staffId) <= 0) {
+    throw new Error('Invalid staff ID.');
+  }
+}
+
+export function createStaffAttendanceApi(client = httpClient) {
+  return {
+    // GET /api/staff-attendance
+    async listAttendances({
+      withAccessToken,
+      page = 1,
+      limit = 10,
+      signal,
+    } = {}) {
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: String(limit),
+      });
+
+      return withAccessToken(
+        (accessToken, requestSignal) =>
+          client.get(`/staff-attendance?${params.toString()}`, {
+            accessToken,
+            signal: requestSignal || signal,
+          }),
+        { signal }
+      );
+    },
+
+    // GET /api/staff-attendance/:id
+    async getAttendance(id, { withAccessToken, signal } = {}) {
+      validateStaffId(id);
+
+      return withAccessToken(
+        (accessToken, requestSignal) =>
+          client.get(`/staff-attendance/${Number(id)}`, {
+            accessToken,
+            signal: requestSignal || signal,
+          }),
+        { signal }
+      );
+    },
+
+    // POST /api/staff-attendance/check-in
+    async checkIn(staffId, { withAccessToken, signal } = {}) {
+      validateStaffId(staffId);
+
+      return withAccessToken(
+        (accessToken, requestSignal) =>
+          client.post('/staff-attendance/check-in', {
+            json: { staffId: Number(staffId) },
+            accessToken,
+            signal: requestSignal || signal,
+          }),
+        { signal }
+      );
+    },
+
+    // POST /api/staff-attendance/check-out
+    async checkOut(staffId, { withAccessToken, signal } = {}) {
+      validateStaffId(staffId);
+
+      return withAccessToken(
+        (accessToken, requestSignal) =>
+          client.post('/staff-attendance/check-out', {
+            json: { staffId: Number(staffId) },
+            accessToken,
+            signal: requestSignal || signal,
+          }),
+        { signal }
+      );
+    },
+  };
+}
+
+export const staffAttendanceApi = createStaffAttendanceApi();

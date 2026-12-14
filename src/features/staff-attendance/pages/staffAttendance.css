@@ -1,0 +1,110 @@
+.staff-attendance-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.staff-attendance-stat {
+  display: grid;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.staff-attendance-stat span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.staff-attendance-stat strong {
+  font-size: 28px;
+}
+
+.staff-attendance-panel {
+  margin-bottom: 22px;
+  min-width: 0;
+}
+
+.staff-attendance-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 23px 10px;
+}
+
+.staff-attendance-section-heading h2 {
+  margin: 0 0 5px;
+  font-size: 17px;
+}
+
+.staff-attendance-section-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.staff-attendance-date {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.staff-attendance-table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+}
+
+.staff-attendance-table th,
+.staff-attendance-table td {
+  padding: 13px 16px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.staff-attendance-table th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.staff-attendance-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.staff-attendance-status-present,
+.staff-attendance-status-completed {
+  color: #70d6a0;
+  background: rgba(40, 180, 100, 0.12);
+}
+
+.staff-attendance-status-late {
+  color: #f0b65c;
+  background: rgba(240, 182, 92, 0.12);
+}
+
+.staff-attendance-status-absent {
+  color: #f08080;
+  background: rgba(220, 70, 70, 0.12);
+}
+
+@media (max-width: 700px) {
+  .staff-attendance-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .staff-attendance-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 18px;
+  }
+}

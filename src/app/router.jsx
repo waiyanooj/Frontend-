@@ -1,3 +1,4 @@
+import StaffAttendancePage from '../features/staff-attendance/pages/StaffAttendancePage.jsx';
 import OperationsPage from '../features/operations/OperationsPage';
 import ReceiptPage from '../features/payments/pages/ReceiptPage';
 import { useSyncExternalStore } from "react";
@@ -28,7 +29,7 @@ import { navigation } from "../config/navigation";
 import { useData } from "../lib/useData";
 import { resolveAppRoute } from './routeMatcher.js';
 const pages = {
-  ...Object.fromEntries(['daily-passes','pass-sales','staff-attendance','class-attendance','staff-reports','announcements'].map(feature=>[feature,()=> <OperationsPage feature={feature}/>])),
+  ...Object.fromEntries(['daily-passes','pass-sales','class-attendance','staff-reports','announcements'].map(feature=>[feature,()=> <OperationsPage feature={feature}/>])),
   receipt: ReceiptPage,
   members: MemberListPage,
   plans: PlanListPage,
@@ -36,6 +37,7 @@ const pages = {
   payments: PaymentListPage,
   trainers: TrainerListPage,
   staff: StaffListPage,
+  'staff-attendance': StaffAttendancePage,
   users: UserListPage,
   equipment: EquipmentListPage,
   expenses: ExpenseListPage,
