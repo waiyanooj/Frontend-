@@ -1,11 +1,11 @@
 import OperationsPage from '../features/operations/OperationsPage';
-import ReceiptPage from '../features/payments/pages/ReceiptPage';
 import { useSyncExternalStore } from "react";
+import MemberRegisterPage from "../features/members/pages/MemberRegisterPage";
 import MemberListPage from "../features/members/pages/MemberListPage";
 import MembershipPlansPage from "../features/plans/pages/MembershipPlansPage";
 import DailyPassesPage from "../features/plans/pages/DailyPassesPage";
-import SubscriptionListPage from "../features/subscriptions/pages/SubscriptionListPage";
-import PaymentListPage from "../features/payments/pages/PaymentListPage";
+import SellDailyPassPage from "../features/dailyPass/pages/SellDailyPassPage";
+import DailyPassRecordsPage from "../features/dailyPass/pages/DailyPassRecordsPage";
 import TrainerListPage from "../features/trainers/pages/TrainerListPage";
 import StaffListPage from "../features/staff/pages/StaffListPage";
 import UserListPage from "../features/users/pages/UserListPage";
@@ -18,7 +18,9 @@ import CheckInPage from "../features/attendance/pages/CheckInPage";
 import ClassSchedulePage from "../features/classes/pages/ClassSchedulePage";
 import FinancialReportPage from "../features/reports/pages/FinancialReportPage";
 import NotificationListPage from "../features/notifications/pages/NotificationListPage";
-import HistoryAnalyticsPage from "../features/history-analytics/pages/HistoryAnalyticsPage";
+// import HistoryAnalyticsPage from "../features/history-analytics/pages/HistoryAnalyticsPage";
+import SubscriptionListPage from "../features/subscriptions/pages/SubscriptionListPage";
+import PaymentListPage from "../features/payments/pages/PaymentListPage";
 import NotFoundPage from "../pages/NotFoundPage";
 import RequirePermission from "../features/auth/guards/RequirePermission";
 import DashboardLayout from "../layouts/DashboardLayout";
@@ -27,16 +29,16 @@ import { useData } from "../lib/useData";
 
 const pages = {
   ...Object.fromEntries(
-    ['pass-sales', 'staff-attendance', 'class-attendance', 'staff-reports', 'announcements'].map(
+    ['staff-attendance', 'class-attendance', 'staff-reports', 'announcements'].map(
       (feature) => [feature, () => <OperationsPage feature={feature} />]
     )
   ),
-  receipt: ReceiptPage,
+  "pass-sales": SellDailyPassPage,
+  "pass-records": DailyPassRecordsPage,
+  "member-register": MemberRegisterPage,
   members: MemberListPage,
   plans: MembershipPlansPage,
   "daily-passes": DailyPassesPage,
-  subscriptions: SubscriptionListPage,
-  payments: PaymentListPage,
   trainers: TrainerListPage,
   staff: StaffListPage,
   users: UserListPage,
@@ -44,8 +46,10 @@ const pages = {
   expenses: ExpenseListPage,
   categories: ExpenseCategoryPage,
   promotions: PromotionListPage,
-  "history-analytics": HistoryAnalyticsPage,
+  // "history-analytics": HistoryAnalyticsPage,
   dashboard: DashboardPage,
+  subscriptions: SubscriptionListPage,
+  payments: PaymentListPage,
   attendance: CheckInPage,
   classes: ClassSchedulePage,
   reports: FinancialReportPage,
@@ -60,6 +64,17 @@ function subscribe(callback) {
 
 const snapshot = () =>
   location.hash.replace(/^#\/?/, "").split("?")[0] || "dashboard";
+
+function navigateTo(targetRoute) {
+  if (!targetRoute || typeof window === "undefined") return;
+  const clean = String(targetRoute).replace(/^#\/?/, "");
+  const nextHash = `#/${clean}`;
+  if (window.location.hash === nextHash) {
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  } else {
+    window.location.hash = nextHash;
+  }
+}
 
 export default function Router() {
   const route = useSyncExternalStore(subscribe, snapshot);
@@ -77,8 +92,8 @@ export default function Router() {
         </div>
       )}
       {Page ? (
-        <RequirePermission feature={route === 'receipt' ? 'payments' : route}>
-          <Page key={route} />
+        <RequirePermission feature={route}>
+          <Page key={route} onNavigate={navigateTo} />
         </RequirePermission>
       ) : (
         <NotFoundPage />

@@ -1,13 +1,6 @@
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+import { authenticatedFetch } from '../../auth/api/backendAuth';
 
-function getAuthHeaders() {
-  const token =
-    localStorage.getItem('token') || sessionStorage.getItem('token') || '';
-  return {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {})
-  };
-}
+const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
 function unwrapPayload(data) {
   if (Array.isArray(data)) return data;
@@ -39,10 +32,10 @@ function getErrorMessage(data, fallback) {
 async function request(url, options = {}) {
   let res;
   try {
-    res = await fetch(`${API_BASE}${url}`, {
+    res = await authenticatedFetch(`${API_BASE}${url}`, {
       ...options,
       headers: {
-        ...getAuthHeaders(),
+        'Content-Type': 'application/json',
         ...(options.headers || {})
       }
     });
@@ -82,7 +75,8 @@ export const plansApi = {
   },
   announceMembershipPlan: (id) =>
     request(`/membership-plans/${encodeURIComponent(id)}/announce`, {
-      method: 'PATCH'
+      method: 'PATCH',
+      body: JSON.stringify({ announced: true })
     }),
   deleteMembershipPlan: (id) =>
     request(`/membership-plans/${encodeURIComponent(id)}`, {
@@ -110,7 +104,8 @@ export const plansApi = {
   },
   announceDailyPassPlan: (id) =>
     request(`/daily-pass-plans/${encodeURIComponent(id)}/announce`, {
-      method: 'PATCH'
+      method: 'PATCH',
+      body: JSON.stringify({ announced: true })
     }),
   deleteDailyPassPlan: (id) =>
     request(`/daily-pass-plans/${encodeURIComponent(id)}`, {

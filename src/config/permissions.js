@@ -15,6 +15,7 @@ export const permissions = {
     'notifications',
     'daily-passes',
     'pass-sales',
+    'pass-records',
     'staff-attendance',
     'class-attendance',
     'staff-reports',
@@ -36,7 +37,7 @@ export const permissions = {
     'payment-report',
     'notifications',
     'daily-passes',
-    'pass-sales',
+    'pass-records',
     'staff-reports',
   ],
 };
@@ -44,7 +45,9 @@ export const permissions = {
 export function canAccess(role, feature) {
   if (
     role === 'Admin' &&
-    ['member-register', 'pending-registrations'].includes(feature)
+    ['member-register', 'pending-registrations', 'pass-sales'].includes(
+      feature
+    )
   ) {
     return false;
   }
@@ -54,7 +57,12 @@ export function canAccess(role, feature) {
 export function canWrite(role, feature) {
   return (
     canAccess(role, feature) &&
-    !(role === 'Admin' && ['payments', 'subscriptions', 'history-analytics'].includes(feature)) &&
+    !(
+      role === 'Admin' &&
+      ['payments', 'subscriptions', 'history-analytics', 'pass-records'].includes(
+        feature
+      )
+    ) &&
     !(
       role === 'Receptionist' &&
       ['plans', 'trainers', 'classes', 'daily-passes', 'daily_passes'].includes(
@@ -64,7 +72,7 @@ export function canWrite(role, feature) {
     !(role === 'Trainer' && ['trainers', 'class-attendance'].includes(feature)) &&
     !(
       role === 'Accountant' &&
-      ['daily-passes', 'daily_passes'].includes(feature)
+      ['daily-passes', 'daily_passes', 'pass-records'].includes(feature)
     )
   );
 }

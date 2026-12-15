@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import Button from '../../../components/ui/Button';
 
-const ENGLISH_TIER_REGEX = /^[A-Za-z\s-]+$/;
-const FACILITIES_REGEX = /^[A-Za-z0-9\s,&()./+-]+$/;
+const DAILY_PASS_TIERS = ['express', 'standard', 'premium'];
 
 function toSafePrimitiveText(val) {
   if (val === null || val === undefined) return '';
@@ -10,8 +9,11 @@ function toSafePrimitiveText(val) {
   return String(val);
 }
 
-function sanitizeEnglishTier(value) {
-  return toSafePrimitiveText(value).replace(/[^A-Za-z\s-]/g, '');
+function splitFacilitiesText(value) {
+  return toSafePrimitiveText(value)
+    .split(/[,،，၊\n]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
 }
 
 // ရှေ့ဆုံး (leading) 0 တွေကိုပဲ ဖြုတ်ပြီး နောက်ပိုင်း 0 တွေကို ရိုက်လို့ရအောင် ထားမယ်
@@ -80,7 +82,9 @@ export default function DailyPassForm({
       const rawFacilities = editingPass.facilities ?? editingPass.benefits ?? [];
 
       setForm({
-        tier: sanitizeEnglishTier(editingPass.tier || editingPass.name || ''),
+        tier: toSafePrimitiveText(editingPass.tier || editingPass.name || '')
+          .trim()
+          .toLowerCase(),
         price:
           editingPass.price !== undefined &&
           editingPass.price !== null &&
@@ -119,9 +123,7 @@ export default function DailyPassForm({
     const { name, value } = e.target;
 
     let nextValue = toSafePrimitiveText(value);
-    if (name === 'tier') {
-      nextValue = sanitizeEnglishTier(nextValue);
-    } else if (name === 'price') {
+    if (name === 'price') {
       nextValue = sanitizePositiveNumber(nextValue);
     }
 
@@ -140,14 +142,14 @@ export default function DailyPassForm({
 
   function validateForm() {
     const nextErrors = {};
-    const cleanTier = sanitizeEnglishTier(form.tier).trim();
+    const cleanTier = toSafePrimitiveText(form.tier).trim().toLowerCase();
     const cleanPrice = sanitizePositiveNumber(form.price);
     const cleanCurrency = toSafePrimitiveText(form.currency).trim();
     const trimmedFacilities = toSafePrimitiveText(form.facilitiesText).trim();
+    const facilityItems = splitFacilitiesText(trimmedFacilities);
 
-    if (!cleanTier || !ENGLISH_TIER_REGEX.test(cleanTier)) {
-      nextErrors.tier =
-        'Tier must contain English letters only (Express, Standard, Premium).';
+    if (!DAILY_PASS_TIERS.includes(cleanTier)) {
+      nextErrors.tier = 'Please select Express, Standard, or Premium.';
     }
 
     if (!cleanPrice || Number.isNaN(Number(cleanPrice)) || Number(cleanPrice) < 1) {
@@ -158,11 +160,8 @@ export default function DailyPassForm({
       nextErrors.currency = 'Currency is required.';
     }
 
-    if (!trimmedFacilities) {
+    if (facilityItems.length === 0) {
       nextErrors.facilitiesText = 'Please enter at least one facility.';
-    } else if (!FACILITIES_REGEX.test(trimmedFacilities)) {
-      nextErrors.facilitiesText =
-        'Facilities can include letters, numbers, spaces, and commas.';
     }
 
     return nextErrors;
@@ -176,16 +175,12 @@ export default function DailyPassForm({
       return;
     }
 
-    const cleanTier = sanitizeEnglishTier(form.tier).trim();
-    const facilities = toSafePrimitiveText(form.facilitiesText)
-      .split(',')
-      .map((item) => item.trim())
-      .filter(Boolean);
+    const cleanTier = toSafePrimitiveText(form.tier).trim().toLowerCase();
+    const facilities = splitFacilitiesText(form.facilitiesText);
 
     const payload = {
-      name: `${cleanTier} Pass`,
       tier: cleanTier,
-      price: Number(sanitizePositiveNumber(form.price)),
+      price: sanitizePositiveNumber(form.price),
       currency: toSafePrimitiveText(form.currency || 'MMK').trim().toUpperCase(),
       facilities
     };
@@ -222,13 +217,19 @@ export default function DailyPassForm({
       <div className="pl-form__grid">
         <label>
           <span>Tier *</span>
-          <input
-            type="text"
+          <select
             name="tier"
             value={toSafePrimitiveText(form.tier)}
             onChange={handleChange}
-            placeholder="Express, Standard, Premium"
-          />
+            required
+          >
+            <option value="">Select tier</option>
+            {DAILY_PASS_TIERS.map((tier) => (
+              <option key={tier} value={tier}>
+                {tier.charAt(0).toUpperCase() + tier.slice(1)}
+              </option>
+            ))}
+          </select>
           {errors.tier && <small className="pl-error">{toSafePrimitiveText(errors.tier)}</small>}
         </label>
 

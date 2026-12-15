@@ -18,12 +18,7 @@ export function subscriptionDates(startDate, months) {
   }
   if (!Number.isInteger(duration) || duration < 1) throw new Error('The plan must have a valid duration in months.');
   const end = new Date(start);
-  const day = end.getUTCDate();
-  end.setUTCDate(1);
-  end.setUTCMonth(end.getUTCMonth() + duration);
-  const days = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 0)).getUTCDate();
-  end.setUTCDate(Math.min(day, days));
-  end.setUTCDate(end.getUTCDate() - 1);
+  end.setUTCDate(end.getUTCDate() + duration * 30 - 1);
   return { start_date: startDate, end_date: end.toISOString().slice(0, 10) };
 }
 

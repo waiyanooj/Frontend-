@@ -9,7 +9,7 @@ import './PlansView.css';
 
 const FILTER_TIERS = ['All', 'Express', 'Standard', 'Premium'];
 
-export default function MembershipPlansPage() {
+export default function MembershipPlansPage({ onNavigate }) {
   const { user } = useAuth();
   const canManage = canWrite(user?.role, 'plans');
 
@@ -62,10 +62,7 @@ export default function MembershipPlansPage() {
         );
         setEditingPlan(null);
       } else {
-        const created = await plansApi.createMembershipPlan({
-          ...payload,
-          announced: false
-        });
+        const created = await plansApi.createMembershipPlan(payload);
         const newItem = created?.id
           ? created
           : { ...payload, id: `mem-${Date.now()}`, announced: false };
@@ -101,6 +98,17 @@ export default function MembershipPlansPage() {
   function handleCloseForm() {
     setEditingPlan(null);
     setShowForm(false);
+  }
+
+  function handleBuy(plan) {
+    const planId = plan?.plan_id ?? plan?.id;
+    if (planId == null) return;
+    try {
+      window.sessionStorage.setItem('selectedPlanId', String(planId));
+    } catch {
+      // Navigation still works if session storage is unavailable.
+    }
+    onNavigate?.('member-register');
   }
 
   return (
@@ -187,6 +195,7 @@ export default function MembershipPlansPage() {
               canManage={canManage}
               onEdit={handleEdit}
               onAnnounce={handleAnnounce}
+              onBuy={handleBuy}
             />
           ))}
         </div>

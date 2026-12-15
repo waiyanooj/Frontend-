@@ -1,38 +1,63 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import Icon from '../../../components/ui/Icon';
 import '../auth.css';
 
-const roles = [
-  ['Admin', 'shield', 'Manage your entire gym'],
-  ['Receptionist', 'members', 'Members, memberships and check-ins'],
-  ['Trainer', 'trainers', 'Draft timetables and submit reports'],
-  ['Accountant', 'payments', 'Payments, expenses and reports'],
-];
-
 export default function LoginPage() {
-  const [role, setRole] = useState('Admin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const { login } = useAuth();
-  function submit(event) {
+  const { login, authReady } = useAuth();
+
+  async function submit(event) {
     event.preventDefault();
-    try { login(role); location.hash = '/dashboard'; }
-    catch (error) { setError(error.message || 'Unable to start your session.'); }
+    setSubmitting(true);
+    setError('');
+    try {
+      await login(email.trim(), password);
+      location.hash = '/dashboard';
+    } catch (loginError) {
+      setError(loginError.message || 'Unable to sign in.');
+    } finally {
+      setSubmitting(false);
+    }
   }
-  return <main className="auth-screen">
-    <section className="auth-story" aria-label="IronPulse Fitness">
-      <div className="auth-logo"><span className="brand-mark"><Icon name="trainers" size={26} /></span>IRON<span>PULSE</span></div>
-      <div className="auth-story-body"><div className="eyebrow">YOUR COMMUNITY. YOUR MOMENTUM.</div><h1>Great gyms.<br />Stronger<br /><em>communities.</em></h1><p>From the first check-in to the next milestone.<br />Bring every part of your gym together.</p><div className="auth-highlights"><span><Icon name="members" />Member management</span><span><Icon name="attendance" />Everyday check-ins</span><span><Icon name="reports" />Business insights</span></div></div>
-      <div className="auth-story-footer"><span>IRONPULSE FITNESS</span><span>Yangon · Myanmar</span></div>
-    </section>
-    <section className="auth-entry"><div className="auth-card">
-      <span className="auth-badge"><span />DEMO WORKSPACE</span>
-      {location.hash === '#/signed-out' && <div className="auth-signed-out" role="status">You’re signed out. See you next session.</div>}
-      <h2>Welcome back.</h2><p>Choose your role to explore your workspace.</p>
-      <form onSubmit={submit}><fieldset className="auth-roles"><legend>Continue as</legend>{roles.map(([name, icon, description]) => <label className={'auth-role' + (role === name ? ' selected' : '')} key={name}><input type="radio" name="role" value={name} checked={role === name} onChange={() => {setRole(name); setError('');}} /><span className="auth-role-icon"><Icon name={icon} size={21} /></span><span className="auth-role-copy"><strong>{name}</strong><small>{description}</small></span><span className="auth-radio" aria-hidden="true" /></label>)}</fieldset>
-      <div className="auth-account"><span className="avatar">{role === 'Admin' ? 'AM' : role.slice(0,2)}</span><div><strong>{role === 'Admin' ? 'Alex Morgan' : role + ' Demo'}</strong><small>{role} workspace</small></div></div>
-      {error && <p className="alert" role="alert">{error}</p>}<button className="button primary full auth-submit" type="submit">Sign in as {role}<Icon name="chevron" size={18} /></button></form>
-      <p className="auth-demo-note"><Icon name="shield" size={17} /><span>Demo access · No password required.<br />Sample data stays in this browser. Use sample information only.</span></p>
-    </div><p className="auth-entry-footer">One workspace. A stronger everyday.</p></section>
-  </main>;
+
+  return (
+    <main className="auth-screen">
+      <section className="auth-story" aria-label="IronPulse Fitness">
+        <div className="auth-logo"><span className="brand-mark"><Icon name="trainers" size={26} /></span>IRON<span>PULSE</span></div>
+        <div className="auth-story-body">
+          <div className="eyebrow">YOUR COMMUNITY. YOUR MOMENTUM.</div>
+          <h1>Great gyms.<br />Stronger<br /><em>communities.</em></h1>
+          <p>From the first check-in to the next milestone.<br />Bring every part of your gym together.</p>
+          <div className="auth-highlights"><span><Icon name="members" />Member management</span><span><Icon name="attendance" />Everyday check-ins</span><span><Icon name="reports" />Business insights</span></div>
+        </div>
+        <div className="auth-story-footer"><span>IRONPULSE FITNESS</span><span>Yangon · Myanmar</span></div>
+      </section>
+      <section className="auth-entry">
+        <div className="auth-card">
+          <span className="auth-badge"><span />SECURE WORKSPACE</span>
+          {location.hash === '#/signed-out' && <div className="auth-signed-out" role="status">You’re signed out. See you next session.</div>}
+          <h2>Welcome back.</h2>
+          <p>Sign in with your gym account.</p>
+          <form onSubmit={submit}>
+            <label className="auth-input-label">Email
+              <input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" />
+            </label>
+            <label className="auth-input-label">Password
+              <input type="password" autoComplete="current-password" required minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" />
+            </label>
+            {error && <p className="alert" role="alert">{error}</p>}
+            <button className="button primary full auth-submit" type="submit" disabled={submitting || !authReady}>
+              {!authReady ? 'Checking session…' : submitting ? 'Signing in…' : 'Sign in'}<Icon name="chevron" size={18} />
+            </button>
+          </form>
+          <p className="auth-demo-note"><Icon name="shield" size={17} /><span>Your account role and permissions are verified by the server.</span></p>
+        </div>
+        <p className="auth-entry-footer">One workspace. A stronger everyday.</p>
+      </section>
+    </main>
+  );
 }

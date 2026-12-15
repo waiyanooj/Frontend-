@@ -33,7 +33,7 @@ function extractSinglePass(response) {
   return null;
 }
 
-export default function DailyPassesPage() {
+export default function DailyPassesPage({ onNavigate }) {
   const { user } = useAuth();
   const canManage = canWrite(user?.role, 'daily-passes');
 
@@ -101,10 +101,7 @@ export default function DailyPassesPage() {
         );
         setEditingPass(null);
       } else {
-        const rawCreated = await plansApi.createDailyPassPlan({
-          ...payload,
-          announced: false
-        });
+        const rawCreated = await plansApi.createDailyPassPlan(payload);
         const created = extractSinglePass(rawCreated);
         const newItem = created
           ? { ...payload, ...created, id: created.id ?? created.dailyPassId }
@@ -146,6 +143,17 @@ export default function DailyPassesPage() {
   function handleCloseForm() {
     setEditingPass(null);
     setShowForm(false);
+  }
+
+  function handleBuy(plan) {
+    const planId = plan?.plan_id ?? plan?.id ?? plan?.dailyPassId;
+    if (planId == null) return;
+    try {
+      window.sessionStorage.setItem('selectedDailyPassPlanId', String(planId));
+    } catch {
+      // Navigation still works if session storage is unavailable.
+    }
+    onNavigate?.('pass-sales');
   }
 
   return (
@@ -229,6 +237,7 @@ export default function DailyPassesPage() {
               canManage={canManage}
               onEdit={handleEdit}
               onAnnounce={handleAnnounce}
+              onBuy={handleBuy}
             />
           ))}
         </div>

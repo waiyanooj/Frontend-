@@ -5,6 +5,7 @@ import Button from '../../../components/ui/Button';
 import PromotionCard from '../components/PromotionCard';
 import {
   promotionsApi,
+  normalizeApplicableTo,
   normalizeDescriptionJson,
 } from '../api/promotionsApi';
 import './PromotionListPage.css';
@@ -12,6 +13,7 @@ import './PromotionListPage.css';
 const EMPTY_FORM = {
   code: '',
   title: '',
+  applicableTo: 'membership',
   benefitType: 'discount_percent',
   discountPercent: '',
   discountAmount: '',
@@ -22,6 +24,14 @@ const EMPTY_FORM = {
   descriptionText: '',
   status: 'active',
 };
+
+const TARGET_TABS = [
+  { value: 'all', label: 'All' },
+  { value: 'membership', label: 'Membership' },
+  { value: 'daily_pass', label: 'Daily Pass' },
+  { value: 'both', label: 'Both Plans' },
+  { value: 'expired', label: 'Expired' },
+];
 
 function getTodayDateString() {
   const now = new Date();
@@ -88,15 +98,24 @@ function getPromoId(promo) {
   return promo?.promotion_id ?? promo?.id;
 }
 
+function getPromotionCardId(promo) {
+  return `promotion-card-${encodeURIComponent(
+    String(promo?.code || getPromoId(promo) || '').trim()
+  )}`;
+}
+
 export default function PromotionListPage() {
   const { user } = useAuth();
   const isReceptionist = String(user?.role || '').toLowerCase() === 'receptionist';
   const canManage = !isReceptionist && canWrite(user?.role, 'promotions');
 
   const [promotions, setPromotions] = useState([]);
+  const [targetFilter, setTargetFilter] = useState('all');
+  const [requestedPromoCode, setRequestedPromoCode] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [codeError, setCodeError] = useState('');
 
   const [showForm, setShowForm] = useState(false);
   const [editingPromo, setEditingPromo] = useState(null);
@@ -119,11 +138,42 @@ export default function PromotionListPage() {
     loadPromotions();
   }, [loadPromotions]);
 
+  useEffect(() => {
+    try {
+      const code = sessionStorage.getItem('promotions_preset_code');
+      if (!code) return;
+      sessionStorage.removeItem('promotions_preset_code');
+      setRequestedPromoCode(code.trim());
+      setTargetFilter('all');
+    } catch {
+      // Ignore unavailable session storage.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!requestedPromoCode || loading) return;
+    const promotion = promotions.find(
+      (item) =>
+        String(item?.code || '').trim().toLowerCase() ===
+        requestedPromoCode.toLowerCase()
+    );
+    if (!promotion) {
+      if (!error) setError(`Promotion ${requestedPromoCode} was not found.`);
+      return;
+    }
+
+    const card = document.getElementById(getPromotionCardId(promotion));
+    if (!card) return;
+    card.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    card.focus?.({ preventScroll: true });
+  }, [error, loading, promotions, requestedPromoCode]);
+
   function handleOpenAdd() {
     if (!canManage) return;
     setEditingPromo(null);
     setForm(EMPTY_FORM);
     setError('');
+    setCodeError('');
     setShowForm(true);
   }
 
@@ -148,6 +198,9 @@ export default function PromotionListPage() {
     setForm({
       code: promo.code || '',
       title: promo.title || '',
+      applicableTo: normalizeApplicableTo(
+        promo.applicable_to ?? promo.applicableTo
+      ),
       benefitType: promo.benefit_type || promo.benefitType || 'discount_percent',
       discountPercent:
         promo.discount_percent != null && promo.discount_percent !== ''
@@ -171,6 +224,7 @@ export default function PromotionListPage() {
       status: currentEffectiveStatus,
     });
     setError('');
+    setCodeError('');
     setShowForm(true);
   }
 
@@ -178,6 +232,7 @@ export default function PromotionListPage() {
     setEditingPromo(null);
     setForm(EMPTY_FORM);
     setError('');
+    setCodeError('');
     setShowForm(false);
   }
 
@@ -186,6 +241,10 @@ export default function PromotionListPage() {
     const currentUsedCount = Number(
       editingPromo?.used_count ?? editingPromo?.usedCount ?? 0
     );
+
+    if (name === 'code') {
+      setCodeError('');
+    }
 
     if (name === 'discountPercent' || name === 'discountAmount') {
       setForm((prev) => ({ ...prev, [name]: sanitizeDecimalInput(value) }));
@@ -231,11 +290,21 @@ export default function PromotionListPage() {
 
   function handleBuyAndRegister(promo) {
     if (!promo?.code) return;
+    const target = normalizeApplicableTo(
+      promo.applicable_to ?? promo.applicableTo
+    );
     try {
       sessionStorage.setItem('selectedPromoCode', promo.code);
+      sessionStorage.setItem('selectedPromoTarget', target);
     } catch {
       // ignore storage errors
     }
+
+    if (target === 'daily_pass') {
+      window.location.hash = `#/pass-sales?promo=${encodeURIComponent(promo.code)}`;
+      return;
+    }
+
     window.location.hash = `#/members?promo=${encodeURIComponent(promo.code)}`;
   }
 
@@ -245,33 +314,41 @@ export default function PromotionListPage() {
 
     setSubmitting(true);
     setError('');
+    setCodeError('');
 
     const descriptionArray = normalizeDescriptionJson(form.descriptionText);
     const currentUsedCount = Number(
       editingPromo?.used_count ?? editingPromo?.usedCount ?? 0
     );
+    const isUsed = Boolean(editingPromo) && currentUsedCount > 0;
     const finalStatus = resolvePromotionStatus({
       endDate: form.endDate,
       maxUses: form.maxUses,
       usedCount: currentUsedCount,
       currentStatus: form.status,
     });
+    const normalizedTarget = normalizeApplicableTo(form.applicableTo);
+
+    const effectiveBenefitType = isUsed
+      ? editingPromo?.benefit_type || editingPromo?.benefitType || form.benefitType
+      : form.benefitType;
 
     const payload = {
-      code: form.code.trim().toUpperCase(),
+      code: isUsed ? editingPromo?.code : form.code.trim().toUpperCase(),
       title: form.title.trim(),
+      applicable_to: normalizedTarget,
       description: descriptionArray,
-      benefit_type: form.benefitType,
+      benefit_type: effectiveBenefitType,
       discount_percent:
-        form.benefitType === 'discount_percent' && form.discountPercent !== ''
+        effectiveBenefitType === 'discount_percent' && form.discountPercent !== ''
           ? Number(form.discountPercent)
           : null,
       discount_amount:
-        form.benefitType === 'discount_amount' && form.discountAmount !== ''
+        effectiveBenefitType === 'discount_amount' && form.discountAmount !== ''
           ? Number(form.discountAmount)
           : null,
       bonus_days:
-        form.benefitType === 'bonus_days' && form.bonusDays !== ''
+        effectiveBenefitType === 'bonus_days' && form.bonusDays !== ''
           ? Number(form.bonusDays)
           : null,
       start_date: form.startDate || null,
@@ -305,7 +382,19 @@ export default function PromotionListPage() {
 
       handleCloseForm();
     } catch (err) {
-      setError(err.message || 'Failed to save promotion.');
+      const isDuplicateCode =
+        err?.status === 409 ||
+        err?.code === 'PROMOTION_CODE_ALREADY_EXISTS' ||
+        /already exists/i.test(err?.message || '');
+
+      if (isDuplicateCode) {
+        const dupMsg =
+          'This promotion code already exists. Please use a different code.';
+        setCodeError(dupMsg);
+        setError(dupMsg);
+      } else {
+        setError(err.message || 'Failed to save promotion.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -330,22 +419,47 @@ export default function PromotionListPage() {
   }
 
   const visiblePromotions = promotions.filter((promo) => {
+    const isRequestedPromo =
+      requestedPromoCode &&
+      String(promo?.code || '').trim().toLowerCase() ===
+        requestedPromoCode.toLowerCase();
+    if (isRequestedPromo) return true;
+
     const status = resolvePromotionStatus({
       endDate: promo.end_date || promo.endDate,
       maxUses: promo.max_uses ?? promo.maxUses,
       usedCount: promo.used_count ?? promo.usedCount ?? 0,
       currentStatus: promo.status,
     });
+
+    if (targetFilter === 'expired') {
+      return canManage && status === 'expired';
+    }
+
+    if (status === 'expired') {
+      return false;
+    }
+
     if (!canManage && (!promo.announced || status !== 'active')) {
       return false;
     }
+
+    const promoTarget = normalizeApplicableTo(
+      promo.applicable_to ?? promo.applicableTo
+    );
+    if (targetFilter !== 'all' && promoTarget !== targetFilter) {
+      return false;
+    }
+
     return true;
   });
 
   const currentUsedCountInForm = Number(
     editingPromo?.used_count ?? editingPromo?.usedCount ?? 0
   );
-  const isCodeLocked = Boolean(editingPromo) && currentUsedCountInForm > 0;
+  const isPromoUsedInForm = Boolean(editingPromo) && currentUsedCountInForm > 0;
+  const isCodeLocked = isPromoUsedInForm;
+  const isBenefitLocked = isPromoUsedInForm;
   const endDateExpiredInForm = isEndDateExpired(form.endDate);
   const usageLimitReachedInForm = isUsageLimitReached(
     form.maxUses,
@@ -353,13 +467,17 @@ export default function PromotionListPage() {
   );
   const autoExpiredInForm = endDateExpiredInForm || usageLimitReachedInForm;
 
+  const availableTabs = canManage
+    ? TARGET_TABS
+    : TARGET_TABS.filter((tab) => tab.value !== 'expired');
+
   return (
     <section className="pl-section">
       <div className="page-heading pl-header-row">
         <h2 className="pl-title">Promotions</h2>
 
-        {canManage && (
-          <div className="heading-actions">
+        <div className="heading-actions">
+          {canManage && (
             <Button
               variant={showForm ? 'secondary' : 'primary'}
               onClick={() => {
@@ -372,9 +490,35 @@ export default function PromotionListPage() {
             >
               {showForm ? 'Back to Promotions' : '+ Add Promotion'}
             </Button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
+
+      {!showForm && (
+        <div
+          className="pl-filter-bar"
+          role="tablist"
+          aria-label="Filter promotions by target"
+        >
+          <div className="pl-filter-pills">
+            {availableTabs.map((tab) => {
+              const isActive = targetFilter === tab.value;
+              return (
+                <button
+                  key={tab.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  className={`pl-filter-pill ${isActive ? 'is-active' : ''}`}
+                  onClick={() => setTargetFilter(tab.value)}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {error && (
         <div className="alert" role="alert">
@@ -405,6 +549,7 @@ export default function PromotionListPage() {
                 value={form.code}
                 onChange={handleChange}
               />
+              {codeError && <span className="pl-error">{codeError}</span>}
             </label>
 
             <label className="pl-field-inline">
@@ -421,9 +566,23 @@ export default function PromotionListPage() {
             </label>
 
             <label className="pl-field-inline">
+              <span>Applicable To</span>
+              <select
+                name="applicableTo"
+                value={form.applicableTo}
+                onChange={handleChange}
+              >
+                <option value="membership">Membership</option>
+                <option value="daily_pass">Daily Pass</option>
+                <option value="both">Both (Membership &amp; Daily Pass)</option>
+              </select>
+            </label>
+
+            <label className="pl-field-inline">
               <span>Benefit Type</span>
               <select
                 name="benefitType"
+                disabled={isBenefitLocked}
                 value={form.benefitType}
                 onChange={handleChange}
               >
@@ -441,6 +600,7 @@ export default function PromotionListPage() {
                   name="discountPercent"
                   inputMode="decimal"
                   required
+                  disabled={isBenefitLocked}
                   placeholder="e.g. 20"
                   value={form.discountPercent}
                   onChange={handleChange}
@@ -456,6 +616,7 @@ export default function PromotionListPage() {
                   name="discountAmount"
                   inputMode="decimal"
                   required
+                  disabled={isBenefitLocked}
                   placeholder="e.g. 15000"
                   value={form.discountAmount}
                   onChange={handleChange}
@@ -471,7 +632,8 @@ export default function PromotionListPage() {
                   name="bonusDays"
                   inputMode="numeric"
                   required
-                  placeholder="e.g. 7"
+                  disabled={isBenefitLocked}
+                  placeholder="e.g. 1"
                   value={form.bonusDays}
                   onChange={handleChange}
                 />
@@ -546,7 +708,7 @@ export default function PromotionListPage() {
               <textarea
                 name="descriptionText"
                 rows={3}
-                placeholder={'Special offer details for announcement and reception'}
+                placeholder="e.g. New members only, Valid on monthly & annual plans, Limit 1 per member"
                 value={form.descriptionText}
                 onChange={handleChange}
               />
@@ -590,6 +752,11 @@ export default function PromotionListPage() {
             return (
               <PromotionCard
                 key={promoId}
+                cardId={getPromotionCardId(promo)}
+                isFocused={
+                  String(promo?.code || '').trim().toLowerCase() ===
+                  requestedPromoCode.toLowerCase()
+                }
                 promotion={promo}
                 effectiveStatus={effectiveStatus}
                 canManage={canManage}

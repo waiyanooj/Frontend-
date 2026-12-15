@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import Button from '../../../components/ui/Button';
 
 const ENGLISH_TIER_REGEX = /^[A-Za-z\s-]+$/;
-const BENEFITS_REGEX = /^[A-Za-z0-9\s,&()./+-]+$/;
+const BENEFITS_REGEX = /^[A-Za-z0-9\s,&%()./+-]+$/;
 
 function sanitizeEnglishTier(value) {
   return value.replace(/[^A-Za-z\s-]/g, '');
@@ -18,7 +18,7 @@ function buildInitialState(defaultDuration = 1, defaultCurrency = 'MMK') {
     tier: '',
     duration: String(Math.max(1, Number(defaultDuration) || 1)),
     price: '',
-    registrationFee: '50000',
+    registrationFee: '',
     currency: defaultCurrency,
     status: 'active',
     benefitsText: ''
@@ -51,8 +51,8 @@ export default function PlanForm({
             : '',
         registrationFee:
           editingPlan.registrationFee !== undefined
-            ? sanitizePositiveNumber(String(editingPlan.registrationFee)) || '50000'
-            : '50000',
+            ? sanitizePositiveNumber(String(editingPlan.registrationFee))
+            : '',
         currency: editingPlan.currency || 'MMK',
         status: editingPlan.status === 'inactive' ? 'inactive' : 'active',
         benefitsText: Array.isArray(editingPlan.benefits)
@@ -138,7 +138,7 @@ export default function PlanForm({
 
     if (form.benefitsText.trim() && !BENEFITS_REGEX.test(form.benefitsText.trim())) {
       nextErrors.benefitsText =
-        'Benefits can include letters, numbers, spaces, and commas.';
+        'Benefits can include letters, numbers, spaces, commas, and common symbols (& % / + - . parentheses).';
     }
 
     return nextErrors;
@@ -161,17 +161,16 @@ export default function PlanForm({
       name: form.name.trim(),
       tier: sanitizeEnglishTier(form.tier).trim(),
       duration: Number(sanitizePositiveNumber(form.duration)),
-      price: Number(sanitizePositiveNumber(form.price)),
-      registrationFee: Number(sanitizePositiveNumber(form.registrationFee)),
+      price: sanitizePositiveNumber(form.price),
+      registrationFee: sanitizePositiveNumber(form.registrationFee),
       currency: (form.currency || 'MMK').trim().toUpperCase(),
-      benefits
+      facilities: benefits
     };
 
     if (isEdit) {
       payload.status = form.status;
     } else {
       payload.status = 'active';
-      payload.announced = false;
     }
 
     onSubmit(payload);

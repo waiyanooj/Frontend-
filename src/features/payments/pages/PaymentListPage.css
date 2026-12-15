@@ -1,0 +1,503 @@
+.payp-page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.payp-page .page-heading h2 {
+  font-size: 20px;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.payp-page .page-heading p {
+  font-size: 12.5px;
+  margin-top: 2px;
+}
+
+/* Segmented Category Bar (Membership | Daily Pass | Class) */
+.payp-segmented-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 2px 0;
+}
+
+.payp-segmented {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #12131a;
+}
+
+.payp-seg-btn {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.payp-seg-btn:hover {
+  color: #f5f5f6;
+}
+
+.payp-seg-btn.is-active {
+  background: #d92338;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* Compact Filter Box */
+.payp-filter-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(18, 19, 26, 0.92);
+  position: relative;
+  z-index: 2;
+}
+
+.payp-filter-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.payp-filter-top .search-box {
+  flex: 1 1 240px;
+  width: 100%;
+  min-width: 190px;
+  min-height: 36px;
+  padding: 4px 10px;
+  margin: 0;
+  position: relative;
+  z-index: 3;
+}
+
+.payp-filter-top .search-box input {
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+  position: relative;
+  z-index: 4;
+}
+
+.payp-date-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.payp-date-input {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #353740;
+  background: #14151c;
+  color: #f5f5f6;
+  font: inherit;
+  font-size: 13px;
+}
+
+.payp-date-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.payp-filter-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.payp-select-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+}
+
+.payp-select {
+  height: 33px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #353740;
+  background: #14151c;
+  color: #f5f5f6;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.payp-select:hover {
+  border-color: #4d5160;
+}
+
+.payp-page .button {
+  padding: 5px 11px;
+  font-size: 12.5px;
+  border-radius: 8px;
+}
+
+/* Compact Table Density with Readable Font Sizes */
+.payp-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.payp-section-head h3 {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.25;
+}
+
+.payp-section-head p {
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.payp-page table th {
+  padding: 8px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.payp-page table td {
+  padding: 7px 10px;
+  font-size: 13.5px;
+  vertical-align: middle;
+}
+
+.payp-date-cell {
+  white-space: nowrap;
+}
+
+.payp-receipt-cell {
+  max-width: 175px;
+}
+
+.payp-receipt-text {
+  display: block;
+  font-size: 13px;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.payp-sub-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  margin-top: 2px;
+  border: none;
+  background: transparent;
+  color: #93c5fd;
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1.25;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.payp-sub-link:hover {
+  color: #bfdbfe;
+}
+
+.payp-page .dp-guest-stack {
+  gap: 1.5px;
+}
+
+.payp-page .dp-guest-name-link {
+  font-size: 13.5px;
+  line-height: 1.25;
+}
+
+.payp-page .dp-guest-phone-line {
+  font-size: 12.5px;
+  line-height: 1.25;
+}
+
+.payp-page .dp-guest-history-link {
+  font-size: 11.5px;
+  line-height: 1.25;
+  margin-top: 1px;
+}
+
+.payp-sub-text {
+  display: block;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.25;
+  margin-top: 1px;
+}
+
+.payp-today-tag {
+  display: block;
+  width: fit-content;
+  margin-top: 2px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #48e59b;
+  background: rgba(24, 68, 49, 0.45);
+  border: 1px solid rgba(72, 229, 155, 0.28);
+}
+
+.payp-auto-tag {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #93c5fd;
+  background: rgba(37, 99, 235, 0.16);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+}
+
+.payp-stripe-banner {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(250, 204, 11, 0.32);
+  background: rgba(120, 83, 14, 0.22);
+  color: #fde68a;
+  font-size: 12.5px;
+}
+
+.payp-stripe-banner-head {
+  margin-bottom: 4px;
+  color: #fef08a;
+}
+
+.payp-stripe-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.payp-promo-link {
+  cursor: pointer;
+  font-size: 11px;
+  padding: 1px 7px;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.payp-promo-link:hover {
+  filter: brightness(1.15);
+  transform: translateY(-1px);
+}
+
+.payp-slip-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.payp-page .dp-receipt-anchor--sm {
+  padding: 2px 8px;
+  font-size: 11.5px;
+}
+
+.payp-slip-state {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  padding: 0 7px;
+  border-radius: 999px;
+}
+
+.payp-slip-state.is-printed {
+  color: #48e59b;
+  background: rgba(24, 68, 49, 0.45);
+  border: 1px solid rgba(72, 229, 155, 0.28);
+}
+
+.payp-slip-state.is-unprinted {
+  color: #ffb4bc;
+  background: rgba(225, 29, 72, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.3);
+}
+
+.payp-remaining-due {
+  color: #ff6b7a;
+  font-weight: 600;
+}
+
+.payp-remaining-clear {
+  color: #48e59b;
+  font-weight: 500;
+}
+
+.payp-notice {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(72, 229, 155, 0.35);
+  background: rgba(24, 68, 49, 0.35);
+  color: #b8f7d8;
+  font-size: 12.5px;
+}
+
+/* Detail Receipt Card */
+.payp-rcpt {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.payp-rcpt-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.14);
+}
+
+.payp-rcpt-kicker {
+  display: block;
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #48e59b;
+  font-weight: 600;
+}
+
+.payp-rcpt-no {
+  margin: 3px 0 2px;
+  font-size: 17px;
+  font-weight: 700;
+  color: #f5f5f6;
+}
+
+.payp-rcpt-meta {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.payp-rcpt-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.payp-rcpt-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 13px;
+}
+
+.payp-rcpt-row span {
+  color: var(--muted);
+}
+
+.payp-rcpt-row strong {
+  text-align: right;
+  color: #f5f5f6;
+  font-weight: 500;
+}
+
+.payp-rcpt-row small {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.payp-rcpt-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(20, 21, 28, 0.85);
+}
+
+.payp-rcpt-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.payp-rcpt-line.is-paid {
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  color: #f5f5f6;
+  font-size: 14px;
+}
+
+.payp-rcpt-line.is-rem {
+  font-weight: 600;
+}
+
+.payp-rcpt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+@media (max-width: 640px) {
+  .payp-section-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .payp-filter-bottom {
+    align-items: stretch;
+  }
+
+  .payp-select-group {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .payp-select,
+  .payp-date-input {
+    width: 100%;
+  }
+
+  .payp-rcpt-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

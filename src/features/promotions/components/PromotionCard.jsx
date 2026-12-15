@@ -1,5 +1,14 @@
 import Button from '../../../components/ui/Button';
-import { normalizeDescriptionJson } from '../api/promotionsApi';
+import {
+  normalizeApplicableTo,
+  normalizeDescriptionJson,
+} from '../api/promotionsApi';
+
+const TARGET_META = {
+  membership: { label: 'Membership', badgeClass: 'green' },
+  daily_pass: { label: 'Daily Pass', badgeClass: 'red' },
+  both: { label: 'Both Plans', badgeClass: 'amber' },
+};
 
 function formatBenefitValue(promo) {
   const type = promo.benefit_type || promo.benefitType || 'discount_percent';
@@ -29,6 +38,8 @@ function formatBenefitValue(promo) {
 
 export default function PromotionCard({
   promotion,
+  cardId,
+  isFocused = false,
   effectiveStatus = 'active',
   canManage = false,
   onAnnounce,
@@ -38,13 +49,17 @@ export default function PromotionCard({
   if (!promotion) return null;
 
   const promoId = promotion.promotion_id ?? promotion.id;
+  const applicableTo = normalizeApplicableTo(
+    promotion.applicable_to ?? promotion.applicableTo
+  );
+  const targetInfo = TARGET_META[applicableTo] || TARGET_META.membership;
+
   const isAnnounced = Boolean(promotion.announced);
   const isFeatured = Boolean(promotion.featured || promotion.is_featured);
   const statusLabel = String(
     effectiveStatus || promotion.status || 'active'
   ).toLowerCase();
   const isExpired = statusLabel === 'expired';
-  const statusBadgeClass = statusLabel === 'active' ? 'green' : 'red';
 
   const benefit = formatBenefitValue(promotion);
   const startDate = String(
@@ -60,16 +75,24 @@ export default function PromotionCard({
   const descriptionItems = normalizeDescriptionJson(promotion.description) || [];
 
   return (
-    <article className={isFeatured ? 'pl-card featured' : 'pl-card'}>
+    <article
+      id={cardId}
+      tabIndex={isFocused ? -1 : undefined}
+      className={`pl-card${isFeatured ? ' featured' : ''}${
+        isFocused ? ' is-promotion-focused' : ''
+      }`}
+    >
       <div className="pl-card__top">
         <span className="eyebrow pl-card__eyebrow">{promotion.code}</span>
 
-        {canManage && isAnnounced && (
-          <div className="pl-card__badges">
+        <div className="pl-card__badges">
+          <span className={`badge ${targetInfo.badgeClass}`}>
+            {targetInfo.label}
+          </span>
+          {canManage && isAnnounced && (
             <span className="badge green">Announced</span>
-            <span className={`badge ${statusBadgeClass}`}>{statusLabel}</span>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       <h3 className="pl-card__title">{promotion.title}</h3>
