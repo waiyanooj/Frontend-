@@ -1,9 +1,12 @@
+import { canAccess } from './permissions.js';
+
 export const navigation = [
   {
     label: 'PLANS & OFFERS',
     items: [
       ['plans', 'Membership Plan'],
       ['daily-passes', 'Daily Pass Plan'],
+      ['daily-package', 'Daily Package'],
       ['promotions', 'Promotions'],
     ],
   },
@@ -57,3 +60,9 @@ export const navigation = [
     ],
   },
 ];
+
+export function getVisibleNavigation(role) {
+  return navigation
+    .map((group) => ({ ...group, items: group.items.filter(([feature]) => canAccess(role, feature)) }))
+    .filter((group) => group.items.length > 0);
+}

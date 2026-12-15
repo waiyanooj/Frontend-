@@ -29,7 +29,7 @@
 
 .revenue-line {
   fill: none;
-  stroke: var(--red);
+  stroke: var(--accent);
   stroke-width: 3;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -38,13 +38,13 @@
 
 .revenue-point {
   fill: var(--panel);
-  stroke: #ff6373;
+  stroke: var(--accent);
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
 }
 
 .revenue-point:hover {
-  fill: #ff6373;
+  fill: var(--accent);
   r: 6px;
 }
 

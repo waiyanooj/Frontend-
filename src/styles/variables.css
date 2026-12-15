@@ -1,14 +1,23 @@
 :root {
   font-family: Inter, "Segoe UI", sans-serif;
-  color: #f5f5f6;
-  background: #0d0e11;
+  color: var(--text);
+  background: var(--bg);
   font-synthesis: none;
-  --bg: #0d0e11;
-  --panel: #16171c;
-  --border: #292b33;
-  --muted: #989ba8;
-  --red: #ef3648;
-  --green: #6cdbad;
+  --text: #f5f5f2;
+  --bg: #121212;
+  --shell: #181818;
+  --panel: #222222;
+  --panel-raised: #292929;
+  --field: #181818;
+  --border: #373934;
+  --control-border: #494d43;
+  --muted: #abaaa4;
+  --accent: #b4f45e;
+  --accent-hover: #c8fa87;
+  --accent-ink: #172008;
+  --accent-soft: #b4f45e17;
+  --accent-border: #465831;
+  --green: #a8d981;
   --radius: 16px;
   color-scheme: dark;
 }
