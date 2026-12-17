@@ -1,0 +1,124 @@
+/* Reports feature-owned styles, loaded by the report pages. */
+.report-filters {
+  flex-wrap: wrap;
+}
+
+.report-filters label {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.report-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+  margin-bottom: 24px;
+}
+
+.report-grid > .panel {
+  margin: 0;
+}
+
+.report-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  height: 190px;
+  padding: 10px 24px 6px;
+  overflow-x: auto;
+}
+
+.report-bar-group {
+  flex: 1 0 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+}
+
+.report-bar-group small {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.report-bar-pair {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  border-bottom: 1px solid #353740;
+}
+
+.report-bar {
+  width: 22px;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+}
+
+.report-bar.income,
+.report-legend i.income {
+  background: var(--green);
+}
+
+.report-bar.expense,
+.report-legend i.expense {
+  background: var(--red);
+}
+
+.report-legend {
+  display: flex;
+  gap: 18px;
+  padding: 4px 24px 18px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.report-legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+
+.report-amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  color: #e3e4ea;
+}
+
+.report-payer small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+}
+
+.report-toolbar {
+  flex-wrap: wrap;
+}
+
+.report-toolbar .search-box {
+  flex: 1 1 220px;
+}
+
+@media (max-width: 960px) {
+  .report-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 700px) {
+  .report-bars {
+    padding: 10px 18px 6px;
+  }
+
+  .report-legend {
+    padding: 4px 18px 16px;
+  }
+}
