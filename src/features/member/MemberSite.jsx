@@ -3,6 +3,7 @@ import Icon from '../../components/ui/Icon';
 import { useData } from '../../lib/useData';
 import formatCurrency from '../../utils/formatCurrency';
 import formatDateTime, { today } from '../../utils/formatDateTime';
+import { plansApi } from '../plans/api/plansApi';
 import LogoutButton from '../auth/components/LogoutButton';
 import { programmes } from './memberContent';
 import { memberHome, memberSections } from './memberRoutes';
@@ -153,6 +154,28 @@ function MemberSection({ id, title, background, children }) {
 function Plans() {
   const { data } = useData();
   const plans = data.plans.filter(plan => plan.status === 'Active');
+  const [registrationFee, setRegistrationFee] = useState(null);
+  const [settingsError, setSettingsError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    plansApi.getMembershipSettings().then((settings) => {
+      const fee = Number(settings?.registration_fee);
+      if (!Number.isSafeInteger(fee) || fee < 0) {
+        throw new Error('Membership settings returned an invalid registration fee.');
+      }
+      if (active) setRegistrationFee(fee);
+    }).catch((error) => {
+      if (active) {
+        setSettingsError(
+          error.message || 'Registration fee information is unavailable.'
+        );
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <MemberSection
@@ -171,7 +194,14 @@ function Plans() {
                 <p>{plan.duration_months} {Number(plan.duration_months) === 1 ? 'month' : 'months'}</p>
               </div>
               {plan.description && <p>{plan.description}</p>}
-              {plan.registration_fee > 0 && <p>Registration fee {formatCurrency(plan.registration_fee)}</p>}
+              {registrationFee !== null && (
+                <p>
+                  Registration fee{' '}
+                  {registrationFee > 0
+                    ? formatCurrency(registrationFee)
+                    : 'Free'}
+                </p>
+              )}
               {plan.facilities?.trim() && (
                 <ul>{plan.facilities.split(/\r?\n/).filter(line => line.trim()).map((line, index) => <li key={index}>{line}</li>)}</ul>
               )}
@@ -179,6 +209,9 @@ function Plans() {
           ))}
         </div>
       ) : <p>There are no membership plans available at the moment.</p>}
+      {settingsError && (
+        <p role="status">Registration fee information is currently unavailable.</p>
+      )}
       <a className="button primary member-action" href="#member-location">Visit the Gym <Icon name="chevron" size={18} /></a>
     </MemberSection>
   );

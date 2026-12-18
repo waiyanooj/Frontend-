@@ -1,10 +1,43 @@
-import money from '../../../utils/formatCurrency';
+import { useMemo } from 'react';
+
+function normalizePhoneDigits(val = '') {
+  return String(val).replace(/\D/g, '');
+}
+
+function formatPromoOptionLabel(promo) {
+  const code = String(promo?.code || '').trim();
+  const type = String(
+    promo?.discount_type ?? promo?.discountType ?? promo?.type ?? ''
+  )
+    .trim()
+    .toLowerCase();
+  const value = Number(
+    promo?.discount_value ?? promo?.discountValue ?? promo?.value ?? 0
+  );
+  const bonusDays = Number(promo?.bonus_days ?? promo?.bonusDays ?? 0);
+
+  let detail = '';
+  if (type === 'percentage' || type === 'percent') {
+    detail = `${value.toFixed(2)}% OFF`;
+  } else if (type === 'fixed' || type === 'fixed_amount' || type === 'amount') {
+    detail = `${value.toLocaleString()} MMK OFF`;
+  } else if (type === 'bonus_days' || type === 'days' || bonusDays > 0) {
+    const days = bonusDays > 0 ? bonusDays : value;
+    detail = `+${days} Bonus Day${days > 1 ? 's' : ''}`;
+  } else {
+    detail = String(promo?.title || promo?.name || '').trim();
+  }
+
+  if (code && detail) return `${code} — ${detail}`;
+  return code || detail;
+}
 
 export default function MemberFormStep({
   form,
-  pricing,
   activePromos = [],
+  existingMembers = [],
   isRenewalMode = false,
+  canProceed = true,
   fileInputRef,
   onTextChange,
   onPromoChange,
@@ -16,8 +49,48 @@ export default function MemberFormStep({
 }) {
   const safePromos = Array.isArray(activePromos) ? activePromos : [];
 
+  const matchedExistingMember = useMemo(() => {
+    if (isRenewalMode) return null;
+    const list = Array.isArray(existingMembers) ? existingMembers : [];
+    const digitsPhone = normalizePhoneDigits(form?.phone || '');
+    const cleanEmail = String(form?.email || '').trim().toLowerCase();
+
+    const hasValidPhone = digitsPhone.length >= 10 && digitsPhone !== '09';
+    const hasEmail = cleanEmail.length > 0;
+    if (!hasValidPhone && !hasEmail) return null;
+
+    return (
+      list.find((m) => {
+        if (!m || typeof m !== 'object') return false;
+        const mPhone = normalizePhoneDigits(m.phone || '');
+        const mEmail = String(m.email || '').trim().toLowerCase();
+        const phoneMatch = hasValidPhone && mPhone && mPhone === digitsPhone;
+        const emailMatch = hasEmail && mEmail && mEmail === cleanEmail;
+        return phoneMatch || emailMatch;
+      }) || null
+    );
+  }, [existingMembers, form?.phone, form?.email, isRenewalMode]);
+
+  function handleBackClick(e) {
+    if (typeof onBack === 'function') {
+      onBack(e);
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      if (window.history.length > 1) {
+        window.history.back();
+      } else {
+        window.location.hash = '#/plans';
+      }
+    }
+  }
+
   return (
-    <form className="panel mrf-card mrf-register-form" onSubmit={onSubmit} noValidate>
+    <form
+      className="panel mrf-card mrf-register-form"
+      onSubmit={onSubmit}
+      noValidate
+    >
       <h3>Member Registration Form</h3>
 
       <div className="mrf-photo-box">
@@ -110,15 +183,6 @@ export default function MemberFormStep({
         </label>
 
         <label>
-          <span>Register Fee</span>
-          <input
-            type="text"
-            readOnly
-            value={money(pricing?.registerFee ?? 0)}
-          />
-        </label>
-
-        <label>
           <span>Promotion</span>
           <select
             name="promotion_id"
@@ -128,10 +192,9 @@ export default function MemberFormStep({
             <option value="">No promotion</option>
             {safePromos.map((promo, idx) => {
               const promoId = promo?.promotion_id ?? promo?.id ?? `promo-${idx}`;
-              const promoLabel = promo?.title || promo?.name || '';
               return (
                 <option key={String(promoId)} value={String(promoId)}>
-                  {promo?.code ? `${promo.code} — ${promoLabel}` : promoLabel}
+                  {formatPromoOptionLabel(promo)}
                 </option>
               );
             })}
@@ -139,12 +202,33 @@ export default function MemberFormStep({
         </label>
       </div>
 
+      {matchedExistingMember && (
+        <div className="mrf-notice is-warning" role="status">
+          <strong>Existing Member Found</strong>
+          <p>
+            ဤဖုန်းနံပါတ် / Email ဖြင့်{' '}
+            <strong>{matchedExistingMember.full_name}</strong> (Code:{' '}
+            <strong>{matchedExistingMember.member_code || 'N/A'}</strong>) သည်
+            Member စာရင်းထဲ ရှိပြီးသား ဖြစ်နေပါသည်။ New Member အသစ်အဖြစ်
+            မတင်မီ Plan Switch သို့မဟုတ် Renewal ဖြစ်မဖြစ် စစ်ဆေးပါ။
+          </p>
+        </div>
+      )}
+
       <div className="mrf-bar-between">
-        <button type="button" className="button secondary" onClick={onBack}>
+        <button
+          type="button"
+          className="button secondary"
+          onClick={handleBackClick}
+        >
           Back
         </button>
-        <button type="submit" className="button primary">
-          Preview
+        <button
+          type="submit"
+          className="button primary"
+          disabled={!canProceed}
+        >
+          Proceed to Payment
         </button>
       </div>
     </form>

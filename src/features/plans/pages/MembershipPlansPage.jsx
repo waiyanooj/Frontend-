@@ -4,6 +4,7 @@ import { canWrite } from '../../../config/permissions';
 import Button from '../../../components/ui/Button';
 import PlanCard from '../components/PlanCard';
 import PlanForm from '../components/PlanForm';
+import MembershipSettingsModal from '../components/MembershipSettingsModal';
 import { plansApi } from '../api/plansApi';
 import './PlansView.css';
 
@@ -20,6 +21,13 @@ export default function MembershipPlansPage({ onNavigate }) {
   const [selectedTier, setSelectedTier] = useState('All');
   const [showForm, setShowForm] = useState(false);
   const [editingPlan, setEditingPlan] = useState(null);
+  const [registrationFee, setRegistrationFee] = useState(null);
+  const [membershipSettingsLoading, setMembershipSettingsLoading] =
+    useState(true);
+  const [membershipSettingsSaving, setMembershipSettingsSaving] =
+    useState(false);
+  const [membershipSettingsError, setMembershipSettingsError] = useState('');
+  const [showMembershipSettings, setShowMembershipSettings] = useState(false);
 
   const loadPlans = useCallback(async () => {
     setLoading(true);
@@ -34,9 +42,48 @@ export default function MembershipPlansPage({ onNavigate }) {
     }
   }, []);
 
+  const loadMembershipSettings = useCallback(async () => {
+    setMembershipSettingsLoading(true);
+    setMembershipSettingsError('');
+    try {
+      const settings = await plansApi.getMembershipSettings();
+      setRegistrationFee(settings.registration_fee);
+    } catch (err) {
+      setRegistrationFee(null);
+      setMembershipSettingsError(
+        err.message || 'Failed to load membership settings.'
+      );
+    } finally {
+      setMembershipSettingsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadPlans();
   }, [loadPlans]);
+
+  useEffect(() => {
+    let active = true;
+    plansApi.getMembershipSettings()
+      .then((settings) => {
+        if (active) setRegistrationFee(settings.registration_fee);
+      })
+      .catch((err) => {
+        if (active) {
+          setRegistrationFee(null);
+          setMembershipSettingsError(
+            err.message || 'Failed to load membership settings.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setMembershipSettingsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const visiblePlans = useMemo(() => {
     return plans.filter((plan) => {
@@ -73,6 +120,28 @@ export default function MembershipPlansPage({ onNavigate }) {
       setError(err.message || 'Failed to save membership plan.');
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleSaveMembershipSettings(fee) {
+    if (!canManage || membershipSettingsSaving) return;
+    if (!Number.isSafeInteger(fee) || fee < 0) {
+      setMembershipSettingsError('Registration fee must be a non-negative whole number.');
+      return;
+    }
+
+    setMembershipSettingsSaving(true);
+    setMembershipSettingsError('');
+    try {
+      await plansApi.updateMembershipSettings(fee);
+      setRegistrationFee(fee);
+      setShowMembershipSettings(false);
+    } catch (err) {
+      setMembershipSettingsError(
+        err.message || 'Failed to save membership settings.'
+      );
+    } finally {
+      setMembershipSettingsSaving(false);
     }
   }
 
@@ -119,6 +188,12 @@ export default function MembershipPlansPage({ onNavigate }) {
         {canManage && (
           <div className="heading-actions">
             <Button
+              variant="secondary"
+              onClick={() => setShowMembershipSettings(true)}
+            >
+              Membership Settings
+            </Button>
+            <Button
               variant={showForm ? 'secondary' : 'primary'}
               onClick={() => {
                 if (showForm) {
@@ -139,6 +214,35 @@ export default function MembershipPlansPage({ onNavigate }) {
         <div className="alert" role="alert">
           {error}
         </div>
+      )}
+
+      {membershipSettingsError && !showMembershipSettings && (
+        <div className="alert" role="alert">
+          <p>{membershipSettingsError}</p>
+          <Button
+            variant="secondary"
+            onClick={loadMembershipSettings}
+            disabled={membershipSettingsLoading}
+          >
+            Retry Membership Settings
+          </Button>
+        </div>
+      )}
+
+      {showMembershipSettings && (
+        <MembershipSettingsModal
+          registrationFee={registrationFee}
+          loading={membershipSettingsLoading}
+          saving={membershipSettingsSaving}
+          error={membershipSettingsError}
+          onRetry={loadMembershipSettings}
+          onSave={handleSaveMembershipSettings}
+          onClose={() => {
+            if (!membershipSettingsSaving) {
+              setShowMembershipSettings(false);
+            }
+          }}
+        />
       )}
 
       {!showForm && (
@@ -191,6 +295,7 @@ export default function MembershipPlansPage({ onNavigate }) {
             <PlanCard
               key={plan.id}
               plan={plan}
+              registrationFee={registrationFee}
               unitLabel="Months"
               canManage={canManage}
               onEdit={handleEdit}

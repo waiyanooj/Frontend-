@@ -38,16 +38,26 @@ export default function GuestRegisterStep({
 }) {
   const promoList = Array.isArray(promotions) ? promotions : [];
   const hasPromos = promoList.length > 0;
-  const bonusDays = Math.max(0, Number(pricing?.bonusDays ?? pricing?.bonus_days ?? 0) || 0);
-  const startLabel = pricing?.effectiveJoinedDate || pricing?.visit_date || joinedDate || '';
+  const bonusDays = Math.max(
+    0,
+    Number(pricing?.bonusDays ?? pricing?.bonus_days ?? 0) || 0
+  );
+  const startLabel =
+    pricing?.effectiveJoinedDate || pricing?.visit_date || joinedDate || '';
   const endLabel = pricing?.validUntilDate || pricing?.end_date || '';
 
   function handlePhoneChange(e) {
     onChangePhone(sanitizePhoneInput(e.target.value));
   }
 
+  function handleFormSubmit(e) {
+    if (typeof onNext === 'function') {
+      onNext(e);
+    }
+  }
+
   return (
-    <form className="dp-step-form" onSubmit={onNext} noValidate>
+    <form className="dp-step-form" onSubmit={handleFormSubmit} noValidate>
       <h2>Guest Details</h2>
 
       <div className="dp-form-grid">

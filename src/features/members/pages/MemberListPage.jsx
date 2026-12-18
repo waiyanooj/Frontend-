@@ -42,12 +42,10 @@ function readApiList(payload, keys) {
   for (let depth = 0; depth < 5; depth += 1) {
     if (Array.isArray(value)) return value;
     if (!value || typeof value !== 'object') return null;
-
     const list = [...keys, 'rows', 'items', 'results']
       .map((key) => value[key])
       .find(Array.isArray);
     if (list) return list;
-
     const next = value.data ?? value.result ?? value.payload;
     if (next === undefined || next === value) return null;
     value = next;
@@ -58,20 +56,18 @@ function readApiList(payload, keys) {
 export default function MemberListPage() {
   const { save } = useData();
   const { user } = useAuth();
-
   const roleLower = String(user?.role || '').toLowerCase();
   const isAdmin = roleLower === 'admin';
-  const isReceptionist = roleLower === 'receptionist';
   const hasAccess = ALLOWED_ROLES.includes(roleLower);
 
   const [apiMembers, setApiMembers] = useState(null);
   const [apiSubscriptions, setApiSubscriptions] = useState(null);
   const [apiPayments, setApiPayments] = useState(null);
+  const [apiPlans, setApiPlans] = useState(null);
+  const [apiPromotions, setApiPromotions] = useState(null);
   const [loadingSync, setLoadingSync] = useState(false);
   const [syncError, setSyncError] = useState('');
 
-  const [apiPlans, setApiPlans] = useState(null);
-  const [apiPromotions, setApiPromotions] = useState(null);
   const members = apiMembers ?? [];
   const subscriptions = apiSubscriptions ?? [];
   const plans = apiPlans ?? [];
@@ -79,7 +75,6 @@ export default function MemberListPage() {
   const payments = apiPayments ?? [];
 
   const todayIso = useMemo(() => getTodayIso(), []);
-
   const [query, setQuery] = useState('');
   const [selectedDate, setSelectedDate] = useState('');
   const [dateMode, setDateMode] = useState('all'); // 'all' | 'today' | 'custom'
@@ -107,6 +102,7 @@ export default function MemberListPage() {
         endpoints.map(([, url]) => authenticatedFetch(url))
       );
       const errors = [];
+
       const readSettledList = async (result, [label, , keys]) => {
         if (result.status === 'rejected') {
           errors.push(`${label}: ${result.reason?.message || 'request failed'}`);
@@ -129,17 +125,19 @@ export default function MemberListPage() {
           return null;
         }
       };
-      const [members, subscriptions, payments, plans, promotions] =
+
+      const [nextMembers, nextSubscriptions, nextPayments, nextPlans, nextPromotions] =
         await Promise.all(
           results.map((result, index) =>
             readSettledList(result, endpoints[index])
           )
         );
-      if (Array.isArray(members)) setApiMembers(members);
-      if (Array.isArray(subscriptions)) setApiSubscriptions(subscriptions);
-      if (Array.isArray(payments)) setApiPayments(payments);
-      if (Array.isArray(plans)) setApiPlans(plans);
-      if (Array.isArray(promotions)) setApiPromotions(promotions);
+
+      if (Array.isArray(nextMembers)) setApiMembers(nextMembers);
+      if (Array.isArray(nextSubscriptions)) setApiSubscriptions(nextSubscriptions);
+      if (Array.isArray(nextPayments)) setApiPayments(nextPayments);
+      if (Array.isArray(nextPlans)) setApiPlans(nextPlans);
+      if (Array.isArray(nextPromotions)) setApiPromotions(nextPromotions);
       setSyncError(errors.join(' · '));
     } catch (error) {
       setSyncError(error?.message || 'Could not load records from the server.');
@@ -182,24 +180,23 @@ export default function MemberListPage() {
 
   const subscriptionByMember = useMemo(() => {
     const map = new Map();
-
     subscriptions.forEach((sub) => {
       const currentEnd = String(sub.end_date || '');
       const plan = planMap.get(String(sub.plan_id ?? sub.planId));
       const subId = getSubId(sub);
       const normalized = {
-          ...sub,
-          id: subId,
-          subscription_id: subId,
-          subscription_code:
-            sub.subscription_code || sub.subscription_id || sub.id || '',
-          plan_name:
-            plan?.name ||
-            sub.plan_name ||
-              sub.planName ||
-            sub.plan_name_snapshot ||
-              sub.planNameSnapshot ||
-            '—',
+        ...sub,
+        id: subId,
+        subscription_id: subId,
+        subscription_code:
+          sub.subscription_code || sub.subscription_id || sub.id || '',
+        plan_name:
+          plan?.name ||
+          sub.plan_name ||
+          sub.planName ||
+          sub.plan_name_snapshot ||
+          sub.planNameSnapshot ||
+          '—',
       };
       const keys = [sub.member_id, sub.member_code]
         .filter((value) => value != null && value !== '')
@@ -217,13 +214,11 @@ export default function MemberListPage() {
         }
       });
     });
-
     return map;
   }, [subscriptions, planMap]);
 
   const paymentsByMember = useMemo(() => {
     const grouped = new Map();
-
     payments.forEach((p) => {
       const keys = Array.from(
         new Set(
@@ -240,7 +235,6 @@ export default function MemberListPage() {
         }
       });
     });
-
     return grouped;
   }, [payments]);
 
@@ -257,11 +251,17 @@ export default function MemberListPage() {
           paymentsByMember.get(String(m.member_code || '').toLowerCase()) ||
           paymentsByMember.get(String(mid || '').toLowerCase()) ||
           [];
-        const latestPayment = [...memberPayments].sort((a, b) => {
-          const dateA = new Date(a?.paid_at || a?.paid_date || a?.created_at || 0).getTime();
-          const dateB = new Date(b?.paid_at || b?.paid_date || b?.created_at || 0).getTime();
-          return dateB - dateA;
-        })[0] || null;
+        const latestPayment =
+          [...memberPayments].sort((a, b) => {
+            const dateA = new Date(
+              a?.paid_at || a?.paid_date || a?.created_at || 0
+            ).getTime();
+            const dateB = new Date(
+              b?.paid_at || b?.paid_date || b?.created_at || 0
+            ).getTime();
+            return dateB - dateA;
+          })[0] || null;
+
         const promoCode =
           m.promo_code ||
           m.promoCode ||
@@ -294,7 +294,8 @@ export default function MemberListPage() {
           member_id: mid,
           joined_on: formatJoinedDate(m.joined_at || m.created_at),
           subscription_id: sub?.subscription_id || sub?.id || null,
-          subscription_code: sub?.subscription_code || sub?.subscription_id || sub?.id || null,
+          subscription_code:
+            sub?.subscription_code || sub?.subscription_id || sub?.id || null,
           latest_payment_receipt_no:
             latestPayment?.receipt_no || latestPayment?.receiptNo || '',
           plan_name:
@@ -359,26 +360,19 @@ export default function MemberListPage() {
       if (statusFilter !== 'All' && mStatus !== statusFilter.toLowerCase()) {
         return false;
       }
-
       if (activeDateTarget && m.joined_on !== activeDateTarget) {
         return false;
       }
-
-      if (planFilter !== 'All') {
-        if (String(m.plan_name || '') !== planFilter) {
-          return false;
-        }
+      if (planFilter !== 'All' && String(m.plan_name || '') !== planFilter) {
+        return false;
       }
-
-      if (promoFilter !== 'All') {
-        if (
-          String(m.promo_code_resolved || '').toLowerCase() !==
+      if (
+        promoFilter !== 'All' &&
+        String(m.promo_code_resolved || '').toLowerCase() !==
           promoFilter.toLowerCase()
-        ) {
-          return false;
-        }
+      ) {
+        return false;
       }
-
       if (!qRaw) return true;
 
       const textFields = [
@@ -401,8 +395,7 @@ export default function MemberListPage() {
 
       const matchesText =
         textFields.some((val) => val.includes(qEng)) ||
-        (qRaw && textFields.some((val) => val.includes(qRaw)));
-
+        textFields.some((val) => val.includes(qRaw));
       if (matchesText) return true;
 
       if (qDigits) {
@@ -413,7 +406,6 @@ export default function MemberListPage() {
           return true;
         }
       }
-
       return false;
     });
   }, [
@@ -455,10 +447,6 @@ export default function MemberListPage() {
     syncFromBackend();
   }
 
-  function goToRegister() {
-    window.location.hash = '#/member-register';
-  }
-
   function goToSubscriptionById(subId) {
     if (!subId) return;
     window.location.hash = `#/subscriptions?q=${encodeURIComponent(subId)}`;
@@ -472,7 +460,7 @@ export default function MemberListPage() {
         String(promoCode).trim()
       );
     } catch {
-      // Ignore unavailable session storage; the route still loads promotions.
+      // Ignore unavailable session storage
     }
     window.location.hash = '#/promotions';
   }
@@ -496,7 +484,7 @@ export default function MemberListPage() {
 
   async function handleSaveEditedMember(updated) {
     const mid = getMemberId(updated);
-    const normalized = {
+    let normalized = {
       ...updated,
       id: mid,
       member_id: mid,
@@ -504,18 +492,24 @@ export default function MemberListPage() {
 
     try {
       if (mid) {
-        const res = await authenticatedFetch(`${API_BASE}/members/${encodeURIComponent(mid)}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(normalized),
-        });
+        const res = await authenticatedFetch(
+          `${API_BASE}/members/${encodeURIComponent(mid)}`,
+          {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(normalized),
+          }
+        );
         if (res.ok) {
           const json = await res.json();
           const saved = json?.member || json?.data || normalized;
+          normalized = { ...normalized, ...saved };
           setApiMembers((prev) =>
             Array.isArray(prev)
               ? prev.map((m) =>
-                  String(getMemberId(m)) === String(mid) ? { ...m, ...saved } : m
+                  String(getMemberId(m)) === String(mid)
+                    ? { ...m, ...saved }
+                    : m
                 )
               : prev
           );
@@ -528,14 +522,12 @@ export default function MemberListPage() {
     if (typeof save === 'function') {
       save('members', normalized);
     }
-
-    if (getMemberId(selectedMember) === mid) {
+    if (String(getMemberId(selectedMember)) === String(mid)) {
       setSelectedMember(normalized);
     }
-    if (getMemberId(historyMember) === mid) {
+    if (String(getMemberId(historyMember)) === String(mid)) {
       setHistoryMember(normalized);
     }
-
     setEditingMember(null);
     setActionNotice(
       `Updated ${normalized.member_code || normalized.full_name} successfully.`
@@ -544,7 +536,7 @@ export default function MemberListPage() {
 
   async function applyMemberStatusUpdate(member, nextStatus, actorLabel) {
     const mid = getMemberId(member);
-    const updated = {
+    let updated = {
       ...member,
       id: mid,
       member_id: mid,
@@ -569,10 +561,13 @@ export default function MemberListPage() {
         if (res.ok) {
           const json = await res.json();
           const saved = json?.member || json?.data || updated;
+          updated = { ...updated, ...saved };
           setApiMembers((prev) =>
             Array.isArray(prev)
               ? prev.map((m) =>
-                  String(getMemberId(m)) === String(mid) ? { ...m, ...saved } : m
+                  String(getMemberId(m)) === String(mid)
+                    ? { ...m, ...saved }
+                    : m
                 )
               : prev
           );
@@ -585,36 +580,37 @@ export default function MemberListPage() {
     if (typeof save === 'function') {
       save('members', updated);
     }
-
-    if (getMemberId(selectedMember) === mid) {
+    if (String(getMemberId(selectedMember)) === String(mid)) {
       setSelectedMember(updated);
     }
+    if (String(getMemberId(historyMember)) === String(mid)) {
+      setHistoryMember(updated);
+    }
+    return updated;
   }
 
-  function handleToggleActiveInactive(member) {
+  async function handleToggleActiveInactive(member) {
     const current = String(member.status || 'active').toLowerCase();
     if (current === 'blocked') {
       setActionNotice('Blocked member requires Admin action to unblock.');
       return;
     }
-
     const nextStatus = current === 'active' ? 'inactive' : 'active';
     const actor = user?.role || 'Receptionist';
-    applyMemberStatusUpdate(member, nextStatus, actor);
+    await applyMemberStatusUpdate(member, nextStatus, actor);
     setActionNotice(
       `${member.full_name} status changed to "${nextStatus}" by ${actor}.`
     );
   }
 
-  function handleAdminBlockToggle(member) {
+  async function handleAdminBlockToggle(member) {
     if (!isAdmin) {
       setActionNotice('Only Admin can block or unblock members.');
       return;
     }
-
     const current = String(member.status || 'active').toLowerCase();
     const nextStatus = current === 'blocked' ? 'active' : 'blocked';
-    applyMemberStatusUpdate(member, nextStatus, user?.role || 'Admin');
+    await applyMemberStatusUpdate(member, nextStatus, user?.role || 'Admin');
     setActionNotice(
       `${member.full_name} status changed to "${nextStatus}" by Admin.`
     );
@@ -639,7 +635,6 @@ export default function MemberListPage() {
       : dateMode === 'custom' && selectedDate
         ? selectedDate
         : 'All Dates';
-
   const dateInputValue =
     dateMode === 'today'
       ? todayIso
@@ -657,19 +652,6 @@ export default function MemberListPage() {
             {loadingSync ? ' · Syncing…' : ''}
           </p>
         </div>
-
-        {isReceptionist && (
-          <div className="heading-actions">
-            <button
-              type="button"
-              className="button primary"
-              onClick={goToRegister}
-            >
-              <Icon name="plus" size={17} />
-              New Member
-            </button>
-          </div>
-        )}
       </div>
 
       {syncError && (
@@ -754,11 +736,11 @@ export default function MemberListPage() {
                     </td>
 
                     <td className="reference mlp-col-joined">
-                      {row.joined_on}
+                      <span className="mlp-date-text">{row.joined_on}</span>
                     </td>
 
                     <td className="strong-cell mlp-col-member">
-                      <span className="person">
+                      <div className="mlp-person-cell">
                         {row.image ? (
                           <img
                             src={row.image}
@@ -766,27 +748,29 @@ export default function MemberListPage() {
                             className="mlp-photo-thumb"
                           />
                         ) : (
-                          <span className="avatar">
+                          <span className="avatar mlp-avatar-badge">
                             {getInitials(row.full_name)}
                           </span>
                         )}
-                        <span className="mlp-member-stack">
-                          <strong>{row.full_name || '—'}</strong>
+                        <div className="mlp-member-stack">
+                          <strong className="mlp-member-name">
+                            {row.full_name || '—'}
+                          </strong>
                           {row.email && (
-                            <small className="mlp-sub-text">{row.email}</small>
+                            <span className="mlp-sub-text">{row.email}</span>
                           )}
-                          <small className="mlp-sub-text">
+                          <span className="mlp-sub-text">
                             {row.phone || '—'}
-                          </small>
+                          </span>
                           {row.previous_names.length > 0 && (
-                            <small className="mlp-sub-text">
+                            <span className="mlp-meta-note">
                               Prev: {row.previous_names.join(', ')}
-                            </small>
+                            </span>
                           )}
                           {row.previous_phones.length > 0 && (
-                            <small className="mlp-sub-text">
+                            <span className="mlp-meta-note">
                               Prev phone: {row.previous_phones.join(', ')}
-                            </small>
+                            </span>
                           )}
                           <button
                             type="button"
@@ -795,8 +779,8 @@ export default function MemberListPage() {
                           >
                             History ({row.payment_count}x) →
                           </button>
-                        </span>
-                      </span>
+                        </div>
+                      </div>
                     </td>
 
                     <td className="mlp-col-sub">
@@ -810,23 +794,33 @@ export default function MemberListPage() {
                               goToSubscriptionById(row.subscription_id)
                             }
                           >
-                            <span>{row.subscription_code || row.subscription_id}</span>
+                            <span>
+                              {row.subscription_code || row.subscription_id}
+                            </span>
                             <span className="mlp-link-arrow">↗</span>
                           </button>
                         ) : (
                           <span className="mlp-sub-text">—</span>
                         )}
                         {row.expiry_date ? (
-                          <small className="mlp-sub-text">
-                            End {row.expiry_date}
-                            {typeof daysLeft === 'number'
-                              ? daysLeft < 0
-                                ? ' · Expired'
-                                : ` · ${daysLeft}d left`
-                              : ''}
-                          </small>
+                          <span className="mlp-sub-text">
+                            End {formatJoinedDate(row.expiry_date)}
+                            {typeof daysLeft === 'number' ? (
+                              <span
+                                className={
+                                  daysLeft < 0
+                                    ? 'mlp-expiry-flag is-expired'
+                                    : 'mlp-expiry-flag'
+                                }
+                              >
+                                {daysLeft < 0
+                                  ? ' · Expired'
+                                  : ` · ${daysLeft}d left`}
+                              </span>
+                            ) : null}
+                          </span>
                         ) : (
-                          <small className="mlp-sub-text">No subscription</small>
+                          <span className="mlp-sub-text">No subscription</span>
                         )}
                       </div>
                     </td>
@@ -843,13 +837,16 @@ export default function MemberListPage() {
                       {row.promo_code_resolved ? (
                         <button
                           type="button"
-                          className="mlp-promo-link"
+                          className="mlp-promo-pill"
                           title={`Open promotion ${row.promo_code_resolved}`}
                           onClick={() =>
                             goToPromotionCard(row.promo_code_resolved)
                           }
                         >
-                          {row.promo_code_resolved} ↗
+                          <span className="mlp-promo-code">
+                            {row.promo_code_resolved}
+                          </span>
+                          <span className="mlp-link-arrow">↗</span>
                         </button>
                       ) : (
                         <span className="mlp-sub-text">—</span>
@@ -868,7 +865,9 @@ export default function MemberListPage() {
                               aria-label={`Toggle active or inactive for ${
                                 row.full_name || 'member'
                               }`}
-                              className={`mlp-switch ${isActive ? 'is-on' : 'is-off'}`}
+                              className={`mlp-switch ${
+                                isActive ? 'is-on' : 'is-off'
+                              }`}
                               onClick={() => handleToggleActiveInactive(row)}
                             >
                               <span className="mlp-switch-dot" />
@@ -877,11 +876,10 @@ export default function MemberListPage() {
                               </span>
                             </button>
                           )}
-
                           {isAdmin && (
                             <button
                               type="button"
-                              className="text-button"
+                              className="mlp-block-btn"
                               onClick={() => handleAdminBlockToggle(row)}
                             >
                               {isBlocked ? 'Unblock' : 'Block'}
@@ -895,7 +893,9 @@ export default function MemberListPage() {
                       <button
                         type="button"
                         className="mlp-pay-pill"
-                        title={`View payments for ${row.full_name || memberCodeLabel}`}
+                        title={`View payments for ${
+                          row.full_name || memberCodeLabel
+                        }`}
                         onClick={() => goToPaymentsByMember(row)}
                       >
                         <span>
@@ -909,15 +909,14 @@ export default function MemberListPage() {
                       <div className="mlp-actions-inline">
                         <button
                           type="button"
-                          className="text-button"
+                          className="mlp-action-btn"
                           onClick={() => setEditingMember(row)}
                         >
                           Edit
                         </button>
-
                         <button
                           type="button"
-                          className="text-button"
+                          className="mlp-action-btn"
                           onClick={() => setSelectedMember(row)}
                         >
                           Card
@@ -980,7 +979,9 @@ export default function MemberListPage() {
       />
 
       <MemberEditModal
-        key={getMemberId(editingMember) || editingMember?.member_code || 'edit-modal'}
+        key={
+          getMemberId(editingMember) || editingMember?.member_code || 'edit-modal'
+        }
         member={editingMember}
         userRole={user?.role}
         onClose={() => setEditingMember(null)}
@@ -989,7 +990,9 @@ export default function MemberListPage() {
 
       <MemberCardModal
         key={
-          getMemberId(selectedMember) || selectedMember?.member_code || 'card-modal'
+          getMemberId(selectedMember) ||
+          selectedMember?.member_code ||
+          'card-modal'
         }
         member={selectedMember}
         onClose={() => setSelectedMember(null)}

@@ -27,6 +27,8 @@ test('read access matches backend role policy for all fixed roles', () => {
     dashboard: ['Admin', 'Receptionist', 'Trainer', 'Accountant'],
     members: ['Admin', 'Receptionist', 'Trainer', 'Accountant'],
     plans: ['Admin', 'Receptionist', 'Accountant'],
+    'daily-passes': ['Admin', 'Receptionist', 'Accountant'],
+    'daily-package': ['Admin'],
     subscriptions: ['Admin', 'Receptionist', 'Accountant'],
     payments: ['Admin', 'Receptionist', 'Accountant'],
     attendance: ['Admin', 'Receptionist', 'Trainer'],
@@ -53,8 +55,8 @@ test('unknown roles, permissions, and legacy mock-only routes fail closed', () =
   assert.equal(authorize(null, 'dashboard').status, 401);
   assert.equal(authorize({ role: 'Member' }, 'dashboard').status, 403);
   assert.equal(authorize({ role: 'Admin' }, 'not-a-permission').status, 403);
-  assert.equal(authorize({ role: 'Admin' }, 'daily-passes').status, 403);
-  assert.equal(canAccess('Admin', 'daily-passes'), false);
+  assert.equal(authorize({ role: 'Receptionist' }, 'daily-package').status, 403);
+  assert.equal(canAccess('Receptionist', 'daily-package'), false);
 });
 
 test('Staff Management is Admin-only', () => {
@@ -88,11 +90,11 @@ test('navigation includes only backend-authorized features', () => {
   const admin = getVisibleNavigation('Admin').flatMap((group) => group.items.map(([id]) => id));
 
   assert.equal(receptionist.includes('staff'), false);
-  assert.equal(receptionist.includes('daily-passes'), false);
+  assert.equal(receptionist.includes('daily-passes'), true);
   assert.equal(trainer.includes('classes'), true);
   assert.equal(trainer.includes('staff'), false);
   assert.equal(admin.includes('staff'), true);
-  assert.equal(admin.includes('daily-passes'), false);
+  assert.equal(admin.includes('daily-passes'), true);
   assert.equal(admin.includes('daily-package'), true);
   assert.equal(receptionist.includes('daily-package'), false);
 });

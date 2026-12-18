@@ -33,10 +33,12 @@ export default function SubscriptionDetailModal({
   const daysLeft =
     typeof subscription.days_left === 'number' ? subscription.days_left : null;
 
-  const canUpdateManual =
-    isManual &&
-    !isCanceled &&
-    (status === 'inactive' || (daysLeft !== null && daysLeft <= 5));
+  const canUpdateManual = isManual && !isCanceled;
+
+  const canChangePlan =
+    typeof subscription.can_change_plan === 'boolean'
+      ? subscription.can_change_plan
+      : isCanceled;
 
   const nextPeriod = computeNextSubscriptionPeriod(subscription, today);
 
@@ -214,7 +216,7 @@ export default function SubscriptionDetailModal({
           )}
         </div>
 
-        {(canUpdateManual || isCanceled) && (
+        {(canUpdateManual || canChangePlan) && (
           <div className="form-actions">
             {canUpdateManual && (
               <button
@@ -226,7 +228,7 @@ export default function SubscriptionDetailModal({
               </button>
             )}
 
-            {isCanceled && (
+            {canChangePlan && (
               <button
                 type="button"
                 className="button primary"

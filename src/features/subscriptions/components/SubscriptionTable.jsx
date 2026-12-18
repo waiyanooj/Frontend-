@@ -2,6 +2,45 @@ import Icon from '../../../components/ui/Icon';
 import Badge from '../../../components/ui/Badge';
 import { computeNextSubscriptionPeriod } from '../api/subscriptionsApi';
 
+function getRowRemainingBalance(row = {}) {
+  const candidates = [
+    row?.remaining_amount,
+    row?.due_amount,
+    row?.partial_remaining,
+    row?.balance_due,
+    row?.unpaid_amount,
+    row?.pending_amount,
+  ];
+
+  for (const val of candidates) {
+    const num = Number(val);
+    if (Number.isFinite(num) && num > 0) {
+      return num;
+    }
+  }
+
+  return 0;
+}
+
+function hasUnsettledPartialBalance(row = {}) {
+  if (
+    row?.has_partial_payment ||
+    row?.has_unsettled_balance ||
+    row?.is_partial_unsettled
+  ) {
+    return true;
+  }
+
+  const paymentStatus = String(
+    row?.payment_status ?? row?.last_payment_status ?? ''
+  ).toLowerCase();
+  if (paymentStatus === 'partial') {
+    return true;
+  }
+
+  return getRowRemainingBalance(row) > 0;
+}
+
 export default function SubscriptionTable({
   rows = [],
   today,
@@ -49,15 +88,14 @@ export default function SubscriptionTable({
               const isManual = billingProvider === 'manual';
               const status = String(row?.status || 'active').toLowerCase();
               const isCanceled = status === 'cancel';
+              const isSwitched = status === 'switched';
+              const isTerminalStatus = isCanceled || isSwitched;
               const daysLeft =
                 typeof row?.days_left === 'number' ? row.days_left : null;
 
-              const showRowUpdate =
-                isManual &&
-                !isCanceled &&
-                status !== 'inactive' &&
-                daysLeft !== null &&
-                daysLeft <= 5;
+              const showRowUpdate = isManual && !isTerminalStatus;
+              const isUpdateBlockedByPartial = hasUnsettledPartialBalance(row);
+              const remainingBalance = getRowRemainingBalance(row);
 
               const currentSubId = String(subId);
               const hasSwitchedAway =
@@ -69,7 +107,12 @@ export default function SubscriptionTable({
                     String(other?.switched_from_subscription_id ?? '') ===
                       currentSubId
                 );
-              const showChangePlan = isCanceled && !hasSwitchedAway;
+
+              // cancel ဖြစ်ပြီးသား row မှာမှ Plan Switch လုပ်ခွင့်ပေးမယ်
+              const showChangePlan =
+                typeof row?.can_change_plan === 'boolean'
+                  ? row.can_change_plan
+                  : isCanceled && !hasSwitchedAway;
 
               const memberName = row?.member_name || row?.full_name || '—';
               const memberCode = row?.member_code || '—';
@@ -87,7 +130,10 @@ export default function SubscriptionTable({
               return (
                 <tr key={`${currentSubId}-${idx}`}>
                   <td className="reference subp-cell-id">
-                    <span className="subp-id-text" title={row?.subscription_code || String(subId)}>
+                    <span
+                      className="subp-id-text"
+                      title={row?.subscription_code || String(subId)}
+                    >
                       {row?.subscription_code || subId}
                     </span>
                   </td>
@@ -147,7 +193,7 @@ export default function SubscriptionTable({
                       >
                         {row?.end_date_label || '—'}
                       </strong>
-                      {daysLeft !== null && !isCanceled && (
+                      {daysLeft !== null && !isTerminalStatus && (
                         <small
                           className={`subp-sub-text ${
                             row?.is_expiry_red_alert ? 'subp-expiry-alert' : ''
@@ -164,16 +210,26 @@ export default function SubscriptionTable({
                   <td className="subp-cell-status">
                     <div className="subp-status-stack">
                       <Badge>{status}</Badge>
+                      {isSwitched && row?.switched_to_subscription_id && (
+                        <small className="subp-sub-text">
+                          → #{row.switched_to_subscription_id}
+                        </small>
+                      )}
                       <select
                         aria-label={`Change status for subscription ${subId}`}
                         className="subp-status-select"
                         value={status}
-                        disabled={isCanceled}
+                        disabled={isTerminalStatus}
                         onChange={(e) => onSelectStatus?.(row, e.target.value)}
                       >
                         <option value="active">active</option>
                         <option value="inactive">inactive</option>
                         <option value="cancel">cancel</option>
+                        {isSwitched && (
+                          <option value="switched" disabled>
+                            switched
+                          </option>
+                        )}
                       </select>
                     </div>
                   </td>
@@ -196,8 +252,19 @@ export default function SubscriptionTable({
                         <button
                           type="button"
                           className="button primary subp-update-btn"
-                          onClick={() => onUpdateManual?.(row)}
-                          title={`Pay (${nextPeriod.paid_date}) → Period ${nextPeriod.next_start_date} to ${nextPeriod.next_end_date}`}
+                          disabled={isUpdateBlockedByPartial}
+                          onClick={() => {
+                            if (!isUpdateBlockedByPartial) {
+                              onUpdateManual?.(row);
+                            }
+                          }}
+                          title={
+                            isUpdateBlockedByPartial
+                              ? remainingBalance > 0
+                                ? `Settle remaining ${remainingBalance} MMK in Payments before updating`
+                                : 'Settle partial balance in Payments before updating'
+                              : `Pay (${nextPeriod.paid_date}) → Period ${nextPeriod.next_start_date} to ${nextPeriod.next_end_date}`
+                          }
                         >
                           Update
                         </button>

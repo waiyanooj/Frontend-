@@ -54,10 +54,10 @@
 }
 
 .pl-filter-pill.is-active {
-  background: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%);
-  color: #ffffff;
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-hover, #8dc63f) 100%);
+  color: var(--accent-ink);
   font-weight: 600;
-  box-shadow: 0 4px 16px rgba(225, 29, 72, 0.45);
+  box-shadow: 0 4px 16px var(--accent-soft, rgba(180, 244, 94, 0.35));
 }
 
 .pl-filter-pill:focus-visible {

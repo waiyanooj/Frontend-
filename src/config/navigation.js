@@ -2,20 +2,18 @@ import { canAccess } from './permissions.js';
 
 export const navigation = [
   {
-    label: 'PLANS & OFFERS',
+    label: 'PLANS & REGISTRATION',
     items: [
       ['plans', 'Membership Plan'],
       ['daily-passes', 'Daily Pass Plan'],
-      ['daily-package', 'Daily Package'],
       ['promotions', 'Promotions'],
     ],
   },
   {
-    label: 'MEMBER REGISTRATION',
+    label: 'MEMBER RECORD',
     items: [
-      ['member-register', 'New Member Registration'],
-      ['pending-registrations', 'Pending Registrations'],
-      ['members', 'Members'],
+      ['members', 'Membership Record'],
+      ['pass-records', 'Daily Pass Record'],
     ],
   },
   {
@@ -32,8 +30,6 @@ export const navigation = [
       ['attendance', 'Check-in & attendance'],
       ['classes', 'Class schedule'],
       ['class-attendance', 'Class attendance'],
-      ['pass-sales', 'Sell Daily Pass'],
-      ['pass-records', 'Daily Pass Records'],
     ],
   },
   {
@@ -62,7 +58,18 @@ export const navigation = [
 ];
 
 export function getVisibleNavigation(role) {
+  if (!role) return [];
+
   return navigation
-    .map((group) => ({ ...group, items: group.items.filter(([feature]) => canAccess(role, feature)) }))
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(([feature]) => {
+        try {
+          return Boolean(canAccess(role, feature));
+        } catch {
+          return false;
+        }
+      }),
+    }))
     .filter((group) => group.items.length > 0);
 }

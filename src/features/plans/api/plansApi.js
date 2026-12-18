@@ -1,6 +1,10 @@
 import { authenticatedFetch } from '../../auth/api/backendAuth';
+import { serializeRegistrationFee } from '../utils/registrationFee';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+const API_BASE =
+  import.meta.env.VITE_API_URL ||
+  import.meta.env.VITE_API_BASE_URL ||
+  '/api';
 
 function unwrapPayload(data) {
   if (Array.isArray(data)) return data;
@@ -29,6 +33,14 @@ function getErrorMessage(data, fallback) {
   return fallback;
 }
 
+function validateMembershipSettings(settings) {
+  const registrationFee = Number(settings?.registration_fee);
+  if (!Number.isSafeInteger(registrationFee) || registrationFee < 0) {
+    throw new Error('Membership settings returned an invalid registration fee.');
+  }
+  return { ...settings, registration_fee: registrationFee };
+}
+
 async function request(url, options = {}) {
   let res;
   try {
@@ -54,6 +66,23 @@ async function request(url, options = {}) {
 }
 
 export const plansApi = {
+  getMembershipSettings: async () =>
+    validateMembershipSettings(await request('/membership-settings')),
+  updateMembershipSettings: (registrationFee) => {
+    let fee;
+    try {
+      fee = serializeRegistrationFee(registrationFee);
+    } catch (error) {
+      return Promise.reject(
+        error
+      );
+    }
+    return request('/membership-settings', {
+      method: 'PATCH',
+      body: JSON.stringify({ registration_fee: fee })
+    });
+  },
+
   // Membership Plans
   getMembershipPlans: (params = {}) => {
     const query = new URLSearchParams(params).toString();

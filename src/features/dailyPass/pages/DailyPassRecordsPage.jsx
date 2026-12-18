@@ -18,6 +18,29 @@ function normalizePhone(rawPhone) {
   return digits;
 }
 
+function addDaysISO(dateValue, daysToAdd) {
+  const match = String(dateValue || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return '';
+
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const date = new Date(year, month, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month ||
+    date.getDate() !== day
+  ) {
+    return '';
+  }
+
+  date.setDate(date.getDate() + (Number(daysToAdd) || 0));
+  const endYear = date.getFullYear();
+  const endMonth = String(date.getMonth() + 1).padStart(2, '0');
+  const endDay = String(date.getDate()).padStart(2, '0');
+  return `${endYear}-${endMonth}-${endDay}`;
+}
+
 function getGuestName(row) {
   return String(row?.guest_name ?? row?.fullName ?? '').trim();
 }
@@ -104,19 +127,30 @@ function normalizeRecord(raw) {
       ? raw.payments[0]
       : raw.payment || null;
   const promotion = raw.promotion || raw.promo || linkedPayment?.promotion || {};
-  const bonusDays =
-    raw.bonus_days ??
-    raw.bonusDays ??
-    promotion.bonus_days ??
-    promotion.bonusDays ??
-    linkedPayment?.bonus_days ??
-    0;
-  const validUntilDate =
+  const bonusDays = Math.max(
+    0,
+    Number(
+      raw.bonus_days ??
+        raw.bonusDays ??
+        promotion.bonus_days ??
+        promotion.bonusDays ??
+        linkedPayment?.bonus_days ??
+        linkedPayment?.bonusDays ??
+        0
+    ) || 0
+  );
+  const explicitEndDate = String(
     raw.valid_until_date ||
-    raw.validUntilDate ||
-    raw.end_date ||
-    raw.endDate ||
-    '';
+      raw.validUntilDate ||
+      raw.end_date ||
+      raw.endDate ||
+      linkedPayment?.valid_until_date ||
+      linkedPayment?.end_date ||
+      ''
+  ).slice(0, 10);
+  const validUntilDate =
+    explicitEndDate ||
+    (bonusDays > 0 && dateISO ? addDaysISO(dateISO, bonusDays) : dateISO);
 
   return {
     ...raw,
@@ -128,8 +162,9 @@ function normalizeRecord(raw) {
     joinedDate: dateISO,
     visit_date: raw.visit_date || dateISO,
     receipt_no: receiptNo,
-    bonus_days: Number(bonusDays) || 0,
-    valid_until_date: String(validUntilDate).slice(0, 10),
+    bonus_days: bonusDays,
+    valid_until_date: validUntilDate,
+    end_date: validUntilDate,
   };
 }
 
@@ -480,17 +515,6 @@ export default function DailyPassRecordsPage({ onNavigate }) {
             </p>
           )}
         </div>
-        {onNavigate && (
-          <div className="heading-actions">
-            <button
-              type="button"
-              className="button primary"
-              onClick={() => onNavigate('pass-sales')}
-            >
-              Sell Daily Pass
-            </button>
-          </div>
-        )}
       </div>
 
       {error && (

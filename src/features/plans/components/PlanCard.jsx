@@ -31,6 +31,7 @@ export default function PlanCard({
   unitLabel = 'Months',
   isDailyPass = false,
   canManage = false,
+  registrationFee,
   onEdit,
   onAnnounce,
   onBuy
@@ -48,8 +49,13 @@ export default function PlanCard({
 
   const safePrice = Number(plan.price ?? 0);
   const formattedPrice = Number.isNaN(safePrice) ? '0' : safePrice.toLocaleString();
-  const safeFee = Number(plan.registrationFee ?? 0);
-  const formattedFee = Number.isNaN(safeFee) ? '0' : safeFee.toLocaleString();
+  const feeValue =
+    registrationFee !== undefined
+      ? registrationFee
+      : plan.registrationFee ?? plan.registration_fee;
+  const safeFee = Number(feeValue ?? 0);
+  const hasFee = feeValue !== undefined && feeValue !== null && Number.isFinite(safeFee);
+  const formattedFee = hasFee ? safeFee.toLocaleString() : '';
   const cardId = plan.id ?? plan.dailyPassId ?? 'plan';
 
   return (
@@ -73,7 +79,7 @@ export default function PlanCard({
         {isDailyPass ? `${tierLabel} Pass` : plan.name}
       </h3>
 
-      {!isDailyPass && (
+      {!isDailyPass && hasFee && (
         <p className="pl-card__duration">
           {plan.duration} {unitLabel}
         </p>

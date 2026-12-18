@@ -37,7 +37,11 @@ function resolvePaidAmount(item) {
   return Math.max(
     0,
     toSafeNumber(
-      item?.paid_amount ?? item?.paid_amount_snapshot ?? item?.amount,
+      item?.original_paid_amount_snapshot ??
+        item?.originalPaidAmountSnapshot ??
+        item?.paid_amount ??
+        item?.paid_amount_snapshot ??
+        item?.amount,
       0
     )
   );
@@ -49,7 +53,7 @@ function resolveBaseAmount(item, paidAmount, discountAmount, explicitRemaining) 
       item?.base_amount ?? item?.base_amount_snapshot,
       0
     );
-    if (explicitBase > 0 && explicitBase <= paidAmount) {
+    if (explicitBase > 0) {
       return explicitBase;
     }
     return Math.max(0, paidAmount);
@@ -149,11 +153,17 @@ export default function PaymentReceiptModal({
     const fromId = String(payment?.settled_from_payment_id ?? '');
     const fromReceipt = String(payment?.settled_from_receipt_no ?? '');
     return (
-      (fromId && [item.id, item.payment_id].some((id) => id != null && fromId === String(id))) ||
-      (fromReceipt && item.receipt_no && fromReceipt === String(item.receipt_no))
+      (fromId &&
+        [item.id, item.payment_id].some(
+          (id) => id != null && fromId === String(id)
+        )) ||
+      (fromReceipt &&
+        item.receipt_no &&
+        fromReceipt === String(item.receipt_no))
     );
   });
   const hasLinkedSettlements = linkedSettlements.length > 0;
+
   const currentRemaining =
     String(item?.status || '').toLowerCase() === 'paid' && !hasLinkedSettlements
       ? 0
@@ -177,13 +187,13 @@ export default function PaymentReceiptModal({
     discountAmount,
     paidAmount
   );
-  // Keep the amount that was due on the original receipt visible after later
-  // settlement transactions update the payment's live balance to zero.
+  const settledTotalAmount = linkedSettlements.reduce(
+    (sum, payment) =>
+      sum + Math.max(0, toSafeNumber(payment.amount ?? payment.paid_amount, 0)),
+    0
+  );
   const receiptRemainingAmount = hasLinkedSettlements
-    ? remainingAmount + linkedSettlements.reduce(
-        (sum, payment) => sum + Math.max(0, toSafeNumber(payment.amount ?? payment.paid_amount, 0)),
-        0
-      )
+    ? remainingAmount + settledTotalAmount
     : remainingAmount;
 
   const promoCode = item.promo_code ?? item.promo_code_snapshot ?? null;

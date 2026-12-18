@@ -117,6 +117,7 @@
 /* Balanced Table & Column Proportions */
 .mlp-table {
   width: 100%;
+  min-width: 1120px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -129,11 +130,12 @@
   text-align: left;
   padding: 12px 12px;
   border-bottom: 1px solid #262934;
+  white-space: nowrap;
 }
 
 .mlp-table tbody td {
   vertical-align: top;
-  padding: 14px 12px;
+  padding: 15px 12px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 
@@ -142,11 +144,11 @@
 }
 
 .mlp-col-code {
-  width: 118px;
+  width: 132px;
 }
 
 .mlp-code-text {
-  display: block;
+  display: inline-block;
   max-width: 100%;
   font-family: monospace;
   font-variant-numeric: tabular-nums;
@@ -160,7 +162,7 @@
 }
 
 .mlp-col-joined {
-  width: 106px;
+  width: 112px;
 }
 
 .mlp-table td.mlp-col-joined {
@@ -173,7 +175,7 @@
 }
 
 .mlp-col-member {
-  width: 21%;
+  width: 22%;
 }
 
 .mlp-table td.mlp-col-member .person {
@@ -211,6 +213,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  white-space: nowrap;
 }
 
 .mlp-history-link:hover {
@@ -219,11 +222,11 @@
 }
 
 .mlp-col-sub {
-  width: 14%;
+  width: 15%;
 }
 
 .mlp-col-plan {
-  width: 120px;
+  width: 155px;
   color: #e3e4ea;
   font-size: 12px;
   overflow-wrap: anywhere;
@@ -231,15 +234,21 @@
 
 .mlp-plan-cell {
   display: block;
+  line-height: 1.4;
+  padding-top: 2px;
 }
 
 .mlp-col-promo {
-  width: 120px;
+  width: 145px;
 }
 
 .mlp-promo-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
   max-width: 100%;
-  padding: 5px 8px;
+  padding: 5px 9px;
   border: 1px solid rgba(52, 211, 153, 0.35);
   border-radius: 7px;
   background: rgba(16, 185, 129, 0.12);
@@ -247,14 +256,18 @@
   font-family: monospace;
   font-size: 11px;
   font-weight: 600;
+  line-height: 1.25;
   text-align: left;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease,
+    color 0.15s ease, transform 0.15s ease;
 }
 
 .mlp-promo-link:hover {
   border-color: #6ee7b7;
   background: rgba(16, 185, 129, 0.2);
+  transform: translateY(-1px);
 }
 
 .mlp-sub-cell {
@@ -269,6 +282,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  width: fit-content;
   max-width: 100%;
   padding: 4px 10px;
   border-radius: 7px;
@@ -302,12 +316,13 @@
 .mlp-link-arrow {
   font-family: sans-serif;
   font-size: 11px;
+  line-height: 1;
   opacity: 0.9;
   flex-shrink: 0;
 }
 
 .mlp-col-status {
-  width: 116px;
+  width: 122px;
 }
 
 .mlp-status-stack {
@@ -325,13 +340,14 @@
 }
 
 .mlp-col-pay {
-  width: 146px;
+  width: 152px;
 }
 
 .mlp-pay-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  width: fit-content;
   max-width: 100%;
   padding: 5px 10px;
   border-radius: 8px;
@@ -362,7 +378,7 @@
 }
 
 .mlp-col-actions {
-  width: 104px;
+  width: 106px;
 }
 
 .mlp-actions-inline {

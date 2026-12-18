@@ -5,7 +5,7 @@ import {
 import money from '../../../utils/formatCurrency';
 import { authenticatedFetch } from '../../auth/api/backendAuth';
 
-export const DEFAULT_REGISTER_FEE = 10000;
+export const DEFAULT_REGISTER_FEE = 30000;
 export const MM_PHONE_09_REGEX = /^09\d{9}$/;
 
 const API_BASE =
@@ -253,6 +253,25 @@ export function validateMemberFormInput({ full_name, phone, email }) {
   };
 }
 
+export function findDuplicateMember(existingMembers = [], phone = '', email = '') {
+  const list = Array.isArray(existingMembers) ? existingMembers : [];
+  const cleanPhone = toEnglishDigits(phone).replace(/\D/g, '');
+  const cleanEmail = String(email || '').trim().toLowerCase();
+
+  if (!cleanPhone && !cleanEmail) return null;
+
+  return (
+    list.find((m) => {
+      if (!m || typeof m !== 'object') return false;
+      const mPhone = toEnglishDigits(m.phone || '').replace(/\D/g, '');
+      const mEmail = String(m.email || '').trim().toLowerCase();
+      const phoneMatch = Boolean(cleanPhone && mPhone && mPhone === cleanPhone);
+      const emailMatch = Boolean(cleanEmail && mEmail && mEmail === cleanEmail);
+      return phoneMatch || emailMatch;
+    }) || null
+  );
+}
+
 export function calculateMemberPricing({
   selectedPlan,
   selectedPromo,
@@ -261,13 +280,7 @@ export function calculateMemberPricing({
   waiveRegisterFee = false,
 }) {
   const effectiveStart = startDate || getTodayIso();
-  const registerFee = waiveRegisterFee
-    ? 0
-    : Number(
-        selectedPlan?.registration_fee ??
-          selectedPlan?.register_fee ??
-          defaultRegisterFee
-      );
+  const registerFee = waiveRegisterFee ? 0 : Number(defaultRegisterFee);
 
   if (!selectedPlan) {
     return {
@@ -383,6 +396,7 @@ export async function submitMemberRegistration({
   effectivePaidAmount,
   remainingBalance,
   existingSubscriptions = [],
+  existingMembers = [],
   existingMember = null,
   save,
 }) {
@@ -404,6 +418,18 @@ export async function submitMemberRegistration({
       (planSwitch.create_new_member === false ||
         planSwitch.switch_from_subscription_id)
   );
+
+  const planId = getPlanId(selectedPlan);
+  if (!planId) {
+    return {
+      type: 'error',
+      title: 'Plan Selection Required',
+      detail: 'ကျေးဇူးပြု၍ Plan တစ်ခုကို အရင်ရွေးချယ်ပါ။',
+      paymentId: null,
+      memberCode: isPlanSwitchMode ? planSwitch.member_code || null : null,
+      stripeCustomerId: null,
+    };
+  }
 
   const waiveRegisterFee = Boolean(isManualRenewalUpdate || isPlanSwitchMode);
 
@@ -450,7 +476,6 @@ export async function submitMemberRegistration({
             ? 'Visa'
             : 'Cash';
 
-  const planId = getPlanId(selectedPlan);
   const promoId = getPromoId(selectedPromo);
   const effectiveName =
     String(form.full_name || '').trim() ||
@@ -505,11 +530,20 @@ export async function submitMemberRegistration({
         : null;
 
     const paymentPayload = {
-      payment_type: isManualRenewalUpdate || isPlanSwitchMode ? 'membership' : 'registration',
+      payment_type:
+        isManualRenewalUpdate || isPlanSwitchMode
+          ? 'membership'
+          : 'registration',
       member_id: isPlanSwitchMode
-        ? existingMember?.member_id ?? existingMember?.id ?? planSwitch.member_id ?? null
+        ? existingMember?.member_id ??
+          existingMember?.id ??
+          planSwitch.member_id ??
+          null
         : isManualRenewalUpdate
-          ? existingMember?.member_id ?? existingMember?.id ?? pendingRenewal.member_id ?? null
+          ? existingMember?.member_id ??
+            existingMember?.id ??
+            pendingRenewal.member_id ??
+            null
           : null,
       member_code: isPlanSwitchMode
         ? existingMember?.member_code || planSwitch.member_code || null
@@ -586,7 +620,8 @@ export async function submitMemberRegistration({
       ...paymentPayload,
       ...apiPayment,
       id: apiPayment.id ?? savedPaymentId ?? rowKey,
-      payment_id: apiPayment.payment_id ?? apiPayment.paymentId ?? savedPaymentId ?? rowKey,
+      payment_id:
+        apiPayment.payment_id ?? apiPayment.paymentId ?? savedPaymentId ?? rowKey,
       receipt_no: rowKey,
       payment_type: apiPayment.payment_type || paymentPayload.payment_type,
       full_name: effectiveName,
@@ -618,9 +653,15 @@ export async function submitMemberRegistration({
   }
 
   let memberId = isManualRenewalUpdate
-    ? existingMember?.member_id ?? existingMember?.id ?? pendingRenewal.member_id ?? null
+    ? existingMember?.member_id ??
+      existingMember?.id ??
+      pendingRenewal.member_id ??
+      null
     : isPlanSwitchMode
-      ? existingMember?.member_id ?? existingMember?.id ?? planSwitch.member_id ?? null
+      ? existingMember?.member_id ??
+        existingMember?.id ??
+        planSwitch.member_id ??
+        null
       : null;
   let memberCode = isManualRenewalUpdate
     ? existingMember?.member_code || pendingRenewal.member_code || null
@@ -637,6 +678,23 @@ export async function submitMemberRegistration({
   let apiPayObj = null;
 
   if (!isManualRenewalUpdate && !isPlanSwitchMode) {
+    const duplicateMember = findDuplicateMember(
+      existingMembers,
+      effectivePhone,
+      form?.email
+    );
+
+    if (duplicateMember) {
+      return {
+        type: 'error',
+        title: 'Existing Member Found',
+        detail: `ဤဖုန်းနံပါတ် / Email ဖြင့် ${duplicateMember.full_name} (${duplicateMember.member_code || 'Member'}) ရှိပြီးသား ဖြစ်နေပါသည်။ New Member အသစ်အစား Plan Switch သို့မဟုတ် Renewal ကို အသုံးပြုပါ။`,
+        paymentId: null,
+        memberCode: duplicateMember.member_code || null,
+        stripeCustomerId: null,
+      };
+    }
+
     const apiData = await postBackend('/members/register', {
       fullName: effectiveName,
       full_name: effectiveName,
@@ -666,19 +724,28 @@ export async function submitMemberRegistration({
 
     if (apiMemberObj) {
       memberId =
-        apiMemberObj.member_id ?? apiMemberObj.memberId ?? apiMemberObj.id ?? null;
+        apiMemberObj.member_id ??
+        apiMemberObj.memberId ??
+        apiMemberObj.id ??
+        null;
       memberCode =
         apiMemberObj.member_code || apiMemberObj.memberCode || null;
     }
     if (apiSubObj) {
       subscriptionId =
-        apiSubObj.subscription_id ?? apiSubObj.subscriptionId ?? apiSubObj.id ?? null;
+        apiSubObj.subscription_id ??
+        apiSubObj.subscriptionId ??
+        apiSubObj.id ??
+        null;
       subscriptionCode =
         apiSubObj.subscription_code || apiSubObj.subscriptionCode || null;
     }
     if (apiPayObj) {
       resolvedReceiptNo =
-        apiPayObj.receipt_no || apiPayObj.receiptNo || apiPayObj.payment_id || null;
+        apiPayObj.receipt_no ||
+        apiPayObj.receiptNo ||
+        apiPayObj.payment_id ||
+        null;
     }
   }
 
@@ -693,6 +760,7 @@ export async function submitMemberRegistration({
       selectedPromo,
       effectiveStartDate,
       {
+        registrationFee: effectivePricing.registerFee,
         usedCount: existingSubscriptions.filter(
           (s) => String(s.promotion_id) === String(promoId)
         ).length,
@@ -713,7 +781,12 @@ export async function submitMemberRegistration({
     : {};
 
   if (typeof save === 'function') {
-    if (!isManualRenewalUpdate && !isPlanSwitchMode && apiMemberObj && memberId != null) {
+    if (
+      !isManualRenewalUpdate &&
+      !isPlanSwitchMode &&
+      apiMemberObj &&
+      memberId != null
+    ) {
       save('members', {
         ...apiMemberObj,
         id: memberId,

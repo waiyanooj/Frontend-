@@ -26,7 +26,8 @@ const API_BASE =
 
 const PAGE_SIZE = 8;
 const EXPIRY_REMINDER_DAYS = 5;
-const ALLOWED_STATUSES = ['active', 'inactive', 'cancel'];
+const ALLOWED_STATUSES = ['active', 'inactive', 'cancel', 'switched'];
+const TERMINAL_STATUSES = ['cancel', 'switched'];
 
 function getQueryFromHash() {
   try {
@@ -40,6 +41,22 @@ function getQueryFromHash() {
   }
 }
 
+function getPaymentRemaining(payment = {}) {
+  const candidates = [
+    payment?.remaining_amount,
+    payment?.due_amount,
+    payment?.balance_due,
+    payment?.unpaid_amount,
+  ];
+  for (const val of candidates) {
+    const num = Number(val);
+    if (Number.isFinite(num) && num > 0) {
+      return num;
+    }
+  }
+  return 0;
+}
+
 export default function SubscriptionListPage({ onNavigate }) {
   const { save } = useData();
   const today = useMemo(() => getTodayISO(), []);
@@ -47,15 +64,17 @@ export default function SubscriptionListPage({ onNavigate }) {
   const [apiSubscriptions, setApiSubscriptions] = useState(null);
   const [apiMembers, setApiMembers] = useState(null);
   const [apiPlans, setApiPlans] = useState(null);
+  const [apiPayments, setApiPayments] = useState(null);
   const [loadingSync, setLoadingSync] = useState(false);
 
   const syncSubscriptionsFromBackend = useCallback(async () => {
     setLoadingSync(true);
     try {
-      const [subRes, memRes, planRes] = await Promise.all([
+      const [subRes, memRes, planRes, payRes] = await Promise.all([
         authenticatedFetch(`${API_BASE}/subscriptions`),
         authenticatedFetch(`${API_BASE}/members`),
         authenticatedFetch(`${API_BASE}/plans`),
+        authenticatedFetch(`${API_BASE}/payments`),
       ]);
 
       if (subRes.ok) {
@@ -81,6 +100,14 @@ export default function SubscriptionListPage({ onNavigate }) {
           : planJson?.data || planJson?.plans || null;
         if (Array.isArray(list)) setApiPlans(list);
       }
+
+      if (payRes.ok) {
+        const payJson = await payRes.json();
+        const list = Array.isArray(payJson)
+          ? payJson
+          : payJson?.data || payJson?.payments || null;
+        if (Array.isArray(list)) setApiPayments(list);
+      }
     } catch {
       // Fallback to local context when backend is offline
     } finally {
@@ -95,6 +122,7 @@ export default function SubscriptionListPage({ onNavigate }) {
   const subscriptions = apiSubscriptions ?? [];
   const members = apiMembers ?? [];
   const plans = apiPlans ?? [];
+  const payments = apiPayments ?? [];
 
   const [billingMode, setBillingMode] = useState('all'); // 'all' | 'manual' | 'auto'
   const [query, setQuery] = useState(() => getQueryFromHash());
@@ -110,10 +138,13 @@ export default function SubscriptionListPage({ onNavigate }) {
         setQuery(incoming);
         setPage(1);
       }
+      if ((window.location.hash || '').startsWith('#/subscriptions')) {
+        syncSubscriptionsFromBackend();
+      }
     }
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
+  }, [syncSubscriptionsFromBackend]);
 
   const memberMap = useMemo(() => {
     const map = new Map();
@@ -134,6 +165,27 @@ export default function SubscriptionListPage({ onNavigate }) {
     return map;
   }, [plans]);
 
+  const partialBySubId = useMemo(() => {
+    const map = new Map();
+    payments.forEach((pay) => {
+      const status = String(pay?.status || '').toLowerCase();
+      const rem = getPaymentRemaining(pay);
+      const isPartial = status === 'partial' || rem > 0;
+      if (!isPartial) return;
+
+      const subKey =
+        pay?.subscription_id != null ? String(pay.subscription_id) : '';
+      if (!subKey) return;
+
+      const prev = map.get(subKey) || { remaining_amount: 0, receipt_no: '' };
+      map.set(subKey, {
+        remaining_amount: Math.max(prev.remaining_amount, rem),
+        receipt_no: pay?.receipt_no || prev.receipt_no,
+      });
+    });
+    return map;
+  }, [payments]);
+
   const enrichedRows = useMemo(() => {
     const baseRows = subscriptions.map((sub, idx) => {
       const subId = sub.subscription_id ?? sub.id ?? idx + 1;
@@ -151,6 +203,16 @@ export default function SubscriptionListPage({ onNavigate }) {
       const currentStatus = normalizeSubscriptionStatus(sub, resolvedEndIso);
       const daysLeft = getDaysRemaining(resolvedEndIso);
       const isStripe = isStripeBilling(sub);
+
+      const partialInfo = partialBySubId.get(String(subId)) || null;
+      const rowRemaining = Math.max(
+        getPaymentRemaining(sub),
+        partialInfo?.remaining_amount || 0
+      );
+      const hasPartial =
+        Boolean(partialInfo) ||
+        String(sub?.payment_status || '').toLowerCase() === 'partial' ||
+        rowRemaining > 0;
 
       const isExpiryRedAlert =
         currentStatus === 'active' &&
@@ -189,6 +251,9 @@ export default function SubscriptionListPage({ onNavigate }) {
         start_date_label: formatDateOnly(sub.start_date),
         end_date_label: formatDateOnly(resolvedEndIso),
         final_amount_label: finalAmount,
+        remaining_amount: rowRemaining,
+        has_partial_payment: hasPartial,
+        partial_receipt_no: partialInfo?.receipt_no || '',
         status: currentStatus,
         days_left: daysLeft,
         is_expiry_red_alert: isExpiryRedAlert,
@@ -209,6 +274,22 @@ export default function SubscriptionListPage({ onNavigate }) {
       }
     });
 
+    const latestSubIdByMember = new Map();
+    baseRows.forEach((r) => {
+      const memberKey = String(
+        r.member_id || r.member_code || r.member_name || ''
+      ).trim();
+      if (!memberKey) return;
+      const currentLatest = latestSubIdByMember.get(memberKey);
+      const currentNum = Number(
+        currentLatest?.subscription_id ?? currentLatest?.id ?? 0
+      );
+      const nextNum = Number(r.subscription_id ?? r.id ?? 0);
+      if (!currentLatest || nextNum >= currentNum) {
+        latestSubIdByMember.set(memberKey, r);
+      }
+    });
+
     return baseRows.map((r) => {
       const hasTargetSwitchId = Boolean(
         r.switched_to_subscription_id &&
@@ -216,7 +297,20 @@ export default function SubscriptionListPage({ onNavigate }) {
       );
       const alreadySwitchedToNewSub =
         hasTargetSwitchId || switchedFromSubIds.has(String(r.subscription_id));
-      const canChangePlan = r.status === 'cancel' && !alreadySwitchedToNewSub;
+
+      const memberKey = String(
+        r.member_id || r.member_code || r.member_name || ''
+      ).trim();
+      const latestSub = memberKey ? latestSubIdByMember.get(memberKey) : null;
+      const isLatestForMember =
+        !latestSub ||
+        String(latestSub.subscription_id) === String(r.subscription_id);
+
+      // cancel ဖြစ်ပြီးသား row မှာမှ Change Plan ပေါ်မယ်
+      const canChangePlan =
+        r.status === 'cancel' &&
+        !alreadySwitchedToNewSub &&
+        isLatestForMember;
 
       return {
         ...r,
@@ -224,7 +318,7 @@ export default function SubscriptionListPage({ onNavigate }) {
         can_change_plan: canChangePlan,
       };
     });
-  }, [subscriptions, memberMap, planMap]);
+  }, [subscriptions, memberMap, planMap, partialBySubId]);
 
   const modeScopedRows = useMemo(() => {
     if (billingMode === 'manual') {
@@ -265,6 +359,7 @@ export default function SubscriptionListPage({ onNavigate }) {
         row.promo_code_snapshot,
         row.stripe_subscription_id,
         row.stripe_customer_id,
+        row.switched_to_subscription_id,
         row.billing_provider,
         row.start_date_label,
         row.end_date_label,
@@ -273,7 +368,9 @@ export default function SubscriptionListPage({ onNavigate }) {
         .filter(Boolean)
         .some((val) => {
           const norm = toEnglishDigits(String(val).toLowerCase());
-          return norm.includes(qEng) || String(val).toLowerCase().includes(qRaw);
+          return (
+            norm.includes(qEng) || String(val).toLowerCase().includes(qRaw)
+          );
         });
     });
   }, [modeScopedRows, query, statusFilter]);
@@ -281,7 +378,8 @@ export default function SubscriptionListPage({ onNavigate }) {
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const visibleRows = useMemo(
-    () => filteredRows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    () =>
+      filteredRows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
     [filteredRows, safePage]
   );
 
@@ -314,18 +412,20 @@ export default function SubscriptionListPage({ onNavigate }) {
   }
 
   async function handleSelectStatus(row, nextStatus) {
-    if (row.status === 'cancel') {
+    if (TERMINAL_STATUSES.includes(row.status)) {
       setNotice(
-        `Subscription #${row.subscription_id} သည် "cancel" ဖြစ်ပြီးသားဖြစ်၍ status ပြန်ပြောင်း၍ မရပါ။`
+        `Subscription #${row.subscription_id} သည် "${row.status}" ဖြစ်ပြီးသားဖြစ်၍ status ပြန်ပြောင်း၍ မရပါ။`
       );
       return;
     }
-    if (!ALLOWED_STATUSES.includes(nextStatus)) return;
+    if (!ALLOWED_STATUSES.includes(nextStatus) || nextStatus === 'switched')
+      return;
 
     const now = new Date();
     const nowIso = now.toISOString();
     const months = Number(row.duration_months || 1);
     const cycleDays = Math.max(30, months * 30);
+    const currentToday = getTodayISO();
 
     let nextStart = row.start_date || nowIso;
     let nextEnd = row.end_date || computeEndDateIso(nextStart, months);
@@ -342,7 +442,7 @@ export default function SubscriptionListPage({ onNavigate }) {
       nextHistory = [
         {
           renewed_at: nowIso,
-          paid_date: today,
+          paid_date: currentToday,
           payment_method: 'status_reactivation',
           receipt_no: row.last_receipt_no || '',
           amount: Number(row.final_amount_label || 0),
@@ -368,7 +468,9 @@ export default function SubscriptionListPage({ onNavigate }) {
 
     try {
       await authenticatedFetch(
-        `${API_BASE}/subscriptions/${encodeURIComponent(String(row.subscription_id))}/status`,
+        `${API_BASE}/subscriptions/${encodeURIComponent(
+          String(row.subscription_id)
+        )}/status`,
         {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -388,7 +490,9 @@ export default function SubscriptionListPage({ onNavigate }) {
       nextStatus === 'active' && row.status === 'inactive'
         ? `Subscription #${row.subscription_id} (${row.member_name}) ကို active ပြောင်းပြီး Start Date (${formatDateOnly(
             nextStart
-          )}) နှင့် End Date (${formatDateOnly(nextEnd)}) ကို သက်တမ်းပြည့် နောက်ရက်မှ စတင်ရေတွက်ထားပါသည်။`
+          )}) နှင့် End Date (${formatDateOnly(
+            nextEnd
+          )}) ကို သက်တမ်းပြည့် နောက်ရက်မှ စတင်ရေတွက်ထားပါသည်။`
         : `Subscription #${row.subscription_id} (${row.member_name}) status ကို "${nextStatus}" သို့ ပြောင်းလဲပြီးပါပြီ။`
     );
   }
@@ -396,7 +500,19 @@ export default function SubscriptionListPage({ onNavigate }) {
   function handleUpdateManualPayment(row) {
     if (!row || row.billing_provider === 'stripe') return;
 
-    const period = computeNextSubscriptionPeriod(row, today);
+    if (row.has_partial_payment || Number(row.remaining_amount || 0) > 0) {
+      const remText =
+        Number(row.remaining_amount || 0) > 0
+          ? ` (${Number(row.remaining_amount).toLocaleString()} MMK)`
+          : '';
+      setNotice(
+        `Subscription ${row.subscription_code} (${row.member_name}) တွင် ကျန်ငွေ${remText} ကျန်ရှိနေသေး၍ Update မလုပ်နိုင်ပါ။ Payments တွင် Settle အရင်ပြုလုပ်ပါ။`
+      );
+      return;
+    }
+
+    const liveToday = getTodayISO();
+    const period = computeNextSubscriptionPeriod(row, liveToday);
     savePendingSubscriptionUpdate({
       mode: 'subscription_update',
       subscription_id: row.subscription_id,
@@ -407,8 +523,10 @@ export default function SubscriptionListPage({ onNavigate }) {
       plan_id: row.plan_id ?? null,
       plan_name: row.plan_name,
       duration_months: period.duration_months,
+      duration_days: period.cycle_days,
       amount: Number(row.final_amount_label || 0),
       paid_date: period.paid_date,
+      previous_start_date: formatDateOnly(row.start_date),
       previous_end_date: period.previous_end_date,
       next_start_date: period.next_start_date,
       next_end_date: period.next_end_date,
@@ -423,10 +541,12 @@ export default function SubscriptionListPage({ onNavigate }) {
     }
   }
 
-  function goToNewPlanSwitch(row) {
-    if (!row || row.status !== 'cancel') {
+  function goToPlanSwitchFlow(row) {
+    if (!row) return;
+
+    if (row.status !== 'cancel') {
       setNotice(
-        `Subscription #${row?.subscription_id ?? ''} ကို အရင် "cancel" လုပ်ပြီးမှ Plan Change လုပ်နိုင်ပါမည်။`
+        `Subscription #${row.subscription_id} ကို အရင် "cancel" လုပ်ပြီးမှ Plan Change လုပ်နိုင်ပါမည်။`
       );
       return;
     }
@@ -442,21 +562,29 @@ export default function SubscriptionListPage({ onNavigate }) {
       sessionStorage.setItem(
         'planSwitchContext',
         JSON.stringify({
+          mode: 'plan_switch',
           switch_from_subscription_id: row.subscription_id,
           member_id: row.member_id,
           member_code: row.member_code,
           full_name: row.member_name,
           phone: row.member_phone,
-          create_new_member: false,
-          pro_rata_refund: false,
+          registration_fee: 0,
+          skip_member_form: true,
         })
       );
+      sessionStorage.setItem('member_register_step', 'summary');
       sessionStorage.removeItem('selectedPlanId');
     } catch {
       // ignore storage error
     }
+
     setSelectedSub(null);
-    window.location.hash = '#/member-register';
+    if (typeof onNavigate === 'function') {
+      onNavigate('plans');
+    }
+    if (typeof window !== 'undefined') {
+      window.location.hash = '#/plans';
+    }
   }
 
   function goToMemberPage(row) {
@@ -533,7 +661,8 @@ export default function SubscriptionListPage({ onNavigate }) {
             setPage(1);
           }}
         >
-          Manual ({enrichedRows.filter((r) => r.billing_provider === 'manual').length})
+          Manual (
+          {enrichedRows.filter((r) => r.billing_provider === 'manual').length})
         </button>
         <button
           type="button"
@@ -545,7 +674,8 @@ export default function SubscriptionListPage({ onNavigate }) {
             setPage(1);
           }}
         >
-          Auto / Stripe ({enrichedRows.filter((r) => r.billing_provider === 'stripe').length})
+          Auto / Stripe (
+          {enrichedRows.filter((r) => r.billing_provider === 'stripe').length})
         </button>
       </div>
 
@@ -596,6 +726,7 @@ export default function SubscriptionListPage({ onNavigate }) {
           <option value="active">active</option>
           <option value="inactive">inactive</option>
           <option value="cancel">cancel</option>
+          <option value="switched">switched</option>
         </select>
 
         <span className="muted">{filteredRows.length} records</span>
@@ -612,7 +743,7 @@ export default function SubscriptionListPage({ onNavigate }) {
         onSelectStatus={handleSelectStatus}
         onUpdateManual={handleUpdateManualPayment}
         onSelectDetail={setSelectedSub}
-        onChangePlan={goToNewPlanSwitch}
+        onChangePlan={goToPlanSwitchFlow}
         onOpenMember={goToMemberPage}
         onOpenPayments={goToPaymentsPage}
       />
@@ -622,7 +753,7 @@ export default function SubscriptionListPage({ onNavigate }) {
         today={today}
         onClose={() => setSelectedSub(null)}
         onUpdateManual={handleUpdateManualPayment}
-        onChangePlan={goToNewPlanSwitch}
+        onChangePlan={goToPlanSwitchFlow}
         onOpenMember={goToMemberPage}
         onOpenPayments={goToPaymentsPage}
       />

@@ -64,13 +64,13 @@ const EMPTY_DAILY_PASS = {
   price: '',
   currency: 'MMK',
   facilitiesText: '',
-  status: 'active'
+  status: 'active',
 };
 
 export default function DailyPassForm({
   editingPass,
   onSubmit,
-  onCancel
+  onCancel,
 }) {
   const isEdit = Boolean(editingPass);
   const [form, setForm] = useState(EMPTY_DAILY_PASS);
@@ -93,7 +93,7 @@ export default function DailyPassForm({
             : '',
         currency: toSafePrimitiveText(editingPass.currency || 'MMK').toUpperCase(),
         facilitiesText: parseFacilitiesToText(rawFacilities),
-        status: editingPass.status === 'inactive' ? 'inactive' : 'active'
+        status: editingPass.status === 'inactive' ? 'inactive' : 'active',
       });
     } else {
       setForm(EMPTY_DAILY_PASS);
@@ -136,7 +136,7 @@ export default function DailyPassForm({
   function handleToggleStatus() {
     setForm((prev) => ({
       ...prev,
-      status: prev.status === 'active' ? 'inactive' : 'active'
+      status: prev.status === 'active' ? 'inactive' : 'active',
     }));
   }
 
@@ -149,7 +149,7 @@ export default function DailyPassForm({
     const facilityItems = splitFacilitiesText(trimmedFacilities);
 
     if (!DAILY_PASS_TIERS.includes(cleanTier)) {
-      nextErrors.tier = 'Please select Express, Standard, or Premium.';
+      nextErrors.tier = 'Please choose a tier.';
     }
 
     if (!cleanPrice || Number.isNaN(Number(cleanPrice)) || Number(cleanPrice) < 1) {
@@ -182,7 +182,7 @@ export default function DailyPassForm({
       tier: cleanTier,
       price: sanitizePositiveNumber(form.price),
       currency: toSafePrimitiveText(form.currency || 'MMK').trim().toUpperCase(),
-      facilities
+      facilities,
     };
 
     if (isEdit) {
@@ -212,7 +212,9 @@ export default function DailyPassForm({
         <span className="badge green">Admin</span>
       </div>
 
-      {errors.form && <small className="pl-error">{toSafePrimitiveText(errors.form)}</small>}
+      {errors.form && (
+        <small className="pl-error">{toSafePrimitiveText(errors.form)}</small>
+      )}
 
       <div className="pl-form__grid">
         <label>
@@ -230,7 +232,9 @@ export default function DailyPassForm({
               </option>
             ))}
           </select>
-          {errors.tier && <small className="pl-error">{toSafePrimitiveText(errors.tier)}</small>}
+          {errors.tier && (
+            <small className="pl-error">{toSafePrimitiveText(errors.tier)}</small>
+          )}
         </label>
 
         <label>
@@ -244,7 +248,9 @@ export default function DailyPassForm({
             onChange={handleChange}
             placeholder="8000"
           />
-          {errors.price && <small className="pl-error">{toSafePrimitiveText(errors.price)}</small>}
+          {errors.price && (
+            <small className="pl-error">{toSafePrimitiveText(errors.price)}</small>
+          )}
         </label>
 
         <label>
@@ -258,7 +264,11 @@ export default function DailyPassForm({
             maxLength={3}
             required
           />
-          {errors.currency && <small className="pl-error">{toSafePrimitiveText(errors.currency)}</small>}
+          {errors.currency && (
+            <small className="pl-error">
+              {toSafePrimitiveText(errors.currency)}
+            </small>
+          )}
         </label>
 
         {isEdit && (
@@ -289,7 +299,9 @@ export default function DailyPassForm({
             placeholder="Gym floor, Locker, Shower"
           />
           {errors.facilitiesText && (
-            <small className="pl-error">{toSafePrimitiveText(errors.facilitiesText)}</small>
+            <small className="pl-error">
+              {toSafePrimitiveText(errors.facilitiesText)}
+            </small>
           )}
         </label>
       </div>

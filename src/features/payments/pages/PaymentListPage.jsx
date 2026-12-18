@@ -6,6 +6,7 @@ import {
   PAYMENT_METHODS,
   buildReceiptText,
   canManualSettleRow,
+  getOutstandingBalance,
   isStripeAutoRow,
   normalizePaymentRecord,
   toEnglishDigits,
@@ -506,14 +507,14 @@ export default function PaymentListPage({ onNavigate }) {
 
     if (!canManualSettleRow(row, allPayments)) return;
 
-    const due = Number(row?.remaining_amount || 0);
+    const outstandingBalance = getOutstandingBalance(row, allPayments);
     const effectiveDue =
-      due > 0
-        ? due
-        : Math.max(
-            0,
-            Number(row.net_payable || 0) - Number(row.paid_amount || 0)
-          );
+      outstandingBalance ??
+      Math.max(
+        0,
+        Number(row.net_payable || 0) - Number(row.paid_amount || 0)
+      );
+    if (effectiveDue <= 0) return;
 
     const rowMember =
       members.find((member) => {

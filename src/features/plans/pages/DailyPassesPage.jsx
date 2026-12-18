@@ -5,6 +5,7 @@ import Button from '../../../components/ui/Button';
 import PlanCard from '../components/PlanCard';
 import DailyPassForm from '../components/DailyPassForm';
 import { plansApi } from '../api/plansApi';
+import { isDailyPassPlanAvailable } from '../../dailyPass/utils/dailyPassPlans';
 import './PlansView.css';
 
 const FILTER_TIERS = ['All', 'Express', 'Standard', 'Premium'];
@@ -67,7 +68,7 @@ export default function DailyPassesPage({ onNavigate }) {
     const safeList = Array.isArray(plans) ? plans : [];
     return safeList.filter((plan) => {
       if (!plan || typeof plan !== 'object') return false;
-      if (!canManage && (!plan.announced || plan.status !== 'active')) {
+      if (!canManage && !isDailyPassPlanAvailable(plan)) {
         return false;
       }
       if (selectedTier === 'All') return true;

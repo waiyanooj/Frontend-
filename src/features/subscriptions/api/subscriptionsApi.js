@@ -69,7 +69,7 @@ export function getTodayISO(now = new Date()) {
 }
 
 export function formatDateOnly(value) {
-  if (!value) return 'â€”';
+  if (!value) return '—';
   const match = String(value).trim().match(/\d{4}-\d{2}-\d{2}/);
   if (match) return match[0];
   const d = new Date(value);
@@ -94,9 +94,9 @@ export function addDaysIso(dateInput, daysToAdd) {
 }
 
 export function computeEndDateIso(startDateVal, durationMonths = 1) {
-  const months = Number(durationMonths || 1);
-  const cycleDays = Math.max(30, months * 30);
-  return addDaysIso(startDateVal, cycleDays - 1);
+  const months = Math.max(1, Number(durationMonths || 1));
+  const cycleDays = months * 30;
+  return addDaysIso(startDateVal, cycleDays);
 }
 
 export function resolveEndDateIso(sub, durationMonths = 1) {
@@ -116,9 +116,18 @@ function getMyanmarEndOfDate(endDateVal) {
 
 export function getDaysRemaining(endDateVal, now = new Date()) {
   if (!endDateVal) return null;
-  const end = getMyanmarEndOfDate(endDateVal);
-  if (!end) return null;
-  return Math.ceil((end.getTime() - now.getTime()) / DAY_MS);
+  const endDateStr = formatDateOnly(endDateVal);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(endDateStr)) return null;
+
+  const todayStr = getTodayISO(now);
+  const endUtc = new Date(`${endDateStr}T00:00:00.000Z`);
+  const todayUtc = new Date(`${todayStr}T00:00:00.000Z`);
+
+  if (Number.isNaN(endUtc.getTime()) || Number.isNaN(todayUtc.getTime())) {
+    return null;
+  }
+
+  return Math.round((endUtc.getTime() - todayUtc.getTime()) / DAY_MS);
 }
 
 export function hasReachedEndDate(endDateVal, now = new Date()) {
@@ -130,6 +139,9 @@ export function hasReachedEndDate(endDateVal, now = new Date()) {
 
 export function normalizeSubscriptionStatus(sub, resolvedEndDateIso) {
   const raw = String(sub?.status || 'active').toLowerCase();
+  if (raw === 'switched') {
+    return 'switched';
+  }
   if (raw === 'cancel' || raw === 'canceled' || raw === 'cancelled') {
     return 'cancel';
   }
@@ -144,7 +156,9 @@ export function normalizeSubscriptionStatus(sub, resolvedEndDateIso) {
   if (raw === 'active' && hasReachedEndDate(resolvedEndDateIso)) {
     return 'inactive';
   }
-  return ['active', 'inactive', 'cancel'].includes(raw) ? raw : 'active';
+  return ['active', 'inactive', 'cancel', 'switched'].includes(raw)
+    ? raw
+    : 'active';
 }
 
 export function isStripeBilling(sub) {
@@ -152,8 +166,8 @@ export function isStripeBilling(sub) {
 }
 
 /**
- * Payment date (paid_date) is kept separate from the subscription period,
- * which starts the day AFTER current end_date (e.g. day 30 -> day 31, day 31 -> day 1).
+ * - သက်တမ်းမကုန်သေးရင် (today <= end_date): start_date ကို အရင် period အတိုင်း ဆက်ထားပြီး end_date ကိုပဲ တိုးမယ်
+ * - သက်တမ်းကုန်သွားပြီးမှ တိုးရင် (today > end_date): start_date က အရင် end_date ရဲ့ နောက်ရက် (+1 day) ကနေ စမယ်
  */
 export function computeNextSubscriptionPeriod(sub = {}, paidDateStr = getTodayISO()) {
   const durationMonths =
@@ -165,13 +179,28 @@ export function computeNextSubscriptionPeriod(sub = {}, paidDateStr = getTodayIS
     ) || 1;
   const cycleDays = Math.max(30, durationMonths * 30);
   const resolvedCurrentEndIso = resolveEndDateIso(sub, durationMonths);
+  const previousEndDateStr = formatDateOnly(resolvedCurrentEndIso);
+  const todayStr = getTodayISO();
 
-  const nextStartIso = addDaysIso(resolvedCurrentEndIso, 1);
-  const nextEndIso = addDaysIso(nextStartIso, cycleDays - 1);
+  const isAlreadyExpired = /^\d{4}-\d{2}-\d{2}$/.test(previousEndDateStr)
+    ? todayStr > previousEndDateStr
+    : true;
+
+  const currentStartIso = sub?.start_date
+    ? parseDateSafe(sub.start_date).toISOString()
+    : resolvedCurrentEndIso;
+
+  const nextStartIso = !isAlreadyExpired
+    ? currentStartIso
+    : addDaysIso(resolvedCurrentEndIso, 1);
+
+  const baseForEnd = !isAlreadyExpired ? resolvedCurrentEndIso : nextStartIso;
+  const nextEndIso = addDaysIso(baseForEnd, cycleDays);
 
   return {
     paid_date: formatDateOnly(paidDateStr || getTodayISO()),
-    previous_end_date: formatDateOnly(resolvedCurrentEndIso),
+    previous_end_date: previousEndDateStr,
+    is_already_expired: isAlreadyExpired,
     next_start_iso: nextStartIso,
     next_end_iso: nextEndIso,
     next_start_date: formatDateOnly(nextStartIso),
@@ -245,6 +274,7 @@ export function applySubscriptionRenewalOnPaymentSuccess({
 
   const period = computeNextSubscriptionPeriod(
     targetSub || {
+      start_date: pending.previous_start_date || pending.start_date,
       end_date: pending.previous_end_date,
       duration_months: pending.duration_months,
     },
@@ -252,9 +282,15 @@ export function applySubscriptionRenewalOnPaymentSuccess({
   );
 
   const nowIso = new Date().toISOString();
-  const nextAmount = Number(
-    paidAmount || targetSub?.final_amount_snapshot || pending.amount || 0
+  const expectedAmount = Number(
+    pending?.amount ??
+      targetSub?.final_price_snapshot ??
+      targetSub?.final_amount_snapshot ??
+      0
   );
+  const nextAmount = Number(paidAmount ?? 0);
+  const isFullPaid =
+    expectedAmount <= 0 ? nextAmount > 0 : nextAmount >= expectedAmount;
 
   const prevHistory = Array.isArray(targetSub?.renewal_history)
     ? targetSub.renewal_history
@@ -284,14 +320,22 @@ export function applySubscriptionRenewalOnPaymentSuccess({
       targetSub?.plan_name_snapshot || pending.plan_name || '',
     duration_months_snapshot: period.duration_months,
     billing_provider: 'manual',
-    start_date: period.next_start_iso,
-    end_date: period.next_end_iso,
-    last_paid_date: period.paid_date,
-    last_receipt_no: receiptNo || '',
+    start_date: isFullPaid
+      ? period.next_start_iso
+      : targetSub?.start_date || period.next_start_iso,
+    end_date: isFullPaid
+      ? period.next_end_iso
+      : targetSub?.end_date || period.next_end_iso,
+    ...(isFullPaid
+      ? {
+          last_paid_date: period.paid_date,
+          last_receipt_no: receiptNo || '',
+        }
+      : {}),
     payment_method: paymentMethod,
-    final_amount_snapshot: nextAmount,
-    status: 'active',
-    renewal_history: [historyEntry, ...prevHistory],
+    final_amount_snapshot: expectedAmount || nextAmount,
+    status: isFullPaid ? 'active' : targetSub?.status || 'active',
+    renewal_history: isFullPaid ? [historyEntry, ...prevHistory] : prevHistory,
     updated_at: nowIso,
   };
 

@@ -19,7 +19,7 @@ test('subscription dates reject invalid dates and plan durations',()=>{
 });
 test('snapshot preserves purchase price and discount',()=>{
  const snapshot=subscriptionSnapshot(plan,promo,'2026-12-03');
- assert.equal(snapshot.final_price,120000);assert.equal(snapshot.discount_amount,30000);
+ assert.equal(snapshot.final_price,150000);assert.equal(snapshot.discount_amount,30000);assert.equal(snapshot.registration_fee_snapshot,30000);
  const changedPlan={...plan,price:200000};assert.equal(subscriptionSnapshot(changedPlan,null,'2026-12-03').base_price,200000);assert.equal(snapshot.base_price,150000);
 });
 test('invalid promotions and inactive plans are rejected',()=>{
@@ -27,7 +27,7 @@ test('invalid promotions and inactive plans are rejected',()=>{
  assert.throws(()=>subscriptionSnapshot({...plan,status:'Inactive'},null,'2026-12-03'));
 });
 test('fixed discounts cannot make the subscription price negative',()=>{
- assert.equal(subscriptionSnapshot(plan,{...promo,discount_type:'Fixed',discount_value:200000},'2026-12-03').final_price,0);
+ assert.equal(subscriptionSnapshot(plan,{...promo,discount_type:'Fixed',discount_value:200000},'2026-12-03').final_price,30000);
 });
 test('balance counts only payments for the matching subscription',()=>{
  assert.equal(outstandingBalance({id:'S1',final_price:150000},[{subscription_id:'S1',amount:50000},{subscription_id:'S2',amount:100000}]),100000);
@@ -51,7 +51,7 @@ test('subscription and renewal API dates also use inclusive 30-day periods in My
 });
 test('registration fees are snapshotted once and renewal excludes them',()=>{
  const priced={...plan,registration_fee:10000,facilities:'Gym and pool',tier:'Premium'};
- const purchase=subscriptionSnapshot(priced,promo,'2026-12-03');
+ const purchase=subscriptionSnapshot(priced,promo,'2026-12-03',{registrationFee:10000});
  assert.equal(purchase.final_price,130000);assert.equal(purchase.registration_fee_snapshot,10000);assert.equal(purchase.facilities_snapshot,'Gym and pool');
  assert.equal(subscriptionSnapshot(priced,null,'2026-12-03',{renewal:true}).final_price,150000);
 });

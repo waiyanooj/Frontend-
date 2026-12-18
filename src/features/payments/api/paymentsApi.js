@@ -282,14 +282,82 @@ export function isRowAlreadySettled(row = {}, allRows = []) {
   return false;
 }
 
+export function getOutstandingBalance(row = {}, allRows = []) {
+  const rawRemaining =
+    row?.original_remaining_amount_snapshot ??
+    row?.originalRemainingAmountSnapshot ??
+    row?.remaining_amount ??
+    row?.balance_due ??
+    row?.remaining;
+  let originalRemaining;
+
+  if (rawRemaining != null && rawRemaining !== '') {
+    originalRemaining = Number(rawRemaining);
+  } else {
+    const netPayable = Number(
+      row?.net_payable ?? row?.base_amount ?? row?.final_price
+    );
+    const originalPaid = Number(
+      row?.original_paid_amount_snapshot ??
+        row?.paid_amount_snapshot ??
+        row?.paid_amount ??
+        row?.amount ??
+        0
+    );
+    if (!Number.isFinite(netPayable) || !Number.isFinite(originalPaid)) {
+      return null;
+    }
+    originalRemaining = Math.max(0, netPayable - originalPaid);
+  }
+
+  if (!Number.isFinite(originalRemaining) || originalRemaining < 0) {
+    return null;
+  }
+
+  const sourceIds = new Set(
+    [row?.id, row?.payment_id]
+      .filter((value) => value != null && value !== '')
+      .map(String)
+  );
+  const sourceReceipt = String(row?.receipt_no || '');
+  const settledAmount = (Array.isArray(allRows) ? allRows : []).reduce(
+    (total, other) => {
+      if (!other || other === row) return total;
+
+      const sourcePaymentId = String(
+        other.settled_from_payment_id ?? other.settledFromPaymentId ?? ''
+      );
+      const sourceReceiptNo = String(
+        other.settled_from_receipt_no ?? other.settledFromReceiptNo ?? ''
+      );
+      if (
+        !sourceIds.has(sourcePaymentId) &&
+        !(sourceReceipt && sourceReceiptNo === sourceReceipt)
+      ) {
+        return total;
+      }
+
+      const amount = Number(
+        other.amount ??
+          other.paid_amount_snapshot ??
+          other.paid_amount ??
+          other.paidAmount ??
+          0
+      );
+      return total + (Number.isFinite(amount) ? Math.max(0, amount) : 0);
+    },
+    0
+  );
+
+  return Math.max(0, originalRemaining - settledAmount);
+}
+
 export function canManualSettleRow(row = {}, allRows = []) {
   if (isStripeAutoRow(row)) return false;
   if (String(row?.payment_type || '').toLowerCase() === 'daily') return false;
 
-  const due = Number(
-    row?.remaining_amount ?? row?.balance_due ?? row?.remaining ?? 0
-  );
-  if (due > 0) return true;
+  const due = getOutstandingBalance(row, allRows);
+  if (due != null) return due > 0;
   if (isRowAlreadySettled(row, allRows)) return false;
 
   const status = String(row?.status || '').toLowerCase();

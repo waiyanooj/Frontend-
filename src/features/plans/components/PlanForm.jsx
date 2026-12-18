@@ -18,7 +18,6 @@ function buildInitialState(defaultDuration = 1, defaultCurrency = 'MMK') {
     tier: '',
     duration: String(Math.max(1, Number(defaultDuration) || 1)),
     price: '',
-    registrationFee: '',
     currency: defaultCurrency,
     status: 'active',
     benefitsText: ''
@@ -48,10 +47,6 @@ export default function PlanForm({
         price:
           editingPlan.price !== undefined
             ? sanitizePositiveNumber(String(editingPlan.price))
-            : '',
-        registrationFee:
-          editingPlan.registrationFee !== undefined
-            ? sanitizePositiveNumber(String(editingPlan.registrationFee))
             : '',
         currency: editingPlan.currency || 'MMK',
         status: editingPlan.status === 'inactive' ? 'inactive' : 'active',
@@ -89,7 +84,7 @@ export default function PlanForm({
     let nextValue = value;
     if (name === 'tier') {
       nextValue = sanitizeEnglishTier(value);
-    } else if (['duration', 'price', 'registrationFee'].includes(name)) {
+    } else if (['duration', 'price'].includes(name)) {
       nextValue = sanitizePositiveNumber(value);
     }
 
@@ -112,8 +107,6 @@ export default function PlanForm({
     const cleanTier = sanitizeEnglishTier(form.tier).trim();
     const cleanDuration = sanitizePositiveNumber(form.duration);
     const cleanPrice = sanitizePositiveNumber(form.price);
-    const cleanRegFee = sanitizePositiveNumber(form.registrationFee);
-
     if (!trimmedName || trimmedName.length < 2) {
       nextErrors.name = 'Plan name must be at least 2 characters.';
     }
@@ -129,11 +122,6 @@ export default function PlanForm({
 
     if (!cleanPrice || Number.isNaN(Number(cleanPrice)) || Number(cleanPrice) < 1) {
       nextErrors.price = 'Price cannot be empty, space, or start with 0.';
-    }
-
-    if (!cleanRegFee || Number.isNaN(Number(cleanRegFee)) || Number(cleanRegFee) < 1) {
-      nextErrors.registrationFee =
-        'Registration fee cannot be empty, space, or start with 0.';
     }
 
     if (form.benefitsText.trim() && !BENEFITS_REGEX.test(form.benefitsText.trim())) {
@@ -162,7 +150,6 @@ export default function PlanForm({
       tier: sanitizeEnglishTier(form.tier).trim(),
       duration: Number(sanitizePositiveNumber(form.duration)),
       price: sanitizePositiveNumber(form.price),
-      registrationFee: sanitizePositiveNumber(form.registrationFee),
       currency: (form.currency || 'MMK').trim().toUpperCase(),
       facilities: benefits
     };
@@ -237,22 +224,6 @@ export default function PlanForm({
         </label>
 
         <label>
-          <span>Registration Fee *</span>
-          <input
-            type="text"
-            inputMode="numeric"
-            name="registrationFee"
-            value={form.registrationFee}
-            onKeyDown={handleStrictNumberKeyDown}
-            onChange={handleChange}
-            placeholder="50000"
-          />
-          {errors.registrationFee && (
-            <small className="pl-error">{errors.registrationFee}</small>
-          )}
-        </label>
-
-        <label>
           <span>Currency</span>
           <input
             type="text"
@@ -294,6 +265,10 @@ export default function PlanForm({
           )}
         </label>
       </div>
+
+      <p className="muted">
+        Registration fee is managed in Membership Settings and applies to all new members.
+      </p>
 
       <div className="form-actions">
         <Button variant="secondary" onClick={onCancel}>

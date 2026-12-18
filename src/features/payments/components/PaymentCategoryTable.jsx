@@ -70,24 +70,102 @@ function isSettlementRecordRow(row) {
   );
 }
 
-function getPaidAmountValue(row) {
-  const raw = isSettlementRecordRow(row)
-    ? row?.amount ??
-      row?.paid_amount_snapshot ??
-      row?.paidAmountSnapshot ??
-      row?.paid_amount ??
-      row?.paidAmount ??
-      0
-    : row?.original_paid_amount_snapshot ??
-      row?.originalPaidAmountSnapshot ??
-      row?.paid_amount_snapshot ??
-      row?.paidAmountSnapshot ??
-      row?.paid_amount ??
-      row?.paidAmount ??
+function getPaidAmountValue(row, allPayments = []) {
+  if (isSettlementRecordRow(row)) {
+    const rawSettled =
       row?.amount ??
+      row?.paid_amount_snapshot ??
+      row?.paidAmountSnapshot ??
+      row?.paid_amount ??
+      row?.paidAmount ??
       0;
-  const num = Number(raw);
-  return Number.isNaN(num) ? 0 : num;
+    const num = Number(rawSettled);
+    return Number.isNaN(num) ? 0 : Math.max(0, num);
+  }
+
+  const explicitOriginalPaid =
+    row?.original_paid_amount_snapshot ?? row?.originalPaidAmountSnapshot;
+  if (explicitOriginalPaid != null && explicitOriginalPaid !== '') {
+    const num = Number(explicitOriginalPaid);
+    if (!Number.isNaN(num)) return Math.max(0, num);
+  }
+
+  const base = Number(
+    row?.base_amount_snapshot ??
+      row?.base_amount ??
+      row?.baseAmount ??
+      row?.final_price ??
+      NaN
+  );
+  const discount = Number(
+    row?.discount_amount_snapshot ??
+      row?.discountAmountSnapshot ??
+      row?.discount_amount ??
+      row?.discountAmount ??
+      0
+  );
+
+  const rowIds = new Set(
+    [row?.id, row?.payment_id]
+      .filter((v) => v != null && v !== '')
+      .map(String)
+  );
+  const rowReceipt = cleanText(row?.receipt_no);
+  const settledSum = (Array.isArray(allPayments) ? allPayments : []).reduce(
+    (sum, other) => {
+      if (!other || other === row) return sum;
+      const fromId = String(
+        other.settled_from_payment_id ?? other.settledFromPaymentId ?? ''
+      );
+      const fromReceipt = cleanText(
+        other.settled_from_receipt_no ?? other.settledFromReceiptNo ?? ''
+      );
+      const matched =
+        (fromId && rowIds.has(fromId)) ||
+        (fromReceipt && rowReceipt && fromReceipt === rowReceipt);
+      if (!matched) return sum;
+
+      const sAmt = Number(
+        other.amount ??
+          other.paid_amount_snapshot ??
+          other.paid_amount ??
+          0
+      );
+      return sum + (Number.isNaN(sAmt) ? 0 : Math.max(0, sAmt));
+    },
+    0
+  );
+
+  if (Number.isFinite(base) && base > 0 && settledSum > 0) {
+    const netTotal = Math.max(
+      0,
+      base - (Number.isFinite(discount) ? Math.max(0, discount) : 0)
+    );
+    const derivedPaid = netTotal - settledSum;
+    if (derivedPaid >= 0) return derivedPaid;
+  }
+
+  const remRaw =
+    row?.remaining_amount ?? row?.balance_due ?? row?.remaining ?? null;
+  if (Number.isFinite(base) && base > 0 && remRaw != null && remRaw !== '') {
+    const rem = Math.max(0, Number(remRaw) || 0);
+    const netTotal = Math.max(
+      0,
+      base - (Number.isFinite(discount) ? Math.max(0, discount) : 0)
+    );
+    const derivedPaid = netTotal - rem;
+    if (derivedPaid >= 0) return derivedPaid;
+  }
+
+  const fallbackRaw =
+    row?.paid_amount_snapshot ??
+    row?.paidAmountSnapshot ??
+    row?.paid_amount ??
+    row?.paidAmount ??
+    row?.amount ??
+    0;
+  const fallbackNum = Number(fallbackRaw);
+  return Number.isNaN(fallbackNum) ? 0 : Math.max(0, fallbackNum);
 }
 
 function getRowRemainingAmount(row) {
@@ -378,7 +456,7 @@ export default function PaymentCategoryTable({
               const isPaidStatus =
                 String(statusLabel).toLowerCase() === 'paid';
               const dueAmount = getRowRemainingAmount(row);
-              const paidAmount = getPaidAmountValue(row);
+              const paidAmount = getPaidAmountValue(row, referenceRows);
               const promoCode = getPromoCodeValue(row);
               const itemName = getItemNameValue(row, isDaily, isClass);
               const subLabel = getSubscriptionLabel(row);

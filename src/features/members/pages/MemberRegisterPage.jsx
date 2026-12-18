@@ -6,9 +6,9 @@ import PaymentSuccessBanner from '../../../components/common/PaymentSuccessBanne
 import CheckoutPreviewStep from '../../../components/common/CheckoutPreviewStep';
 import CheckoutPaymentStep from '../../../components/common/CheckoutPaymentStep';
 import * as memberRegisterApi from '../api/memberRegisterApi';
+import { plansApi } from '../../plans/api/plansApi';
 import { authenticatedFetch } from '../../auth/api/backendAuth';
 import { settlePaymentViaApi } from '../../payments/api/paymentsApi';
-import MemberPlanStep from '../components/MemberPlanStep';
 import MemberFormStep from '../components/MemberFormStep';
 import './MemberRegisterPage.css';
 
@@ -25,7 +25,6 @@ const {
   processMemberRegistration,
   readPendingRenewalFromSession,
   readPlanSwitchFromSession,
-  savePreselectedPlan,
   submitMemberRegistration,
   toEnglishOnly,
   validateMemberFormInput,
@@ -61,6 +60,31 @@ const PAYMENT_LABELS = {
   card: 'card',
   visa: 'card',
 };
+
+function normalizePromoTarget(promo) {
+  const raw = String(
+    promo?.applicable_to ?? promo?.applicableTo ?? 'both'
+  )
+    .trim()
+    .toLowerCase();
+  if (raw === 'membership' || raw === 'memberships') return 'membership';
+  if (raw === 'daily_pass' || raw === 'dailypass' || raw === 'daily') {
+    return 'daily_pass';
+  }
+  return 'both';
+}
+
+function getInitials(name) {
+  const parts = String(name || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!parts.length) return 'MB';
+  return parts
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join('');
+}
 
 function parsePendingRegistration(raw) {
   if (!raw) return null;
@@ -100,14 +124,16 @@ function clearPendingSettleFromSession() {
 
 function readInitialStepFromSession() {
   try {
-    if (typeof window === 'undefined' || !window.sessionStorage) {
-      return 'select_plan';
-    }
-    const step = window.sessionStorage.getItem('member_register_step');
+    const step =
+      typeof window !== 'undefined' && window.sessionStorage
+        ? window.sessionStorage.getItem('member_register_step')
+        : null;
+    if (step === 'summary') return 'summary';
+    if (step === 'preview') return 'preview';
     if (step === 'payment') return 'payment';
-    return 'select_plan';
+    return 'form';
   } catch {
-    return 'select_plan';
+    return 'form';
   }
 }
 
@@ -146,7 +172,6 @@ async function postJson(path, body) {
 
 export default function MemberRegisterPage({ onNavigate }) {
   const { data, save } = useData();
-
   const [apiCatalog, setApiCatalog] = useState({
     plans: null,
     promotions: null,
@@ -163,7 +188,6 @@ export default function MemberRegisterPage({ onNavigate }) {
       fetchJsonSafe('/members'),
       fetchJsonSafe('/payments'),
     ]);
-
     setApiCatalog((prev) => ({
       plans: Array.isArray(plansRes?.data || plansRes)
         ? plansRes?.data || plansRes
@@ -195,6 +219,7 @@ export default function MemberRegisterPage({ onNavigate }) {
   const promotions = apiCatalog.promotions ?? data?.promotions ?? [];
   const subscriptions = apiCatalog.subscriptions ?? data?.subscriptions ?? [];
   const members = apiCatalog.members ?? data?.members ?? [];
+
   const rawPayments = useMemo(() => {
     const rows = [
       ...(Array.isArray(data?.payments) ? data.payments : []),
@@ -220,6 +245,7 @@ export default function MemberRegisterPage({ onNavigate }) {
 
   const fileInputRef = useRef(null);
   const submitLockRef = useRef(false);
+  const sessionSyncedRef = useRef(false);
 
   const [settleMeta, setSettleMeta] = useState(() =>
     readPendingSettleFromSession()
@@ -231,13 +257,16 @@ export default function MemberRegisterPage({ onNavigate }) {
     readPlanSwitchFromSession()
   );
   const [stage, setStage] = useState(() => readInitialStepFromSession());
-  const [selectedPlanId, setSelectedPlanId] = useState(() => {
+
+  const [selectedPlanId] = useState(() => {
+    const sw = readPlanSwitchFromSession();
+    if (sw?.selected_plan?.plan_id || sw?.selected_plan?.id) {
+      return String(sw.selected_plan.plan_id ?? sw.selected_plan.id);
+    }
     const pending = readPendingRenewalFromSession();
     if (pending?.plan_id) return String(pending.plan_id);
     const saved = getPreselectedPlan();
-    if (saved) return saved;
-    const firstId = plans[0]?.plan_id ?? plans[0]?.id;
-    return firstId ? String(firstId) : '';
+    return saved ? String(saved) : '';
   });
 
   const [form, setForm] = useState(() => {
@@ -252,10 +281,7 @@ export default function MemberRegisterPage({ onNavigate }) {
       return {
         ...INITIAL_FORM,
         full_name:
-          st.payer_name ||
-          st.full_name ||
-          pendingReg?.full_name ||
-          '',
+          st.payer_name || st.full_name || pendingReg?.full_name || '',
         phone: ensureStartsWith09(
           st.payer_phone || st.phone || pendingReg?.phone || '09'
         ),
@@ -266,7 +292,6 @@ export default function MemberRegisterPage({ onNavigate }) {
         paid_amount_input: due > 0 ? String(due) : '',
       };
     }
-
     const pending = readPendingRenewalFromSession();
     if (pending) {
       return {
@@ -278,7 +303,6 @@ export default function MemberRegisterPage({ onNavigate }) {
         payment_method: 'cash',
       };
     }
-
     const sw = readPlanSwitchFromSession();
     if (sw) {
       return {
@@ -288,37 +312,73 @@ export default function MemberRegisterPage({ onNavigate }) {
         start_date: getTodayIso(),
       };
     }
-
     return INITIAL_FORM;
   });
 
   const [error, setError] = useState('');
+  const [membershipRegistrationFee, setMembershipRegistrationFee] =
+    useState(null);
+  const [membershipSettingsLoading, setMembershipSettingsLoading] =
+    useState(true);
+  const [membershipSettingsError, setMembershipSettingsError] = useState('');
   const [result, setResult] = useState(null);
   const [activeReceipt, setActiveReceipt] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (!selectedPlanId && plans.length > 0) {
-      const firstId = plans[0]?.plan_id ?? plans[0]?.id;
-      if (firstId) setSelectedPlanId(String(firstId));
+  const loadMembershipSettings = useCallback(async () => {
+    setMembershipSettingsLoading(true);
+    setMembershipSettingsError('');
+    try {
+      const settings = await plansApi.getMembershipSettings();
+      setMembershipRegistrationFee(settings.registration_fee);
+    } catch (settingsError) {
+      setMembershipRegistrationFee(null);
+      setMembershipSettingsError(
+        settingsError.message || 'Failed to load membership settings.'
+      );
+    } finally {
+      setMembershipSettingsLoading(false);
     }
-  }, [plans, selectedPlanId]);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    plansApi
+      .getMembershipSettings()
+      .then((settings) => {
+        if (active) setMembershipRegistrationFee(settings.registration_fee);
+      })
+      .catch((settingsError) => {
+        if (active) {
+          setMembershipRegistrationFee(null);
+          setMembershipSettingsError(
+            settingsError.message || 'Failed to load membership settings.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setMembershipSettingsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (
+      sessionSyncedRef.current ||
       stage === 'receipt' ||
       result?.type === 'success' ||
       result?.type === 'warning'
     ) {
       return;
     }
-
     try {
       if (typeof window === 'undefined' || !window.sessionStorage) return;
       const step = window.sessionStorage.getItem('member_register_step');
-
       const st = readPendingSettleFromSession();
       if (step === 'payment' && st) {
+        sessionSyncedRef.current = true;
         const matchedPay =
           rawPayments.find(
             (p) =>
@@ -327,7 +387,6 @@ export default function MemberRegisterPage({ onNavigate }) {
                   String(p.payment_id ?? '') === String(st.payment_id))) ||
               (st.receipt_no && String(p.receipt_no) === String(st.receipt_no))
           ) || null;
-
         const pendingReg =
           parsePendingRegistration(
             st.pending_registration ||
@@ -338,8 +397,8 @@ export default function MemberRegisterPage({ onNavigate }) {
             matchedPay?.pending_registration ||
               matchedPay?.pendingRegistration ||
               matchedPay?.pending_registration_data
-          );
-
+          ) ||
+          null;
         const liveDue =
           matchedPay && matchedPay.remaining_amount != null
             ? Number(matchedPay.remaining_amount)
@@ -356,7 +415,6 @@ export default function MemberRegisterPage({ onNavigate }) {
                   0
               )
             : Number(st.paid_amount || 0);
-
         const resolvedName =
           pendingReg?.full_name ||
           st.payer_name ||
@@ -371,7 +429,6 @@ export default function MemberRegisterPage({ onNavigate }) {
           matchedPay?.phone ||
           matchedPay?.member_phone ||
           '09';
-
         const resolvedSettle = {
           ...st,
           paid_amount: livePaid,
@@ -380,7 +437,6 @@ export default function MemberRegisterPage({ onNavigate }) {
           payer_phone: resolvedPhone || st.payer_phone,
           pending_registration: pendingReg || st.pending_registration || null,
         };
-
         setSettleMeta(resolvedSettle);
         setStage('payment');
         setForm((prev) => ({
@@ -395,14 +451,11 @@ export default function MemberRegisterPage({ onNavigate }) {
         }));
         return;
       }
-
       const pending = readPendingRenewalFromSession();
       if (step === 'payment' && pending) {
+        sessionSyncedRef.current = true;
         setRenewalMeta(pending);
         setStage('payment');
-        if (pending.plan_id) {
-          setSelectedPlanId(String(pending.plan_id));
-        }
         setForm((prev) => ({
           ...prev,
           full_name:
@@ -416,9 +469,9 @@ export default function MemberRegisterPage({ onNavigate }) {
         }));
         return;
       }
-
       const sw = readPlanSwitchFromSession();
       if (sw) {
+        sessionSyncedRef.current = true;
         setPlanSwitchMeta(sw);
         const existingMember =
           members.find(
@@ -445,14 +498,6 @@ export default function MemberRegisterPage({ onNavigate }) {
     }
   }, [members, rawPayments, stage, result]);
 
-  const selectedPlan = useMemo(
-    () =>
-      plans.find(
-        (p) => String(p.plan_id ?? p.id) === String(selectedPlanId)
-      ) || null,
-    [plans, selectedPlanId]
-  );
-
   const isSettleMode = Boolean(
     settleMeta && Number(settleMeta.remaining_amount || 0) > 0
   );
@@ -466,17 +511,40 @@ export default function MemberRegisterPage({ onNavigate }) {
     !isSettleMode &&
       !isRenewalMode &&
       planSwitchMeta &&
-      (planSwitchMeta.create_new_member === false ||
+      (planSwitchMeta.mode === 'plan_switch' ||
+        planSwitchMeta.create_new_member === false ||
         planSwitchMeta.switch_from_subscription_id)
   );
+
+  useEffect(() => {
+    if (isPlanSwitchMode && stage === 'form') {
+      setStage('summary');
+    }
+  }, [isPlanSwitchMode, stage]);
+
+  const selectedPlan = useMemo(
+    () =>
+      (selectedPlanId
+        ? plans.find((p) => String(p.plan_id ?? p.id) === String(selectedPlanId))
+        : null) ||
+      planSwitchMeta?.selected_plan ||
+      plans[0] ||
+      null,
+    [plans, selectedPlanId, planSwitchMeta]
+  );
+
+  const requiresMembershipFee =
+    !isSettleMode && !isRenewalMode && !isPlanSwitchMode;
 
   const activePromos = useMemo(
     () =>
       promotions.filter((pr) => {
         const isActive =
-          String(pr.status || 'active').toLowerCase() === 'active';
+          String(pr?.status || 'active').toLowerCase() === 'active';
         if (!isActive) return false;
-        if (isPlanSwitchMode && (pr.new_member_only || pr.first_time_only)) {
+        const target = normalizePromoTarget(pr);
+        if (target !== 'membership' && target !== 'both') return false;
+        if (isPlanSwitchMode && (pr?.new_member_only || pr?.first_time_only)) {
           return false;
         }
         return true;
@@ -500,14 +568,15 @@ export default function MemberRegisterPage({ onNavigate }) {
         selectedPlan,
         selectedPromo,
         startDate: form.start_date,
-        defaultRegisterFee: data?.registerFee ?? DEFAULT_REGISTER_FEE,
+        defaultRegisterFee:
+          membershipRegistrationFee ?? DEFAULT_REGISTER_FEE,
         waiveRegisterFee,
       }),
     [
       selectedPlan,
       selectedPromo,
       form.start_date,
-      data?.registerFee,
+      membershipRegistrationFee,
       waiveRegisterFee,
     ]
   );
@@ -568,18 +637,19 @@ export default function MemberRegisterPage({ onNavigate }) {
     if (!result || (result.type !== 'success' && result.type !== 'warning')) {
       return null;
     }
-
     const dueNow = Number(result.remainingAmount ?? 0);
     const paidNow = Number(result.paidAmount ?? 0);
-    const baseAmt = result.isSettleComplete
-      ? paidNow
-      : Number(pricing?.planPrice || 0) + Number(pricing?.registerFee || 0);
-    const discAmt = result.isSettleComplete
-      ? 0
-      : Number(pricing?.planDiscount || 0) + Number(pricing?.feeDiscount || 0);
+    const isSwitchReceipt = Boolean(result.isPlanSwitch);
+    const baseAmt =
+      result.isSettleComplete || isSwitchReceipt
+        ? paidNow
+        : Number(pricing?.planPrice || 0) + Number(pricing?.registerFee || 0);
+    const discAmt =
+      result.isSettleComplete || isSwitchReceipt
+        ? 0
+        : Number(pricing?.planDiscount || 0) + Number(pricing?.feeDiscount || 0);
     const methodKey =
       PAYMENT_LABELS[form.payment_method] || form.payment_method || 'cash';
-
     return {
       payment_type: 'membership',
       receipt_no: result.paymentId,
@@ -624,12 +694,6 @@ export default function MemberRegisterPage({ onNavigate }) {
     }
   }
 
-  function handleSelectPlan(planId) {
-    setSelectedPlanId(planId);
-    clearFeedback();
-    savePreselectedPlan(planId);
-  }
-
   function handleBillingModeChange(modeId) {
     clearFeedback();
     setForm((prev) => ({
@@ -646,8 +710,7 @@ export default function MemberRegisterPage({ onNavigate }) {
 
   function handleTextChange(e) {
     const { name, value, type, checked } = e.target;
-    clearFeedback();
-
+    if (error) setError('');
     if (type === 'checkbox') {
       setForm((prev) => ({
         ...prev,
@@ -659,23 +722,19 @@ export default function MemberRegisterPage({ onNavigate }) {
       }));
       return;
     }
-
     if (name === 'full_name') {
       setForm((prev) => ({ ...prev, full_name: value.slice(0, 120) }));
       return;
     }
-
     if (name === 'phone') {
       setForm((prev) => ({ ...prev, phone: ensureStartsWith09(value) }));
       return;
     }
-
     if (name === 'email') {
       const cleanedEmail = toEnglishOnly(value, false).slice(0, 150);
       setForm((prev) => ({ ...prev, email: cleanedEmail }));
       return;
     }
-
     if (name === 'paid_amount_input') {
       if (value === '') {
         setForm((prev) => ({ ...prev, paid_amount_input: '' }));
@@ -687,13 +746,12 @@ export default function MemberRegisterPage({ onNavigate }) {
       setForm((prev) => ({ ...prev, paid_amount_input: String(clamped) }));
       return;
     }
-
     setForm((prev) => ({ ...prev, [name]: value }));
   }
 
   function handlePromoChange(e) {
     const nextPromoId = e.target.value;
-    clearFeedback();
+    if (error) setError('');
     setForm((prev) => ({
       ...prev,
       promotion_id: nextPromoId,
@@ -703,13 +761,11 @@ export default function MemberRegisterPage({ onNavigate }) {
   function handleImageFile(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    clearFeedback();
-
+    if (error) setError('');
     if (!file.type.startsWith('image/')) {
       setError('Please choose a valid image file.');
       return;
     }
-
     const reader = new FileReader();
     reader.onload = () => {
       setForm((prev) => ({ ...prev, image: String(reader.result || '') }));
@@ -718,7 +774,7 @@ export default function MemberRegisterPage({ onNavigate }) {
   }
 
   function handleRemoveImage() {
-    clearFeedback();
+    if (error) setError('');
     setForm((prev) => ({ ...prev, image: '' }));
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -726,40 +782,33 @@ export default function MemberRegisterPage({ onNavigate }) {
   }
 
   function handleReplaceImage() {
-    clearFeedback();
+    if (error) setError('');
     fileInputRef.current?.click();
-  }
-
-  function handleProceedFromPlan() {
-    clearFeedback();
-    if (!selectedPlan) {
-      setError('Please select a plan first.');
-      return;
-    }
-
-    if (isPlanSwitchMode) {
-      setStage('preview');
-      return;
-    }
-
-    setStage('form');
   }
 
   function handleProceedFromForm(e) {
     e.preventDefault();
-    clearFeedback();
-
+    setError('');
+    if (!isSettleMode && !selectedPlan) {
+      setError('No active membership plan is available.');
+      return;
+    }
+    if (requiresMembershipFee && membershipRegistrationFee == null) {
+      setError(
+        membershipSettingsError ||
+          'Membership settings are unavailable. Retry loading them before continuing.'
+      );
+      return;
+    }
     const check = validateMemberFormInput({
       full_name: form.full_name,
       phone: form.phone,
       email: form.email,
     });
-
     if (!check.ok) {
       setError(check.error);
       return;
     }
-
     setForm((prev) => ({
       ...prev,
       full_name: check.cleaned.full_name,
@@ -799,14 +848,11 @@ export default function MemberRegisterPage({ onNavigate }) {
   async function handleConfirmPayment(e) {
     e.preventDefault();
     if (isSubmitting || submitLockRef.current) return;
-
     clearFeedback();
-
     if (!isSettleMode && !selectedPlan) {
-      setError('Selected plan is missing.');
+      setError('No active membership plan is available.');
       return;
     }
-
     if (!isSettleMode && !isAutoMode && form.allow_partial) {
       if (effectivePaidAmount <= 0 || effectivePaidAmount >= pricing.finalPrice) {
         setError(
@@ -818,7 +864,6 @@ export default function MemberRegisterPage({ onNavigate }) {
         return;
       }
     }
-
     if (!isAutoMode && form.payment_method === 'mobile_banking') {
       if (!form.reference_id.trim()) {
         setError('Please enter a mobile banking transaction reference no.');
@@ -829,10 +874,8 @@ export default function MemberRegisterPage({ onNavigate }) {
         return;
       }
     }
-
     submitLockRef.current = true;
     setIsSubmitting(true);
-
     try {
       const settleNow = readPendingSettleFromSession() || settleMeta;
       if (settleNow && Number(settleNow.remaining_amount || 0) > 0) {
@@ -845,14 +888,12 @@ export default function MemberRegisterPage({ onNavigate }) {
         const isFullySettledNow = remainingAfterThis <= 0;
         const paidAtIso = new Date().toISOString();
         const paidDateIso = getTodayIso();
-
         const paymentMethodLabel =
           form.payment_method === 'mobile_banking'
             ? `Mobile Banking (${form.mobile_wallet})`
             : form.payment_method === 'stripe_onetime'
               ? 'Card (Stripe)'
               : 'Cash';
-
         const matchedPayment =
           rawPayments.find(
             (p) =>
@@ -870,7 +911,6 @@ export default function MemberRegisterPage({ onNavigate }) {
               settleNow.id && String(p.id ?? '') === String(settleNow.id)
           ) ||
           null;
-
         const targetPayId = String(
           matchedPayment?.payment_id ??
             settleNow.payment_id ??
@@ -886,7 +926,6 @@ export default function MemberRegisterPage({ onNavigate }) {
         if (!targetPayId && !targetRcptNo) {
           throw new Error('The original payment record could not be identified.');
         }
-
         const pendingRegistration =
           parsePendingRegistration(
             settleNow.pending_registration ||
@@ -899,7 +938,6 @@ export default function MemberRegisterPage({ onNavigate }) {
               matchedPayment?.pending_registration_data
           ) ||
           null;
-
         const cleanPhone = ensureStartsWith09(
           form.phone ||
             pendingRegistration?.phone ||
@@ -915,14 +953,12 @@ export default function MemberRegisterPage({ onNavigate }) {
           matchedPayment?.payer_name ||
           settleNow.payer_name ||
           'Member';
-
         const finalizeRegistration = Boolean(
           isFullySettledNow &&
             !matchedPayment?.subscription_id &&
             !settleNow.subscription_id &&
             (pendingRegistration || cleanName)
         );
-
         const existingMember =
           members.find(
             (m) =>
@@ -944,7 +980,6 @@ export default function MemberRegisterPage({ onNavigate }) {
                 String(m.phone || '').replace(/\D/g, '') ===
                   cleanPhone.replace(/\D/g, ''))
           ) || null;
-
         let resolvedMemberId =
           existingMember?.member_id ??
           existingMember?.id ??
@@ -957,13 +992,11 @@ export default function MemberRegisterPage({ onNavigate }) {
           (settleNow.member_code && settleNow.member_code !== EM_DASH
             ? settleNow.member_code
             : null);
-
         const targetSubId =
           matchedPayment?.subscription_id ||
           settleNow.subscription_id ||
           existingMember?.subscription_id ||
           null;
-
         const existingSub =
           subscriptions.find(
             (s) =>
@@ -978,12 +1011,10 @@ export default function MemberRegisterPage({ onNavigate }) {
                 String(s.member_code).toLowerCase() ===
                   String(resolvedMemberCode).toLowerCase())
           ) || null;
-
         let resolvedSubId =
           existingSub?.subscription_id ??
           existingSub?.id ??
           (targetSubId && targetSubId !== EM_DASH ? targetSubId : null);
-
         const apiRes = await settlePaymentViaApi(
           targetRecordId || targetPayId || targetRcptNo,
           {
@@ -996,10 +1027,13 @@ export default function MemberRegisterPage({ onNavigate }) {
             phone: cleanPhone,
             email: form.email || pendingRegistration?.email || null,
             plan_id:
-              pendingRegistration?.plan_id ??
               matchedPayment?.plan_id ??
+              pendingRegistration?.plan_id ??
+              settleNow?.plan_id ??
               selectedPlan?.plan_id ??
               selectedPlan?.id ??
+              plans[0]?.plan_id ??
+              plans[0]?.id ??
               null,
             settle_amount: settledNow,
             amount: settledNow,
@@ -1016,7 +1050,6 @@ export default function MemberRegisterPage({ onNavigate }) {
             pending_registration_data: pendingRegistration,
           }
         );
-
         const apiSettlementPayment =
           apiRes?.settlement_payment || apiRes?.payment || null;
         if (!apiSettlementPayment || typeof apiSettlementPayment !== 'object') {
@@ -1024,7 +1057,6 @@ export default function MemberRegisterPage({ onNavigate }) {
             'The backend did not return the new settlement payment record.'
           );
         }
-
         const settleReceiptNo =
           apiSettlementPayment.receipt_no ||
           apiSettlementPayment.receiptNo ||
@@ -1036,15 +1068,12 @@ export default function MemberRegisterPage({ onNavigate }) {
             'The backend returned a settlement without a payment ID or receipt number.'
           );
         }
-
         const apiMember =
           apiRes?.member || apiRes?.registration?.member || null;
         const apiSubscription =
           apiRes?.subscription || apiRes?.registration?.subscription || null;
-
         let memberRecordToSave = null;
         let subscriptionRecordToSave = null;
-
         if (apiMember) {
           const apiMemberId =
             apiMember.member_id ?? apiMember.memberId ?? apiMember.id;
@@ -1052,7 +1081,6 @@ export default function MemberRegisterPage({ onNavigate }) {
             apiMember.member_code || apiMember.memberCode || resolvedMemberCode;
           resolvedMemberId = apiMemberId ?? resolvedMemberId;
           resolvedMemberCode = apiMemberCode ?? resolvedMemberCode;
-
           memberRecordToSave = {
             ...apiMember,
             id: apiMemberId ?? resolvedMemberId,
@@ -1067,14 +1095,12 @@ export default function MemberRegisterPage({ onNavigate }) {
               apiMember.phone || pendingRegistration?.phone || cleanPhone,
           };
         }
-
         if (apiSubscription) {
           const apiSubscriptionId =
             apiSubscription.subscription_id ??
             apiSubscription.subscriptionId ??
             apiSubscription.id;
           resolvedSubId = apiSubscriptionId ?? resolvedSubId;
-
           subscriptionRecordToSave = {
             ...apiSubscription,
             id: apiSubscriptionId ?? resolvedSubId,
@@ -1112,49 +1138,7 @@ export default function MemberRegisterPage({ onNavigate }) {
             status: apiSubscription.status || 'active',
           };
         }
-
         if (typeof save === 'function') {
-          const sourcePayment =
-            apiRes?.source_payment ||
-            apiRes?.original_payment ||
-            matchedPayment ||
-            settleNow;
-          const originalPaidAmount = Number(
-            sourcePayment.original_paid_amount_snapshot ??
-              sourcePayment.paid_amount_snapshot ??
-              sourcePayment.paid_amount ??
-              sourcePayment.amount ??
-              settleNow.paid_amount ??
-              0
-          );
-          save('payments', {
-            ...sourcePayment,
-            id: sourcePayment.id ?? targetRecordId,
-            payment_id: sourcePayment.payment_id ?? targetPayId,
-            receipt_no: sourcePayment.receipt_no || targetRcptNo,
-            member_id: resolvedMemberId ?? sourcePayment.member_id ?? null,
-            member_code:
-              resolvedMemberCode ?? sourcePayment.member_code ?? null,
-            member_name: cleanName,
-            payer_name: cleanName,
-            payer_code: resolvedMemberCode ?? sourcePayment.payer_code ?? null,
-            subscription_id:
-              resolvedSubId ?? sourcePayment.subscription_id ?? null,
-            subscription_code:
-              subscriptionRecordToSave?.subscription_code ??
-              sourcePayment.subscription_code ??
-              null,
-            original_paid_amount_snapshot: originalPaidAmount,
-            remaining_amount: remainingAfterThis,
-            balance_due: remainingAfterThis,
-            status: isFullySettledNow ? 'paid' : 'partial',
-            is_settled: isFullySettledNow,
-            settled_at: isFullySettledNow ? paidAtIso : null,
-            registration_pending: Boolean(
-              pendingRegistration && !isFullySettledNow
-            ),
-          });
-
           if (memberRecordToSave) {
             save('members', memberRecordToSave);
           }
@@ -1162,7 +1146,6 @@ export default function MemberRegisterPage({ onNavigate }) {
             save('subscriptions', subscriptionRecordToSave);
           }
         }
-
         const settledPlanName =
           subscriptionRecordToSave?.plan_name ||
           pendingRegistration?.plan_name_snapshot ||
@@ -1171,7 +1154,6 @@ export default function MemberRegisterPage({ onNavigate }) {
           matchedPayment?.plan_name ||
           settleNow.item_name ||
           'Membership Plan';
-
         const newSettlementTransactionRow = {
           ...(apiSettlementPayment || {}),
           id:
@@ -1221,13 +1203,10 @@ export default function MemberRegisterPage({ onNavigate }) {
           paid_date: paidDateIso,
           paid_at: paidAtIso,
         };
-
         if (typeof save === 'function') {
           save('payments', newSettlementTransactionRow);
         }
-
         await syncRegisterCatalog();
-
         clearPendingSettleFromSession();
         setSettleMeta(null);
         setActiveReceipt(null);
@@ -1268,7 +1247,8 @@ export default function MemberRegisterPage({ onNavigate }) {
       const wasPlanSwitch = Boolean(
         !wasRenewalUpdate &&
           switchBeforeSubmit &&
-          (switchBeforeSubmit.create_new_member === false ||
+          (switchBeforeSubmit.mode === 'plan_switch' ||
+            switchBeforeSubmit.create_new_member === false ||
             switchBeforeSubmit.switch_from_subscription_id)
       );
 
@@ -1331,25 +1311,6 @@ export default function MemberRegisterPage({ onNavigate }) {
             }
           : { ...form, start_date: getTodayIso() };
 
-      const runner =
-        typeof processMemberRegistration === 'function'
-          ? processMemberRegistration
-          : submitMemberRegistration;
-
-      const summary = await Promise.resolve(
-        runner({
-          form: effectiveForm,
-          selectedPlan,
-          selectedPromo,
-          pricing,
-          effectivePaidAmount,
-          remainingBalance,
-          existingSubscriptions: subscriptions,
-          existingMember: preservedMember,
-          save,
-        })
-      );
-
       const planIdVal = selectedPlan?.plan_id ?? selectedPlan?.id ?? null;
       const promoIdVal =
         selectedPromo?.promotion_id ?? selectedPromo?.id ?? null;
@@ -1359,79 +1320,186 @@ export default function MemberRegisterPage({ onNavigate }) {
         : Math.max(0, pricing.finalPrice - paidNow);
       const startIso = wasRenewalUpdate ? effectiveForm.start_date : getTodayIso();
 
-      let apiReceiptNo = summary?.paymentId || null;
-      let apiMemberCode = summary?.memberCode || null;
-      let apiSubId = summary?.subscriptionId || null;
+      let summary = null;
+      let apiReceiptNo = null;
+      let apiMemberCode = null;
+      let apiSubId = null;
+      let updatedRenewalSub = null;
 
       if (wasRenewalUpdate) {
         const renewMemberId =
           preservedMember?.member_id ??
           preservedMember?.id ??
           pendingBeforeSubmit?.member_id;
-        if (renewMemberId) {
-          const renewRes = await postJson(
-            `/members/${encodeURIComponent(renewMemberId)}/renew`,
-            {
-              subscription_id: pendingBeforeSubmit.subscription_id,
-              plan_id: planIdVal,
-              promotion_id: promoIdVal,
-              start_date: startIso,
-              paid_amount: paidNow,
-              remaining_amount: dueNow,
-              payment_method:
-                PAYMENT_LABELS[effectiveForm.payment_method] ||
-                effectiveForm.payment_method,
-              mobile_provider:
-                effectiveForm.payment_method === 'mobile_banking'
-                  ? effectiveForm.mobile_wallet
-                  : null,
-              reference_id: effectiveForm.reference_id.trim() || null,
-              payment_proof_url: effectiveForm.slip_image_preview || null,
-            }
-          );
-          apiReceiptNo = renewRes?.payment?.receipt_no || apiReceiptNo;
-          apiSubId =
-            renewRes?.subscription?.subscription_code ||
-            renewRes?.subscription?.subscription_id ||
-            apiSubId;
+        if (!renewMemberId) {
+          throw new Error('Member ID is missing for subscription renewal.');
         }
+        const renewRes = await postJson(
+          `/members/${encodeURIComponent(renewMemberId)}/renew`,
+          {
+            subscription_id: pendingBeforeSubmit.subscription_id,
+            plan_id: planIdVal,
+            promotion_id: promoIdVal,
+            paid_amount: paidNow,
+            remaining_amount: dueNow,
+            payment_method:
+              PAYMENT_LABELS[effectiveForm.payment_method] ||
+              effectiveForm.payment_method,
+            mobile_provider:
+              effectiveForm.payment_method === 'mobile_banking'
+                ? effectiveForm.mobile_wallet
+                : null,
+            reference_id: effectiveForm.reference_id.trim() || null,
+            payment_proof_url: effectiveForm.slip_image_preview || null,
+          }
+        );
+        const rawReturnedSub = renewRes?.subscription || null;
+        const resolvedSubPk =
+          rawReturnedSub?.subscription_id ??
+          rawReturnedSub?.id ??
+          pendingBeforeSubmit.subscription_id;
+        if (rawReturnedSub || pendingBeforeSubmit.subscription_id) {
+          const resolvedRenewalStartDate =
+            rawReturnedSub?.start_date ||
+            rawReturnedSub?.startDate ||
+            pendingBeforeSubmit.next_start_date ||
+            startIso;
+          const resolvedRenewalEndDate =
+            rawReturnedSub?.end_date ||
+            rawReturnedSub?.endDate ||
+            pendingBeforeSubmit.next_end_date ||
+            pricing.endDate;
+          updatedRenewalSub = {
+            ...(rawReturnedSub || {}),
+            id: resolvedSubPk,
+            subscription_id: resolvedSubPk,
+            subscription_code:
+              rawReturnedSub?.subscription_code ||
+              pendingBeforeSubmit.subscription_code ||
+              null,
+            member_id: rawReturnedSub?.member_id ?? renewMemberId,
+            plan_id: rawReturnedSub?.plan_id ?? planIdVal,
+            start_date: resolvedRenewalStartDate,
+            end_date: resolvedRenewalEndDate,
+            status:
+              dueNow > 0
+                ? 'inactive'
+                : rawReturnedSub?.status || 'active',
+          };
+        }
+        apiReceiptNo = renewRes?.payment?.receipt_no || null;
+        apiMemberCode =
+          renewRes?.member?.member_code ||
+          preservedMember?.member_code ||
+          pendingBeforeSubmit?.member_code ||
+          null;
+        apiSubId =
+          updatedRenewalSub?.subscription_code || resolvedSubPk || null;
+        summary = {
+          type: dueNow > 0 ? 'warning' : 'success',
+          title:
+            dueNow > 0
+              ? 'Renewal Saved (Partial Payment)'
+              : 'Subscription Renewed',
+          detail:
+            dueNow > 0
+              ? `Paid ${money(paidNow)} · Remaining balance: ${money(dueNow)}.`
+              : `Subscription renewed for ${money(paidNow)}.`,
+          paymentId: apiReceiptNo,
+          memberCode: apiMemberCode,
+          subscriptionId: apiSubId,
+        };
       } else if (wasPlanSwitch) {
         const swMemberId =
           preservedMember?.member_id ??
           preservedMember?.id ??
           switchBeforeSubmit?.member_id;
-        if (swMemberId) {
-          const swRes = await postJson(
-            `/members/${encodeURIComponent(swMemberId)}/switch-plan`,
-            {
-              from_subscription_id:
-                switchBeforeSubmit.switch_from_subscription_id || null,
-              plan_id: planIdVal,
-              promotion_id: promoIdVal,
-              start_date: startIso,
-              paid_amount: paidNow,
-              remaining_amount: dueNow,
-              payment_method:
-                PAYMENT_LABELS[effectiveForm.payment_method] ||
-                effectiveForm.payment_method,
-              mobile_provider:
-                effectiveForm.payment_method === 'mobile_banking'
-                  ? effectiveForm.mobile_wallet
-                  : null,
-              reference_id: effectiveForm.reference_id.trim() || null,
-              payment_proof_url: effectiveForm.slip_image_preview || null,
-            }
-          );
-          apiReceiptNo = swRes?.payment?.receipt_no || apiReceiptNo;
-          apiSubId =
-            swRes?.subscription?.subscription_code ||
-            swRes?.subscription?.subscription_id ||
-            apiSubId;
+        if (!swMemberId) {
+          throw new Error('Member ID is missing for plan switch.');
         }
+        const swRes = await postJson(
+          `/members/${encodeURIComponent(swMemberId)}/switch-plan`,
+          {
+            from_subscription_id:
+              switchBeforeSubmit.switch_from_subscription_id || null,
+            plan_id: planIdVal,
+            new_plan_id: planIdVal,
+            promotion_id: promoIdVal,
+            start_date: startIso,
+            paid_amount: paidNow,
+            remaining_amount: dueNow,
+            payment_method:
+              PAYMENT_LABELS[effectiveForm.payment_method] ||
+              effectiveForm.payment_method,
+            mobile_provider:
+              effectiveForm.payment_method === 'mobile_banking'
+                ? effectiveForm.mobile_wallet
+                : null,
+            reference_id: effectiveForm.reference_id.trim() || null,
+            payment_proof_url: effectiveForm.slip_image_preview || null,
+          }
+        );
+        apiReceiptNo = swRes?.payment?.receipt_no || null;
+        apiMemberCode =
+          swRes?.member?.member_code ||
+          preservedMember?.member_code ||
+          switchBeforeSubmit?.member_code ||
+          null;
+        apiSubId =
+          swRes?.subscription?.subscription_code ||
+          swRes?.subscription?.subscription_id ||
+          null;
+        summary = {
+          type: dueNow > 0 ? 'warning' : 'success',
+          title:
+            dueNow > 0
+              ? 'Plan Switched (Partial Payment)'
+              : 'Member Plan Switched',
+          detail:
+            dueNow > 0
+              ? `Switched plan with partial payment ${money(paidNow)} · Due: ${money(dueNow)}.`
+              : `Switched plan successfully (${money(paidNow)} paid).`,
+          paymentId: apiReceiptNo,
+          memberCode: apiMemberCode,
+          subscriptionId: apiSubId,
+        };
+      } else {
+        const runner =
+          typeof processMemberRegistration === 'function'
+            ? processMemberRegistration
+            : submitMemberRegistration;
+        summary = await Promise.resolve(
+          runner({
+            form: effectiveForm,
+            selectedPlan,
+            selectedPromo,
+            pricing,
+            effectivePaidAmount,
+            remainingBalance,
+            existingSubscriptions: subscriptions,
+            existingMembers: members,
+            existingMember: preservedMember,
+            save,
+          })
+        );
+        apiReceiptNo = summary?.paymentId || null;
+        apiMemberCode = summary?.memberCode || null;
+        apiSubId = summary?.subscriptionId || null;
+      }
+
+      if (summary?.type === 'error') {
+        setError(
+          summary?.detail ||
+            summary?.title ||
+            'Existing member found. Please use Plan Switch or Renewal instead.'
+        );
+        return;
       }
 
       await syncRegisterCatalog();
-
+      if (wasRenewalUpdate && updatedRenewalSub && typeof save === 'function') {
+        save('subscriptions', updatedRenewalSub);
+      }
       if (
         wasPlanSwitch &&
         summary?.type !== 'error' &&
@@ -1446,14 +1514,13 @@ export default function MemberRegisterPage({ onNavigate }) {
         if (oldSub) {
           save('subscriptions', {
             ...oldSub,
-            status: 'cancel',
+            status: 'switched',
             switched_to_subscription_id:
               apiSubId || summary?.subscriptionId || null,
             switched_at: new Date().toISOString(),
           });
         }
       }
-
       if (wasRenewalUpdate && summary?.type === 'success') {
         setRenewalMeta(null);
       }
@@ -1494,7 +1561,7 @@ export default function MemberRegisterPage({ onNavigate }) {
         paidAtLabel: new Date().toISOString(),
         statusBadge:
           dueNow > 0
-            ? 'partial'
+            ? 'inactive'
             : summary?.type === 'success'
               ? 'paid'
               : summary?.type === 'warning'
@@ -1519,6 +1586,7 @@ export default function MemberRegisterPage({ onNavigate }) {
     const returnToSubs = Boolean(
       result?.isPlanSwitch || result?.isRenewalUpdate
     );
+    sessionSyncedRef.current = false;
     clearPendingSettleFromSession();
     clearPendingRenewalFromSession();
     clearPlanSwitchFromSession();
@@ -1531,30 +1599,25 @@ export default function MemberRegisterPage({ onNavigate }) {
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
-    setStage('select_plan');
+    setStage('form');
 
-    if (returnToPayments) {
-      if (typeof onNavigate === 'function') {
-        onNavigate('payments');
-      }
-      if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined') {
+      if (returnToPayments) {
         window.location.hash = '#/payments';
+        window.location.reload();
+        return;
       }
-      return;
-    }
-
-    if (returnToSubs) {
-      if (typeof onNavigate === 'function') {
-        onNavigate('subscriptions');
-      }
-      if (typeof window !== 'undefined') {
+      if (returnToSubs) {
         window.location.hash = '#/subscriptions';
+        window.location.reload();
       }
     }
   }
 
   const isReceiptReady =
     result?.type === 'success' || result?.type === 'warning';
+  const totalDiscount =
+    Number(pricing?.planDiscount || 0) + Number(pricing?.feeDiscount || 0);
 
   return (
     <section className="mrf-page">
@@ -1566,7 +1629,7 @@ export default function MemberRegisterPage({ onNavigate }) {
               : isSettleMode
                 ? `Settle Remaining Balance · ${settleMeta.receipt_no || settleMeta.payment_id || ''}`
                 : isPlanSwitchMode
-                  ? 'Change Member Plan'
+                  ? 'Change Member Plan Summary'
                   : isRenewalMode
                     ? 'Subscription Renewal Payment'
                     : 'New Member Registration'}
@@ -1577,33 +1640,15 @@ export default function MemberRegisterPage({ onNavigate }) {
               : isSettleMode
                 ? `${settleMeta.payer_name || settleMeta.full_name} (${settleMeta.payer_phone || settleMeta.phone || EM_DASH}) · Due: ${money(settleMeta.remaining_amount)}`
                 : isPlanSwitchMode && planSwitchMeta
-                  ? `Existing Member: ${planSwitchMeta.full_name} (${planSwitchMeta.member_code}) · Register Fee: 0 MMK (Already Registered)`
+                  ? `Existing Member: ${planSwitchMeta.full_name} (${planSwitchMeta.member_code}) · Register Fee: 0 MMK (Waived)`
                   : isRenewalMode && renewalMeta
                     ? `Sub #${renewalMeta.subscription_id} · Paid Date: ${getTodayIso()} · Next Period: ${renewalMeta.next_start_date} → ${pricing.endDate}`
                     : 'Auto today start date & register fee'}
           </p>
         </div>
 
-        {!isReceiptReady && stage === 'select_plan' && (
+        {!isReceiptReady && stage === 'form' && (
           <div className="heading-actions">
-            {isPlanSwitchMode && (
-              <button
-                type="button"
-                className="button secondary"
-                onClick={() => {
-                  clearPlanSwitchFromSession();
-                  setPlanSwitchMeta(null);
-                  if (typeof onNavigate === 'function') {
-                    onNavigate('subscriptions');
-                  }
-                  if (typeof window !== 'undefined') {
-                    window.location.hash = '#/subscriptions';
-                  }
-                }}
-              >
-                Cancel Plan Change
-              </button>
-            )}
             <button
               type="button"
               className="button primary"
@@ -1615,11 +1660,35 @@ export default function MemberRegisterPage({ onNavigate }) {
         )}
       </div>
 
-      {error && (
+      {error && stage !== 'form' && (
         <div className="mrf-alert" role="alert">
           {error}
         </div>
       )}
+
+      {requiresMembershipFee &&
+        membershipSettingsError &&
+        stage !== 'receipt' && (
+          <div className="mrf-alert" role="alert">
+            {membershipSettingsError}
+            <button
+              type="button"
+              className="button secondary"
+              onClick={loadMembershipSettings}
+              disabled={membershipSettingsLoading}
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+      {requiresMembershipFee &&
+        membershipSettingsLoading &&
+        stage === 'form' && (
+          <div className="mrf-notice" role="status">
+            Loading membership registration fee...
+          </div>
+        )}
 
       {isReceiptReady ? (
         <>
@@ -1633,7 +1702,6 @@ export default function MemberRegisterPage({ onNavigate }) {
             onViewSlip={handleOpenReceiptModal}
             onDone={handleDoneReset}
           />
-
           <PaymentReceiptModal
             item={activeReceipt}
             onClose={() => setActiveReceipt(null)}
@@ -1649,121 +1717,214 @@ export default function MemberRegisterPage({ onNavigate }) {
             </div>
           )}
 
-          {stage === 'select_plan' && (
-            <MemberPlanStep
-              plans={plans}
-              selectedPlanId={selectedPlanId}
-              onSelectPlan={handleSelectPlan}
-              onNext={handleProceedFromPlan}
-            />
-          )}
-
           {stage === 'form' && (
             <MemberFormStep
               form={form}
               pricing={pricing}
               activePromos={activePromos}
-              fileInputRef={fileInputRef}
+              existingMembers={members}
               isRenewalMode={isRenewalMode}
-              renewalMeta={renewalMeta}
+              registrationFeeLoading={membershipSettingsLoading}
+              registrationFeeAvailable={membershipRegistrationFee != null}
+              canProceed={Boolean(selectedPlan || isSettleMode)}
+              fileInputRef={fileInputRef}
               onTextChange={handleTextChange}
               onPromoChange={handlePromoChange}
               onImageFile={handleImageFile}
               onReplaceImage={handleReplaceImage}
               onRemoveImage={handleRemoveImage}
-              onBack={() => {
-                clearFeedback();
-                setStage('select_plan');
-              }}
               onSubmit={handleProceedFromForm}
             />
           )}
 
-          {stage === 'preview' && (
-            <>
-              {isPlanSwitchMode && activePromos.length > 0 && (
-                <div className="panel" style={{ padding: '12px 16px' }}>
-                  <label
-                    htmlFor="plan-switch-promo"
-                    style={{
-                      display: 'block',
-                      fontSize: '13px',
-                      fontWeight: 600,
-                      marginBottom: '6px',
-                    }}
-                  >
-                    Promotion Code (Optional)
-                  </label>
-                  <select
-                    id="plan-switch-promo"
-                    className="payp-select"
-                    value={form.promotion_id}
-                    onChange={handlePromoChange}
-                  >
-                    <option value="">No Promotion</option>
-                    {activePromos.map((pr) => {
-                      const prId = pr.promotion_id ?? pr.id;
-                      return (
-                        <option key={prId} value={String(prId)}>
-                          {pr.code} \u2014 {pr.name || pr.title || ''}
-                        </option>
-                      );
-                    })}
-                  </select>
+          {stage === 'summary' && isPlanSwitchMode && (
+            <section className="panel mrf-summary-box">
+              <div className="mrf-summary-header">
+                <div>
+                  <h3>Plan Switch Summary</h3>
+                  <p className="muted">
+                    Member form skipped — apply a promotion if available, then
+                    proceed to payment.
+                  </p>
                 </div>
-              )}
+              </div>
 
-              <CheckoutPreviewStep
-                title={
-                  isPlanSwitchMode
-                    ? 'Plan Change Preview'
-                    : 'Member Registration Preview'
-                }
-                customerTitle="Member Details"
-                summaryTitle="Membership Summary"
-                avatarText={
-                  form.full_name?.trim().slice(0, 2).toUpperCase() || 'MB'
-                }
-                avatarImage={form.image}
-                customerRows={[
-                  ...(isPlanSwitchMode && planSwitchMeta?.member_code
-                    ? [
-                        {
-                          label: 'Member Code',
-                          value: planSwitchMeta.member_code,
-                        },
-                      ]
-                    : []),
-                  { label: 'Full Name', value: form.full_name },
-                  { label: 'Phone', value: form.phone },
-                  { label: 'Email', value: form.email || EM_DASH },
-                ]}
-                summaryRows={[
-                  { label: 'Plan', value: selectedPlan?.name },
-                  { label: 'Start Date', value: form.start_date },
-                  { label: 'End Date', value: pricing.endDate },
-                  {
-                    label: 'Register Fee',
-                    value: isPlanSwitchMode
-                      ? '0 MMK (Existing Member)'
-                      : money(pricing.registerFee),
-                  },
-                  {
-                    label: 'Promotion',
-                    value: selectedPromo ? selectedPromo.code : 'None',
-                  },
-                  { label: 'Total Payable', value: money(pricing.finalPrice) },
-                ]}
-                onBack={() => {
-                  clearFeedback();
-                  setStage(isPlanSwitchMode ? 'select_plan' : 'form');
-                }}
-                onNext={() => {
-                  clearFeedback();
-                  setStage('payment');
-                }}
-              />
-            </>
+              <div className="mrf-summary-grid">
+                <div className="mrf-summary-row">
+                  <span>Member</span>
+                  <strong>
+                    {form.full_name || planSwitchMeta?.full_name || EM_DASH} (
+                    {planSwitchMeta?.member_code || EM_DASH})
+                  </strong>
+                </div>
+                <div className="mrf-summary-row">
+                  <span>Previous Subscription</span>
+                  <strong>
+                    #{planSwitchMeta?.switch_from_subscription_id || EM_DASH} →
+                    switched
+                  </strong>
+                </div>
+                <div className="mrf-summary-row">
+                  <span>New Plan</span>
+                  <strong>
+                    {selectedPlan?.name || selectedPlan?.plan_name || EM_DASH}
+                  </strong>
+                </div>
+                <div className="mrf-summary-row">
+                  <span>Period</span>
+                  <strong>
+                    {pricing.startDate || form.start_date} →{' '}
+                    {pricing.endDate || EM_DASH}
+                  </strong>
+                </div>
+                <div className="mrf-summary-row">
+                  <span>Registration Fee</span>
+                  <strong>0 MMK (Waived)</strong>
+                </div>
+                <div className="mrf-summary-row">
+                  <span>Plan Price</span>
+                  <strong>{money(pricing.planPrice ?? 0)}</strong>
+                </div>
+                {totalDiscount > 0 && (
+                  <div className="mrf-summary-row">
+                    <span>Promo Discount</span>
+                    <strong>-{money(totalDiscount)}</strong>
+                  </div>
+                )}
+              </div>
+
+              <label className="mrf-field">
+                <span>Promotion (Optional)</span>
+                <select
+                  name="promotion_id"
+                  value={form.promotion_id}
+                  onChange={handlePromoChange}
+                >
+                  <option value="">No promotion</option>
+                  {activePromos.map((pr) => {
+                    const pid = pr.promotion_id ?? pr.id;
+                    return (
+                      <option key={pid} value={pid}>
+                        {pr.code}
+                        {pr.title ? ` — ${pr.title}` : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+              </label>
+
+              <div className="mrf-summary-total">
+                <span>Total Payable</span>
+                <strong>{money(pricing.finalPrice ?? 0)}</strong>
+              </div>
+
+              <div className="mrf-summary-actions">
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => {
+                    sessionSyncedRef.current = false;
+                    clearPlanSwitchFromSession();
+                    setPlanSwitchMeta(null);
+                    setStage('form');
+                    clearFeedback();
+                    if (typeof onNavigate === 'function') {
+                      onNavigate('subscriptions');
+                    }
+                    if (typeof window !== 'undefined') {
+                      window.location.hash = '#/subscriptions';
+                    }
+                  }}
+                >
+                  Cancel Plan Change
+                </button>
+                <button
+                  type="button"
+                  className="button primary"
+                  disabled={!selectedPlan}
+                  onClick={() => {
+                    clearFeedback();
+                    setStage('payment');
+                  }}
+                >
+                  Continue to Payment
+                </button>
+              </div>
+            </section>
+          )}
+
+          {stage === 'preview' && (
+            <CheckoutPreviewStep
+              title="Member Registration Preview"
+              subtitle="Review details before proceeding to payment."
+              customerTitle="Member Details"
+              summaryTitle="Membership Summary"
+              avatarText={getInitials(form.full_name)}
+              avatarSrc={form.image || ''}
+              customerRows={[
+                { label: 'Full Name', value: form.full_name.trim() || EM_DASH },
+                { label: 'Phone', value: form.phone || EM_DASH },
+                { label: 'Email', value: form.email.trim() || EM_DASH },
+              ]}
+              summaryRows={[
+                {
+                  label: 'Plan',
+                  value:
+                    selectedPlan?.name || selectedPlan?.plan_name || EM_DASH,
+                },
+                {
+                  label: 'Start Date',
+                  value: pricing.startDate || form.start_date || EM_DASH,
+                },
+                {
+                  label: 'End Date',
+                  value: pricing.endDate || EM_DASH,
+                },
+                ...(selectedPromo?.code
+                  ? [
+                      {
+                        label: 'Promotion',
+                        value: selectedPromo.title
+                          ? `${selectedPromo.code} — ${selectedPromo.title}`
+                          : selectedPromo.code,
+                      },
+                    ]
+                  : []),
+                ...(Number(pricing.registerFee ?? 0) > 0
+                  ? [
+                      {
+                        label: 'Register Fee',
+                        value: money(pricing.registerFee),
+                      },
+                    ]
+                  : []),
+                {
+                  label: 'Plan Price',
+                  value: money(pricing.planPrice ?? 0),
+                },
+                ...(totalDiscount > 0
+                  ? [
+                      {
+                        label: 'Discount',
+                        value: `-${money(totalDiscount)}`,
+                      },
+                    ]
+                  : []),
+                {
+                  label: 'Total Payable',
+                  value: money(pricing.finalPrice ?? 0),
+                },
+              ]}
+              onBack={() => {
+                clearFeedback();
+                setStage('form');
+              }}
+              onNext={() => {
+                clearFeedback();
+                setStage('payment');
+              }}
+              nextLabel="Continue to Payment"
+            />
           )}
 
           {stage === 'payment' && (
@@ -1783,7 +1944,7 @@ export default function MemberRegisterPage({ onNavigate }) {
               remainingBalance={remainingBalance}
               isSubmitting={isSubmitting}
               supportsAutoRecurring={!isRenewalMode && !isSettleMode}
-              allowPartialPayment={!isRenewalMode && !isSettleMode}
+              allowPartialPayment={!isSettleMode}
               onBillingModeChange={handleBillingModeChange}
               onSelectPaymentMethod={(method) => {
                 clearFeedback();
@@ -1831,6 +1992,10 @@ export default function MemberRegisterPage({ onNavigate }) {
                   if (typeof window !== 'undefined') {
                     window.location.hash = '#/subscriptions';
                   }
+                  return;
+                }
+                if (isPlanSwitchMode) {
+                  setStage('summary');
                   return;
                 }
                 setStage('preview');

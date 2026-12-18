@@ -48,10 +48,10 @@
 }
 
 .pl-chip.is-active {
-  background: linear-gradient(135deg, #ef3648, #b81d2e);
-  color: #ffffff;
-  border-color: #ff6373;
-  box-shadow: 0 4px 14px #ef364838;
+  background: linear-gradient(135deg, var(--accent), var(--accent-hover, #8dc63f));
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  box-shadow: 0 4px 14px var(--accent-soft, #b4f45e38);
   transform: translateY(-1px);
 }
 

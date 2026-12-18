@@ -335,8 +335,8 @@ export default function PromotionListPage() {
 
     const payload = {
       code: isUsed ? editingPromo?.code : form.code.trim().toUpperCase(),
-      title: form.title.trim(),
       applicable_to: normalizedTarget,
+      title: form.title.trim(),
       description: descriptionArray,
       benefit_type: effectiveBenefitType,
       discount_percent:
@@ -409,7 +409,12 @@ export default function PromotionListPage() {
       setPromotions((prev) =>
         prev.map((item) =>
           getPromoId(item) === id
-            ? { ...item, announced: true, ...(updated || {}) }
+            ? {
+                ...item,
+                announced: true,
+                status: updated?.status || 'active',
+                ...(updated || {}),
+              }
             : item
         )
       );

@@ -12,24 +12,46 @@ export const ACCESS_LEVELS = Object.freeze({ DENIED: 'denied', GRANTED: 'granted
 // Mirrors backend/src/constants/rbac/permissions.js. `limited` marks role-level
 // access which still requires record-level scope from the backend.
 export const permissions = Object.freeze({
-  dashboard: { read: ALL_ROLES, limited: ['Receptionist', 'Trainer', 'Accountant'] },
-  members: { read: ALL_ROLES, create: ADMIN_RECEPTIONIST, update: ADMIN_RECEPTIONIST, delete: ADMIN_RECEPTIONIST, limited: ['Trainer'] },
+  // --- PLANS & OFFERS ---
   plans: { read: ADMIN_RECEPTIONIST_ACCOUNTANT, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
-  'daily-package': { read: ADMIN_ONLY, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
+  'daily-passes': { read: ADMIN_RECEPTIONIST_ACCOUNTANT, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
+  promotions: { read: ADMIN_RECEPTIONIST_ACCOUNTANT, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
+
+  // --- MEMBER REGISTRATION ---
+  'member-register': { read: ADMIN_RECEPTIONIST, create: ADMIN_RECEPTIONIST, update: ADMIN_RECEPTIONIST, delete: ADMIN_RECEPTIONIST },
+  members: { read: ALL_ROLES, create: ADMIN_RECEPTIONIST, update: ADMIN_RECEPTIONIST, delete: ADMIN_RECEPTIONIST, limited: ['Trainer'] },
+
+  // --- SUBSCRIPTIONS & BILLING ---
   subscriptions: { read: ADMIN_RECEPTIONIST_ACCOUNTANT, create: ADMIN_RECEPTIONIST, update: ADMIN_RECEPTIONIST, delete: ADMIN_ONLY },
   payments: { read: ADMIN_RECEPTIONIST_ACCOUNTANT, create: ADMIN_RECEPTIONIST_ACCOUNTANT, update: ADMIN_ACCOUNTANT, delete: ADMIN_ONLY },
+
+  // --- WORKSPACE ---
+  dashboard: { read: ALL_ROLES, limited: ['Receptionist', 'Trainer', 'Accountant'] },
   attendance: { read: ADMIN_RECEPTIONIST_TRAINER, create: ADMIN_RECEPTIONIST, update: ADMIN_RECEPTIONIST, delete: ADMIN_ONLY, limited: ['Trainer'] },
-  staff: { read: ADMIN_ONLY, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
-  trainers: { read: ADMIN_RECEPTIONIST_TRAINER, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY, limited: ['Trainer'] },
   classes: { read: ADMIN_RECEPTIONIST_TRAINER, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY, limited: ['Receptionist', 'Trainer'] },
-  bookings: { read: ADMIN_RECEPTIONIST_TRAINER, create: ADMIN_RECEPTIONIST, update: ADMIN_ONLY, cancel: ADMIN_RECEPTIONIST, limited: ['Receptionist', 'Trainer'] },
-  equipment: { read: ADMIN_RECEPTIONIST_TRAINER, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
-  promotions: { read: ADMIN_RECEPTIONIST_ACCOUNTANT, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
-  notifications: { read: ALL_ROLES, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY, limited: ['Receptionist', 'Trainer', 'Accountant'] },
+  'class-attendance': { read: ADMIN_RECEPTIONIST_TRAINER, create: ADMIN_RECEPTIONIST, update: ADMIN_RECEPTIONIST, delete: ADMIN_ONLY, limited: ['Trainer'] },
+  'pass-sales': { read: ADMIN_RECEPTIONIST, create: ADMIN_RECEPTIONIST, update: ADMIN_RECEPTIONIST, delete: ADMIN_ONLY },
+  'pass-records': { read: ADMIN_RECEPTIONIST_ACCOUNTANT, create: ADMIN_RECEPTIONIST, update: ADMIN_ONLY, delete: ADMIN_ONLY },
+
+  // --- BUSINESS ---
   expenses: { read: ADMIN_ACCOUNTANT, create: ADMIN_ACCOUNTANT, update: ADMIN_ACCOUNTANT, delete: ADMIN_ACCOUNTANT },
-  users: { read: ADMIN_ONLY, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
+  categories: { read: ADMIN_ACCOUNTANT, create: ADMIN_ACCOUNTANT, update: ADMIN_ACCOUNTANT, delete: ADMIN_ACCOUNTANT },
   reports: { read: ADMIN_ACCOUNTANT },
   'payment-report': { read: ADMIN_ACCOUNTANT },
+  'history-analytics': { read: ADMIN_ONLY },
+
+  // --- MANAGEMENT ---
+  trainers: { read: ADMIN_RECEPTIONIST_TRAINER, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY, limited: ['Trainer'] },
+  staff: { read: ADMIN_ONLY, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
+  'staff-attendance': { read: ADMIN_RECEPTIONIST, create: ADMIN_RECEPTIONIST, update: ADMIN_RECEPTIONIST, delete: ADMIN_ONLY },
+  'staff-reports': { read: ALL_ROLES, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
+  announcements: { read: ALL_ROLES, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
+  equipment: { read: ADMIN_RECEPTIONIST_TRAINER, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
+  users: { read: ADMIN_ONLY, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
+  notifications: { read: ALL_ROLES, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY, limited: ['Receptionist', 'Trainer', 'Accountant'] },
+
+  // --- EXTRA / NON-SIDEBAR FEATURES (if used in routes/actions) ---
+  bookings: { read: ADMIN_RECEPTIONIST_TRAINER, create: ADMIN_RECEPTIONIST, update: ADMIN_ONLY, cancel: ADMIN_RECEPTIONIST, limited: ['Receptionist', 'Trainer'] },
 });
 
 export function getAccessLevel(role, feature, action = 'read') {

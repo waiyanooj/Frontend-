@@ -51,8 +51,8 @@
 }
 
 .payp-seg-btn.is-active {
-  background: #d92338;
-  color: #ffffff;
+  background: var(--accent);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 

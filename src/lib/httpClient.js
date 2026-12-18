@@ -148,4 +148,7 @@ export function createApiClient({ baseUrl = API_BASE_URL, fetchImpl = globalThis
   };
 }
 
-export const httpClient = createApiClient();
+const httpClientBaseUrl = import.meta.env?.DEV ? '' : API_BASE_URL;
+
+// Keep development auth cookies on the Vite origin used by authenticatedFetch.
+export const httpClient = createApiClient({ baseUrl: httpClientBaseUrl });

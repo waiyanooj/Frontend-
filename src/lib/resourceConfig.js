@@ -14,7 +14,7 @@ categories:{title:'Expense categories',singular:'category',description:'Keep you
 promotions:{title:'Promotions',singular:'promotion',description:'Give your community another reason to start strong.',fields:[text('code','Promotion code'),text('name','Promotion name'),select('discount_type','Discount type',['Percentage','Fixed']),num('discount_value','Discount value'),date('valid_from','Valid from'),date('valid_until','Valid until'),status]}
 };
 resources.daily_passes={title:'Daily & trial passes',singular:'pass',description:'Configure passes for one-day visitors.',fields:[text('name','Pass name'),select('tier','Tier',['Standard','Premium','Trial']),num('price','Price (MMK)'),text('facilities','Included facilities'),status]};
-resources.plans.fields.splice(1,0,select('tier','Tier',['Standard','Premium']),text('registration_fee','Registration fee (MMK)',{type:'number',min:0,optional:true}),text('facilities','Included facilities (one per line)',{optional:true,type:'textarea',placeholder:'Gym floor access\nMember check-in\nClass booking'}));
+resources.plans.fields.splice(1,0,select('tier','Tier',['Standard','Premium']),text('facilities','Included facilities (one per line)',{optional:true,type:'textarea',placeholder:'Gym floor access\nMember check-in\nClass booking'}));
 resources.staff.fields.push(text('user_id','Login account',{ref:'users',optional:true}),select('salary_type','Salary type',['monthly','daily','hourly']),text('base_salary','Base salary (MMK)',{type:'number',min:0,optional:true}));
 resources.trainers.fields.push(text('session_rate','Session rate (MMK)',{type:'number',min:0,optional:true}));
 resources.members.fields.push(text('image','Profile image URL',{type:'url',optional:true}));
