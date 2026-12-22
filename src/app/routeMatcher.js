@@ -1,6 +1,12 @@
 export function resolveAppRoute(route) {
-  if (route === 'staff/new' || /^staff\/[^/]+\/edit$/.test(route)) return { feature: route, page: route };
-  const staffDetail = /^staff\/([^/]+)$/.exec(route);
+  const normalizedRoute = route.replace(/\/+$/, '') || 'dashboard';
+  if (['daily-package', 'daily-packages', 'daily-passes'].includes(normalizedRoute)) {
+    return { feature: 'daily-package', page: 'daily-package' };
+  }
+  if (normalizedRoute === 'staff/new' || /^staff\/[^/]+\/edit$/.test(normalizedRoute)) {
+    return { feature: normalizedRoute, page: normalizedRoute };
+  }
+  const staffDetail = /^staff\/([^/]+)$/.exec(normalizedRoute);
   if (staffDetail) return { feature: 'staff', page: 'staff-detail', staffId: staffDetail[1] };
-  return { feature: route, page: route };
+  return { feature: normalizedRoute, page: normalizedRoute };
 }

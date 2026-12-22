@@ -1,11 +1,13 @@
 import StaffAttendancePage from '../features/staff-attendance/pages/StaffAttendancePage.jsx';
 import OperationsPage from '../features/operations/OperationsPage';
-import ReceiptPage from '../features/payments/pages/ReceiptPage';
 import { useSyncExternalStore } from "react";
+import MemberRegisterPage from "../features/members/pages/MemberRegisterPage";
 import MemberListPage from "../features/members/pages/MemberListPage";
-import PlanListPage from "../features/plans/pages/PlanListPage";
-import SubscriptionListPage from "../features/subscriptions/pages/SubscriptionListPage";
-import PaymentListPage from "../features/payments/pages/PaymentListPage";
+import MembershipPlansPage from "../features/plans/pages/MembershipPlansPage";
+import DailyPassesPage from "../features/plans/pages/DailyPassesPage";
+import DailyPassPlanPage from "../features/dailyPass/pages/DailyPassPlanPage";
+import SellDailyPassPage from "../features/dailyPass/pages/SellDailyPassPage";
+import DailyPassRecordsPage from "../features/dailyPass/pages/DailyPassRecordsPage";
 import TrainerListPage from "../features/trainers/pages/TrainerListPage";
 import StaffListPage from "../features/staff/pages/StaffListPage";
 import StaffDetailsPage from "../features/staff/pages/StaffDetailsPage";
@@ -20,6 +22,10 @@ import CheckInPage from "../features/attendance/pages/CheckInPage";
 import ClassSchedulePage from "../features/classes/pages/ClassSchedulePage";
 import FinancialReportPage from "../features/reports/pages/FinancialReportPage";
 import NotificationListPage from "../features/notifications/pages/NotificationListPage";
+// import HistoryAnalyticsPage from "../features/history-analytics/pages/HistoryAnalyticsPage";
+import SubscriptionListPage from "../features/subscriptions/pages/SubscriptionListPage";
+import PaymentListPage from "../features/payments/pages/PaymentListPage";
+import ReceiptPage from "../features/payments/pages/ReceiptPage";
 import NotFoundPage from "../pages/NotFoundPage";
 import RequirePermission from "../features/auth/guards/RequirePermission";
 import DashboardLayout from "../layouts/DashboardLayout";
@@ -31,12 +37,18 @@ import { useData } from "../lib/useData";
 import { resolveAppRoute } from './routeMatcher.js';
 const LocalStaffPage = () => <ResourcePage resource="staff" />;
 const pages = {
-  ...Object.fromEntries(['daily-passes','pass-sales','class-attendance','staff-reports','announcements'].map(feature=>[feature,()=> <OperationsPage feature={feature}/>])),
-  receipt: ReceiptPage,
+  ...Object.fromEntries(
+    ['class-attendance', 'staff-reports', 'announcements'].map(
+      (feature) => [feature, () => <OperationsPage feature={feature} />]
+    )
+  ),
+  "pass-sales": SellDailyPassPage,
+  "pass-records": DailyPassRecordsPage,
+  "member-register": MemberRegisterPage,
   members: MemberListPage,
-  plans: PlanListPage,
-  subscriptions: SubscriptionListPage,
-  payments: PaymentListPage,
+  plans: MembershipPlansPage,
+  "daily-passes": DailyPassesPage,
+  "daily-package": DailyPassPlanPage,
   trainers: TrainerListPage,
   staff: StaffListPage,
   'staff-attendance': StaffAttendancePage,
@@ -45,19 +57,37 @@ const pages = {
   expenses: ExpenseListPage,
   categories: ExpenseCategoryPage,
   promotions: PromotionListPage,
+  // "history-analytics": HistoryAnalyticsPage,
   dashboard: DashboardPage,
+  subscriptions: SubscriptionListPage,
+  payments: PaymentListPage,
+  receipt: ReceiptPage,
   attendance: CheckInPage,
   classes: ClassSchedulePage,
   reports: FinancialReportPage,
   "payment-report": () => <FinancialReportPage paymentsOnly />,
   notifications: NotificationListPage,
 };
+
 function subscribe(callback) {
   window.addEventListener("hashchange", callback);
   return () => window.removeEventListener("hashchange", callback);
 }
+
 const snapshot = () =>
   location.hash.replace(/^#\/?/, "").split("?")[0] || "dashboard";
+
+function navigateTo(targetRoute) {
+  if (!targetRoute || typeof window === "undefined") return;
+  const clean = String(targetRoute).replace(/^#\/?/, "");
+  const nextHash = `#/${clean}`;
+  if (window.location.hash === nextHash) {
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  } else {
+    window.location.hash = nextHash;
+  }
+}
+
 export default function Router() {
   const route = useSyncExternalStore(subscribe, snapshot);
   const { feature, page, staffId } = resolveAppRoute(route);
@@ -78,6 +108,7 @@ export default function Router() {
   const title =
     navigation.flatMap((g) => g.items).find(([id]) => id === feature)?.[1] ||
     "Not found";
+
   return (
     <DashboardLayout route={feature} title={title}>
       {storageError && (
@@ -86,8 +117,8 @@ export default function Router() {
         </div>
       )}
       {Page ? (
-        <RequirePermission feature={feature==='receipt'?'payments':feature}>
-          <Page key={route} staffId={staffId} />
+        <RequirePermission feature={feature === "receipt" ? "payments" : feature}>
+          <Page key={route} staffId={staffId} onNavigate={navigateTo} />
         </RequirePermission>
       ) : (
         <NotFoundPage />

@@ -40,3 +40,13 @@ test('announcements have independent recipient state and operations fail closed'
  assert.throws(()=>applyWorkflow(d,'announce',{title:'X',message:'Y'},actor(d,'Receptionist')));assert.throws(()=>applyWorkflow(d,'announce',{title:'X',message:'Y'},{id:'missing',role:'Admin'}));
  assert.equal(canWrite('Receptionist','classes'),false);assert.equal(canWrite('Trainer','class-attendance'),false);
 });
+
+test('backend mode keeps saved records without loading the demo catalog', () => {
+  const demo = migrateData(null);
+  const savedMember = { id: 'member-from-api', full_name: 'Saved' };
+  const saved = { members: [demo.members[0], savedMember] };
+  const data = migrateData(saved, { demoMode: false });
+  assert.deepEqual(data.members, [savedMember]);
+  assert.deepEqual(data.classes, []);
+  assert.deepEqual(data.payments, []);
+});

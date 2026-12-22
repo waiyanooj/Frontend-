@@ -1,0 +1,666 @@
+﻿import money from '../../../utils/formatCurrency.js';
+import { authenticatedFetch } from '../../auth/api/backendAuth.js';
+
+export const PAYMENT_METHODS = ['mobile_banking', 'cash', 'card', 'stripe'];
+
+const EM_DASH = '—';
+
+const API_BASE =
+  (typeof import.meta !== 'undefined' &&
+    (import.meta.env?.VITE_API_URL || import.meta.env?.VITE_API_BASE_URL)) ||
+  '/api';
+
+const MM_DIGIT_MAP = {
+  '၀': '0',
+  '၁': '1',
+  '၂': '2',
+  '၃': '3',
+  '၄': '4',
+  '၅': '5',
+  '၆': '6',
+  '၇': '7',
+  '၈': '8',
+  '၉': '9',
+};
+
+function cleanStr(val) {
+  if (val == null) return '';
+  const s = String(val).trim();
+  if (!s || s === 'â€”' || s === 'â€"' || s === EM_DASH) return '';
+  return s;
+}
+
+function parsePendingReg(row) {
+  let raw =
+    row?.pending_registration_data ??
+    row?.pendingRegistrationData ??
+    row?.pending_registration ??
+    null;
+
+  for (let i = 0; i < 3; i += 1) {
+    if (!raw) return {};
+    if (typeof raw === 'object') return raw;
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (!trimmed) return {};
+      try {
+        raw = JSON.parse(trimmed);
+      } catch {
+        return {};
+      }
+    } else {
+      return {};
+    }
+  }
+
+  return raw && typeof raw === 'object' ? raw : {};
+}
+
+export async function fetchPaymentsFromApi() {
+  const res = await fetch(`${API_BASE}/payments`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch payments (${res.status})`);
+  }
+  const json = await res.json();
+  return Array.isArray(json) ? json : json?.data || json?.payments || [];
+}
+
+export async function fetchStripeNotificationsFromApi() {
+  const res = await fetch(`${API_BASE}/stripe/notifications`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch Stripe notifications (${res.status})`);
+  }
+  const json = await res.json();
+  return Array.isArray(json)
+    ? json
+    : json?.data || json?.notifications || [];
+}
+
+export async function settlePaymentViaApi(paymentId, payload = {}) {
+  const recordId = paymentId ?? payload.id ?? payload.payment_id;
+  if (!recordId) return null;
+  const res = await authenticatedFetch(`${API_BASE}/payments/settle`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ...payload,
+      id: payload.id ?? recordId,
+      payment_id: payload.payment_id ?? recordId,
+    }),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(
+      body?.error?.message ||
+        body?.message ||
+        `Failed to settle payment (${res.status})`
+    );
+  }
+  return body?.data ?? body;
+}
+
+export async function recordReceiptPrintViaApi(receiptNo) {
+  if (!receiptNo) return null;
+  const res = await authenticatedFetch(
+    `${API_BASE}/receipts/${encodeURIComponent(String(receiptNo))}/print`,
+    { method: 'POST' }
+  );
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(
+      body?.error?.message ||
+        body?.message ||
+        `Failed to record receipt print (${res.status})`
+    );
+  }
+  return body?.data ?? body;
+}
+
+export function toEnglishDigits(str = '') {
+  return String(str).replace(/[၀-၉]/g, (ch) => MM_DIGIT_MAP[ch] || ch);
+}
+
+export function formatDateOnly(value) {
+  if (!value) return EM_DASH;
+  const match = String(value).trim().match(/\d{4}-\d{2}-\d{2}/);
+  if (match) return match[0];
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value).slice(0, 10) || EM_DASH;
+  return d.toISOString().slice(0, 10);
+}
+
+export function normalizeMethod(rawMethod, pay = {}) {
+  const m = String(rawMethod || '').toLowerCase();
+  if (
+    m === 'stripe' ||
+    m === 'stripe_onetime' ||
+    Boolean(pay.stripe_invoice_id || pay.stripe_payment_intent_id)
+  ) {
+    return 'stripe';
+  }
+  if (
+    m === 'mobile_banking' ||
+    m === 'mobile banking' ||
+    m === 'kpay' ||
+    m === 'wave' ||
+    m === 'kbzpay' ||
+    m === 'wavepay'
+  ) {
+    return 'mobile_banking';
+  }
+  if (m === 'card' || m === 'pos' || m === 'visa' || m === 'mastercard') {
+    return 'card';
+  }
+  return 'cash';
+}
+
+export function normalizeBillingMode(rawMode, pay = {}, paymentMethod = '') {
+  const mode = String(rawMode || '').toLowerCase();
+  if (
+    mode === 'auto_recurring' ||
+    mode === 'recurring' ||
+    mode === 'subscription' ||
+    Boolean(pay.stripe_subscription_id || pay.stripe_invoice_id)
+  ) {
+    return 'auto_recurring';
+  }
+  if (paymentMethod === 'stripe') {
+    return 'one_time';
+  }
+  return 'one_time';
+}
+
+export function normalizeType(rawType, pay = {}) {
+  const t = String(rawType || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+  if (
+    ['class', 'class_payment', 'class_package'].includes(t) ||
+    pay.class_id ||
+    pay.classId
+  ) {
+    return 'class';
+  }
+  if (
+    [
+      'daily',
+      'daily_pass',
+      'daily_pass_payment',
+      'dailypass',
+      'dailypasspayment',
+      'day_pass',
+    ].includes(t) ||
+    pay.daily_pass_id ||
+    pay.dailyPassId ||
+    pay.guest_id ||
+    pay.guestId
+  ) {
+    return 'daily';
+  }
+  return 'membership';
+}
+
+export function isStripeAutoRow(row = {}) {
+  const method = String(row?.payment_method || '').toLowerCase();
+  const billingMode = String(row?.billing_mode || '').toLowerCase();
+  return (
+    Boolean(row?.is_stripe) ||
+    method === 'stripe' ||
+    method === 'card' ||
+    method === 'stripe_onetime' ||
+    billingMode === 'auto_recurring'
+  );
+}
+
+export function isRowAlreadySettled(row = {}, allRows = []) {
+  const explicitRemaining =
+    row?.remaining_amount ?? row?.balance_due ?? row?.remaining;
+  if (
+    explicitRemaining != null &&
+    explicitRemaining !== '' &&
+    Number(explicitRemaining) > 0
+  ) {
+    return false;
+  }
+
+  if (String(row?.status || '').toLowerCase() === 'partial') {
+    return false;
+  }
+
+  if (row?.is_settled === true || Boolean(row?.settled_at)) {
+    return true;
+  }
+
+  if (String(row?.status || '').toLowerCase() === 'paid') {
+    return true;
+  }
+
+  const rowId =
+    row?.id != null && row?.id !== ''
+      ? String(row.id)
+      : row?.payment_id != null && row?.payment_id !== ''
+        ? String(row.payment_id)
+        : '';
+  const rowPayId =
+    row?.payment_id != null && row?.payment_id !== ''
+      ? String(row.payment_id)
+      : '';
+  const rowRcpt =
+    row?.receipt_no && row.receipt_no !== EM_DASH
+      ? String(row.receipt_no)
+      : '';
+
+  if (Array.isArray(allRows) && allRows.length > 0) {
+    const matchingSettlements = allRows.filter((other) => {
+      if (!other || other === row) return false;
+      const fromId =
+        other.settled_from_payment_id != null
+          ? String(other.settled_from_payment_id)
+          : '';
+      const fromRcpt = other.settled_from_receipt_no
+        ? String(other.settled_from_receipt_no)
+        : '';
+
+      const matchesId =
+        Boolean(fromId) &&
+        ((rowId && fromId === rowId) || (rowPayId && fromId === rowPayId));
+      const matchesRcpt = Boolean(fromRcpt && rowRcpt && fromRcpt === rowRcpt);
+
+      return matchesId || matchesRcpt;
+    });
+
+    if (matchingSettlements.length > 0) {
+      const latest = matchingSettlements[matchingSettlements.length - 1];
+      const latestRem = Number(
+        latest?.remaining_amount ?? latest?.balance_due ?? latest?.remaining ?? 0
+      );
+      return latestRem <= 0;
+    }
+  }
+
+  return false;
+}
+
+export function canManualSettleRow(row = {}, allRows = []) {
+  if (isStripeAutoRow(row)) return false;
+  if (String(row?.payment_type || '').toLowerCase() === 'daily') return false;
+
+  const due = Number(
+    row?.remaining_amount ?? row?.balance_due ?? row?.remaining ?? 0
+  );
+  if (due > 0) return true;
+  if (isRowAlreadySettled(row, allRows)) return false;
+
+  const status = String(row?.status || '').toLowerCase();
+  return status === 'partial' || status === 'unpaid';
+}
+
+export function buildStripeStatusMessage(row, nextStatus, reason = '') {
+  const memberLabel =
+    cleanStr(row?.payer_name) || cleanStr(row?.member_name) || 'Member';
+  const codeLabel =
+    cleanStr(row?.payer_code) || cleanStr(row?.member_code) || '';
+  const subscriptionCode =
+    cleanStr(row?.subscription_code) || cleanStr(row?.subscription_id) || '';
+  const subLabel = subscriptionCode ? ` · Sub ${subscriptionCode}` : '';
+  const rcptLabel = cleanStr(row?.receipt_no)
+    ? ` (${cleanStr(row?.receipt_no)})`
+    : '';
+  const statusLabel = String(nextStatus || row?.status || 'paid').toUpperCase();
+  const detail = reason ? ` — ${reason}` : '';
+
+  return `Stripe Auto Notification — ${memberLabel}${codeLabel ? ` (${codeLabel})` : ''}${subLabel}${rcptLabel} status ကို Stripe ဘက်မှ ${statusLabel} ပြောင်းလဲထားပါသည်။${detail}`;
+}
+
+export function normalizePaymentRecord(
+  p,
+  idx = 0,
+  memberMap = new Map(),
+  subscriptionMap = new Map(),
+  planMap = new Map()
+) {
+  const id = p.payment_id ?? p.id ?? idx + 1;
+  const rawSubKey = p.subscription_id ?? p.subscription_code;
+  const subKey = rawSubKey != null ? String(rawSubKey) : '';
+  const matchedSub = subKey ? subscriptionMap.get(subKey) || null : null;
+  const member =
+    memberMap.get(String(matchedSub?.member_id || '')) ||
+    memberMap.get(String(matchedSub?.member_code || '')) ||
+    memberMap.get(String(p.member_id || '')) ||
+    memberMap.get(String(p.member_code || '')) ||
+    null;
+  const planKey =
+    p.plan_id != null
+      ? String(p.plan_id)
+      : matchedSub?.plan_id != null
+        ? String(matchedSub.plan_id)
+        : '';
+  const matchedPlan = planKey ? planMap.get(planKey) || null : null;
+  const pendingReg = parsePendingReg(p);
+
+  const paymentType = normalizeType(
+    p.payment_type ??
+      p.paymentType ??
+      p.type ??
+      p.payment_category ??
+      p.paymentCategory,
+    p
+  );
+  const paymentMethod = normalizeMethod(p.payment_method ?? p.paymentMethod, p);
+  const billingMode = normalizeBillingMode(p.billing_mode, p, paymentMethod);
+  const isStripe =
+    paymentMethod === 'stripe' ||
+    paymentMethod === 'card' ||
+    billingMode === 'auto_recurring';
+
+  const paidAmount = Number(
+    p.original_paid_amount_snapshot ??
+      p.originalPaidAmountSnapshot ??
+      p.paid_amount_snapshot ??
+      p.paid_amount ??
+      p.amount ??
+      0
+  );
+  const discountAmount = Number(
+    p.discount_amount_snapshot ?? p.discount_amount ?? 0
+  );
+  const rawBase =
+    p.base_amount_snapshot ?? p.base_amount ?? p.final_price ?? null;
+  const baseAmount =
+    rawBase != null
+      ? Number(rawBase)
+      : Math.max(paidAmount, paidAmount + discountAmount);
+
+  const netPayable = Math.max(0, baseAmount - discountAmount);
+
+  const explicitRemaining =
+    p.remaining_amount != null && p.remaining_amount !== ''
+      ? Number(p.remaining_amount)
+      : p.balance_due != null && p.balance_due !== ''
+        ? Number(p.balance_due)
+        : null;
+
+  const remainingAmount = isStripe
+    ? 0
+    : explicitRemaining != null
+      ? Math.max(0, explicitRemaining)
+      : Math.max(0, netPayable - paidAmount);
+
+  const statusRaw = String(p.status || '').trim().toLowerCase();
+  const terminalStatuses = ['pending', 'failed', 'refunded'];
+  const computedStatus = terminalStatuses.includes(statusRaw)
+    ? statusRaw
+    : remainingAmount > 0 || ['partial', 'unpaid'].includes(statusRaw)
+      ? 'partial'
+      : 'paid';
+
+  const resolvedNameStr =
+    cleanStr(member?.full_name) ||
+    cleanStr(p.member?.full_name) ||
+    cleanStr(p.guest?.full_name) ||
+    cleanStr(p.guest?.fullName) ||
+    cleanStr(p.full_name) ||
+    cleanStr(p.fullName) ||
+    cleanStr(p.guest_name) ||
+    cleanStr(p.member_name) ||
+    cleanStr(pendingReg.full_name) ||
+    cleanStr(pendingReg.member_name) ||
+    cleanStr(matchedSub?.member_name) ||
+    (p.guest_id ? `Guest #${p.guest_id}` : '');
+
+  const resolvedCodeStr =
+    cleanStr(member?.member_code) ||
+    cleanStr(p.member?.member_code) ||
+    cleanStr(p.member_code) ||
+    cleanStr(pendingReg.member_code) ||
+    cleanStr(matchedSub?.member_code) ||
+    (p.guest_id ? `GUEST-${p.guest_id}` : '');
+
+  const resolvedPhoneStr =
+    cleanStr(member?.phone) ||
+    cleanStr(p.member?.phone) ||
+    cleanStr(p.guest?.phone) ||
+    cleanStr(p.guest_phone) ||
+    cleanStr(p.guestPhone) ||
+    cleanStr(p.member_phone) ||
+    cleanStr(p.phone) ||
+    cleanStr(pendingReg.phone) ||
+    cleanStr(pendingReg.member_phone) ||
+    cleanStr(matchedSub?.phone) ||
+    '';
+
+  const payerName = resolvedNameStr || EM_DASH;
+  const payerCode = resolvedCodeStr || EM_DASH;
+  const payerPhone = resolvedPhoneStr || EM_DASH;
+
+  const resolvedItemName =
+    cleanStr(p.item_name_snapshot) ||
+    cleanStr(pendingReg.plan_name_snapshot) ||
+    cleanStr(pendingReg.plan_name) ||
+    cleanStr(p.plan_name) ||
+    cleanStr(p.planName) ||
+    cleanStr(p.class_name) ||
+    cleanStr(matchedSub?.plan_name) ||
+    cleanStr(matchedSub?.planName) ||
+    cleanStr(matchedPlan?.name) ||
+    cleanStr(matchedPlan?.plan_name) ||
+    EM_DASH;
+
+  const resolvedReceiptNo =
+    cleanStr(p.receipt_no) ||
+    cleanStr(p.receiptNo) ||
+    String(p.payment_id ?? p.id ?? EM_DASH);
+
+  return {
+    ...p,
+    id: p.id ?? id,
+    payment_id: id,
+    receipt_no: resolvedReceiptNo,
+    subscription_code:
+      cleanStr(matchedSub?.subscription_code) ||
+      cleanStr(p.subscription_code) ||
+      String(
+        matchedSub?.subscription_id ??
+          matchedSub?.id ??
+          p.subscription_id ??
+          ''
+      ),
+    payment_type: paymentType,
+    billing_mode: billingMode,
+    payment_method: paymentMethod,
+    mobile_provider:
+      p.mobile_provider ??
+      p.mobileProvider ??
+      p.payment?.mobile_provider ??
+      p.daily_pass?.mobile_provider ??
+      p.dailyPass?.mobile_provider ??
+      '',
+    is_stripe: isStripe,
+    full_name: resolvedNameStr || null,
+    member_name: resolvedNameStr || null,
+    phone: resolvedPhoneStr || null,
+    member_phone: resolvedPhoneStr || null,
+    payer_name: payerName,
+    payer_code: payerCode,
+    member_code: resolvedCodeStr || null,
+    payer_phone: payerPhone,
+    item_name: resolvedItemName,
+    promo_code: p.promo_code_snapshot ?? p.promo_code ?? null,
+    base_amount: baseAmount,
+    discount_amount: discountAmount,
+    net_payable: netPayable,
+    paid_amount: paidAmount,
+    remaining_amount: remainingAmount,
+    balance_due: remainingAmount,
+    paid_date: formatDateOnly(
+      p.paid_date || p.paid_at || p.created_at || p.pass_date
+    ),
+    receipt_printed: Number(
+      p.receipt_printed ?? p.payment?.receipt_printed ?? 0
+    ),
+    print_count: Number(p.print_count ?? p.payment?.print_count ?? 0),
+    status: computedStatus,
+  };
+}
+
+export function buildReceiptText(item) {
+  const remAmt = Number(item.remaining_amount ?? item.balance_due ?? 0);
+  const lines = [
+    `Receipt No: ${item.receipt_no}`,
+    `Type: ${item.payment_type}`,
+    `Billing: ${item.billing_mode || 'one_time'}`,
+    `Payer: ${item.payer_name} (${item.payer_code})`,
+    `Item: ${item.item_name}`,
+    `Method: ${item.payment_method}`,
+    `Paid: ${money(item.paid_amount)}`,
+    `Remaining: ${money(remAmt)}`,
+    `Date: ${item.paid_date}`,
+    `Status: ${item.status}`,
+  ];
+  if (item.reference_id) lines.push(`Ref: ${item.reference_id}`);
+  if (item.stripe_invoice_id) {
+    lines.push(`Stripe Invoice: ${item.stripe_invoice_id}`);
+  }
+  return lines.join('\n');
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function printReceiptElement(item) {
+  if (
+    !item ||
+    typeof document === 'undefined' ||
+    typeof window === 'undefined'
+  ) {
+    return;
+  }
+
+  const oldArea = document.getElementById('receipt-print-area');
+  if (oldArea) oldArea.remove();
+
+  const rawType = String(item.payment_type || '').toLowerCase();
+  const isDaily = rawType === 'daily' || Boolean(item.daily_pass_id);
+  const isClass = rawType === 'class' || Boolean(item.class_id);
+
+  const titleText = isDaily
+    ? 'DAILY PASS RECEIPT'
+    : isClass
+      ? 'CLASS RECEIPT'
+      : 'MEMBER RECEIPT';
+
+  const receiptNo = escapeHtml(item.receipt_no || item.passCode || EM_DASH);
+  const paidAt = escapeHtml(
+    item.paid_at || item.createdAt || item.paid_date || EM_DASH
+  );
+  const statusText = escapeHtml(String(item.status || 'paid').toUpperCase());
+  const payerName = escapeHtml(
+    item.payer_name || item.member_name || item.fullName || EM_DASH
+  );
+  const payerCode = escapeHtml(
+    item.payer_code || item.guest_id || item.member_code || ''
+  );
+  const payerPhone = escapeHtml(
+    item.payer_phone || item.member_phone || item.phone || EM_DASH
+  );
+  const itemName = escapeHtml(
+    item.item_name || item.item_name_snapshot || item.planName || EM_DASH
+  );
+  const promoCode = item.promo_code || item.promo_code_snapshot || null;
+  const discountAmount = Number(
+    item.discount_amount ?? item.discount_amount_snapshot ?? 0
+  );
+  const paidAmount = Number(
+    item.paid_amount ?? item.paid_amount_snapshot ?? item.amount ?? 0
+  );
+  const remainingAmount = Number(
+    item.remaining_amount ?? item.balance_due ?? 0
+  );
+  const methodText = escapeHtml(
+    String(item.payment_method || 'cash').replace('_', ' ').toUpperCase()
+  );
+
+  const printArea = document.createElement('div');
+  printArea.id = 'receipt-print-area';
+  printArea.innerHTML = `
+    <div class="slip-header">
+      <div class="slip-title">${titleText}</div>
+      <div class="slip-badge">${statusText}</div>
+      <div class="slip-sub">No: ${receiptNo}</div>
+      <div class="slip-sub">${paidAt}</div>
+    </div>
+
+    <hr class="slip-hr" />
+
+    <div class="slip-body">
+      <div class="slip-line">
+        <span>${isDaily ? 'Guest' : 'Member'}</span>
+        <span>${payerName}${payerCode ? ` (${payerCode})` : ''}</span>
+      </div>
+      <div class="slip-line">
+        <span>Phone</span>
+        <span>${payerPhone}</span>
+      </div>
+      <div class="slip-line">
+        <span>${isDaily ? 'Plan' : 'Item'}</span>
+        <span>${itemName}</span>
+      </div>
+      ${
+        promoCode
+          ? `<div class="slip-line">
+               <span>Promotion</span>
+               <span>${escapeHtml(promoCode)}</span>
+             </div>`
+          : ''
+      }
+      ${
+        promoCode && discountAmount > 0
+          ? `<div class="slip-line">
+               <span>Discount</span>
+               <span>-${escapeHtml(money(discountAmount))}</span>
+             </div>`
+          : ''
+      }
+      <div class="slip-line">
+        <span>Method</span>
+        <span>${methodText}</span>
+      </div>
+    </div>
+
+    <hr class="slip-hr" />
+
+    <div class="slip-total">
+      <span>TOTAL PAID</span>
+      <span>${escapeHtml(money(paidAmount))}</span>
+    </div>
+    <div class="slip-line">
+      <span>REMAINING</span>
+      <span>${escapeHtml(money(Math.max(0, remainingAmount)))}</span>
+    </div>
+
+    <div class="slip-footer">Thank you for visiting</div>
+  `;
+
+  document.body.appendChild(printArea);
+  document.body.classList.add('is-printing-receipt');
+
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    document.body.classList.remove('is-printing-receipt');
+    const area = document.getElementById('receipt-print-area');
+    if (area) area.remove();
+    window.removeEventListener('afterprint', cleanup);
+  };
+
+  window.addEventListener('afterprint', cleanup);
+  window.print();
+  setTimeout(cleanup, 2000);
+}

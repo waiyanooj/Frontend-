@@ -19,7 +19,7 @@ Choose a role on the demo welcome screen. Sign out from the sidebar to preview a
 
 - Dashboard with derived sample-data metrics, revenue chart, classes, and expiring subscriptions.
 - Search, status filters, pagination, details, add/edit forms, and CSV export for management records.
-- Members, plans, immutable subscription purchase snapshots, optional promotions, balances, and linked renewals.
+- Members, plans, immutable subscription purchase snapshots, optional promotions, balances, and linked renewals. New subscriptions start on the registration date in Myanmar time; each plan month is 30 days.
 - Manual payments with outstanding-balance validation. Payments are append-only in the interface.
 - Member check-in, check-out, visit history, paid membership eligibility, and Admin-authorized exception entry with a required reason.
 - Classes, capacity-limited bookings, duplicate booking prevention, cancellation, and attendance marking.
@@ -59,6 +59,10 @@ All roles can access their own notifications. Trainer access is role-wide for cl
 This repository contains a frontend, not a backend. Data is persisted in browser localStorage; the demo session reference is held in sessionStorage. Do not enter real sensitive data. The demo role picker and guards are UI previews, not a security boundary. Login selects the first active persisted user for the chosen role. User records control demo status and roles but do not provision credentials. Local sessions are revocable and expire after eight hours; they do not implement production refresh tokens or password authentication.
 
 For production, replace the demo AuthProvider and data store with backend endpoints. The server must independently authenticate and authorize every read/write, enforce record ownership, validate foreign keys and business invariants atomically, and implement the ERD's password hashes, sessions, token revocation, and auth_version checks. Do not trust a browser-supplied role or actor ID.
+
+Full membership registration submits the member, subscription, and payment together to `POST /api/members/register`; this repository does not include that API or a database. Registration requires a separately running backend configured at `VITE_API_URL` or `VITE_API_BASE_URL` (or the Vite `/api` proxy). If a required request fails, the UI reports the error instead of treating browser-local data as a completed database transaction.
+
+For membership partial payments, the backend must accept the pending payment at `POST /api/payments` without creating a member or subscription. `POST /api/payments/settle` must add a separate settlement payment, update the original balance, and accept `finalize_registration` plus `pending_registration`. It must create and return the member and subscription atomically only when the balance reaches zero. The frontend displays the Settle action while a balance remains; settlement errors are shown instead of being reported as successful.
 
 Stripe checkout, payment-attempt processing, webhook verification/idempotency, notifications delivery, and refresh-token rotation require that backend and are not simulated as successful transactions. Payment records here are manual demo entries only. Existing empty API/component scaffold files are reserved for integration; only wired pages are implemented.
 

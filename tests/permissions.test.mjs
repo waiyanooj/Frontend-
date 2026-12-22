@@ -26,6 +26,10 @@ test('read access matches backend role policy for all fixed roles', () => {
   const expectedReaders = {
     dashboard: ['Admin', 'Receptionist', 'Trainer', 'Accountant'],
     members: ['Admin', 'Receptionist', 'Trainer', 'Accountant'],
+    'member-register': ['Admin', 'Receptionist'],
+    'pass-sales': ['Admin', 'Receptionist', 'Accountant'],
+    'pass-records': ['Admin', 'Receptionist', 'Accountant'],
+    'staff-attendance': ['Admin', 'Receptionist'],
     plans: ['Admin', 'Receptionist', 'Accountant'],
     subscriptions: ['Admin', 'Receptionist', 'Accountant'],
     payments: ['Admin', 'Receptionist', 'Accountant'],
@@ -93,6 +97,8 @@ test('navigation includes only backend-authorized features', () => {
   assert.equal(trainer.includes('staff'), false);
   assert.equal(admin.includes('staff'), true);
   assert.equal(admin.includes('daily-passes'), false);
+  assert.equal(admin.includes('daily-package'), true);
+  assert.equal(receptionist.includes('daily-package'), false);
 });
 
 test('permission guard reports 401 for anonymous and 403 for denied actions', () => {

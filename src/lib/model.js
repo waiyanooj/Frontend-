@@ -2,8 +2,27 @@ import {seed} from './demoData.js';
 
 export const roleRows = ['Admin','Receptionist','Trainer','Accountant'].map((name,i)=>({id:`ROLE-${i+1}`,name}));
 const identity = value => typeof value === 'number' ? `US-${value}` : value;
-export function migrateData(saved) {
-  const data = Object.fromEntries(Object.entries(seed).map(([key,rows])=>[key,Array.isArray(saved?.[key])?saved[key]:structuredClone(rows)]));
+export function migrateData(saved, { demoMode = true } = {}) {
+  const data = Object.fromEntries(
+    Object.entries(seed).map(([key, seededRows]) => {
+      if (demoMode) {
+        return [key, Array.isArray(saved?.[key]) ? saved[key] : structuredClone(seededRows)];
+      }
+      const savedRows = Array.isArray(saved?.[key]) ? saved[key] : [];
+      const seededIds = new Set(
+        seededRows.map((row) => String(row?.id ?? ''))
+      );
+      const rows = savedRows.filter(
+        (row) => !seededIds.has(String(row?.id ?? ''))
+      );
+      return [
+        key,
+        key === 'users' && rows.length === 0
+          ? structuredClone(seededRows)
+          : rows,
+      ];
+    })
+  );
   for(const key of ['auth_sessions','staff_work_attendance','daily_passes','class_attendance','staff_reports','notification_recipients']) data[key]=Array.isArray(saved?.[key])?saved[key]:[];
   data.roles=roleRows;
   data.schema_version=2;

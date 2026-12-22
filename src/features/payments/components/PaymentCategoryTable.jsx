@@ -1,0 +1,673 @@
+import money from '../../../utils/formatCurrency';
+import Icon from '../../../components/ui/Icon';
+import Badge from '../../../components/ui/Badge';
+import {
+  canManualSettleRow,
+  isRowAlreadySettled,
+  isStripeAutoRow,
+} from '../api/paymentsApi';
+
+const EM_DASH = '—';
+
+function parsePendingRegistration(row) {
+  const raw =
+    row?.pending_registration_data ??
+    row?.pendingRegistrationData ??
+    row?.pending_registration ??
+    null;
+  if (!raw) return {};
+  if (typeof raw === 'object') return raw;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+function cleanText(val) {
+  if (val == null) return '';
+  const str = String(val).trim();
+  if (!str || str === 'â€"' || str === 'â€”' || str === EM_DASH) return '';
+  return str;
+}
+
+function getTodayISO() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getPaymentId(row) {
+  return row?.payment_id ?? row?.id ?? '';
+}
+
+function getPaidDateLabel(row) {
+  const raw =
+    row?.paid_date ||
+    row?.payment_date ||
+    row?.paid_at ||
+    row?.created_at ||
+    '';
+  const match = String(raw).trim().match(/\d{4}-\d{2}-\d{2}/);
+  return match ? match[0] : cleanText(raw) || EM_DASH;
+}
+
+function isSettlementRecordRow(row) {
+  const receipt = String(row?.receipt_no || '').trim().toUpperCase();
+  const itemName = String(
+    row?.item_name_snapshot || row?.itemNameSnapshot || row?.item_name || ''
+  ).toLowerCase();
+  return (
+    Boolean(row?.settled_from_payment_id || row?.settledFromPaymentId) ||
+    receipt.startsWith('STL-') ||
+    itemName.includes('(settlement)')
+  );
+}
+
+function getPaidAmountValue(row) {
+  const raw = isSettlementRecordRow(row)
+    ? row?.amount ??
+      row?.paid_amount_snapshot ??
+      row?.paidAmountSnapshot ??
+      row?.paid_amount ??
+      row?.paidAmount ??
+      0
+    : row?.original_paid_amount_snapshot ??
+      row?.originalPaidAmountSnapshot ??
+      row?.paid_amount_snapshot ??
+      row?.paidAmountSnapshot ??
+      row?.paid_amount ??
+      row?.paidAmount ??
+      row?.amount ??
+      0;
+  const num = Number(raw);
+  return Number.isNaN(num) ? 0 : num;
+}
+
+function getRowRemainingAmount(row) {
+  const status = String(row?.status || '').toLowerCase();
+  if (status === 'paid') return 0;
+
+  if (row?.remaining_amount != null && row.remaining_amount !== '') {
+    return Math.max(0, Number(row.remaining_amount) || 0);
+  }
+  if (row?.balance_due != null && row.balance_due !== '') {
+    return Math.max(0, Number(row.balance_due) || 0);
+  }
+  if (row?.remaining != null && row.remaining !== '') {
+    return Math.max(0, Number(row.remaining) || 0);
+  }
+  return 0;
+}
+
+function getPromoCodeValue(row) {
+  return cleanText(
+    row?.promo_code_snapshot ??
+      row?.promoCodeSnapshot ??
+      row?.promo_code ??
+      row?.promoCode ??
+      ''
+  );
+}
+
+function getItemNameValue(row, isDaily, isClass) {
+  return (
+    cleanText(row?.item_name_snapshot) ||
+    cleanText(row?.itemNameSnapshot) ||
+    cleanText(row?.item_name) ||
+    cleanText(row?.plan_name) ||
+    cleanText(row?.pass_name) ||
+    (isDaily ? 'Daily Pass' : isClass ? 'Class Package' : 'Membership Plan')
+  );
+}
+
+function getSubscriptionCodeValue(row) {
+  return (
+    cleanText(row?.subscription?.subscription_code) ||
+    cleanText(row?.subscription_code) ||
+    cleanText(row?.subscription_id) ||
+    ''
+  );
+}
+
+function getSubscriptionLabel(row) {
+  if (isGuestRow(row) || row?.payment_type === 'class') return '';
+  const subCode = getSubscriptionCodeValue(row);
+  if (subCode) {
+    const code = String(subCode).trim().replace(/^(?:sub\s+)+/i, '');
+    return /^sub(?:[-#\s]|$)/i.test(code) ? code : `Sub ${code}`;
+  }
+  return `Sub #${EM_DASH}`;
+}
+
+function isGuestRow(row) {
+  return (
+    row?.payment_type === 'daily' ||
+    Boolean(row?.daily_pass_id || row?.guest_id)
+  );
+}
+
+function isSlipPrinted(row) {
+  return (
+    Number(row?.print_count || 0) > 0 || Number(row?.receipt_printed || 0) > 0
+  );
+}
+
+function renderRemainingNote(remainingAmount, stripeRow, statusLabel) {
+  if (
+    !stripeRow &&
+    String(statusLabel || '').toLowerCase() !== 'paid' &&
+    Number(remainingAmount || 0) > 0
+  ) {
+    return (
+      <small className="payp-sub-text payp-remaining-due">
+        Due: {money(remainingAmount)}
+      </small>
+    );
+  }
+  return null;
+}
+
+function setHashFallback(hashPath) {
+  if (typeof window !== 'undefined' && hashPath) {
+    window.location.hash = hashPath;
+  }
+}
+
+export default function PaymentCategoryTable({
+  activeTab,
+  billingFilter = 'ALL',
+  rows = [],
+  allPayments = [],
+  onSelect,
+  onSettleRemaining,
+  onNavigateGuest,
+  onNavigateMember,
+  onNavigateSubscription,
+  onNavigatePromo,
+}) {
+  const today = getTodayISO();
+  const isDaily = activeTab === 'daily';
+  const isClass = activeTab === 'class';
+  const isMembership = !isDaily && !isClass;
+  const safeRows = Array.isArray(rows) ? rows : [];
+  const referenceRows =
+    Array.isArray(allPayments) && allPayments.length > 0
+      ? allPayments
+      : safeRows;
+
+  function triggerSettle(e, row) {
+    e.preventDefault();
+    e.stopPropagation();
+    const statusLower = String(row?.status || '').toLowerCase();
+    const stripeRow =
+      isStripeAutoRow(row) || row?.billing_mode === 'auto_recurring';
+    const dueAmount = getRowRemainingAmount(row);
+
+    if (
+      stripeRow ||
+      isGuestRow(row) ||
+      statusLower === 'paid' ||
+      dueAmount <= 0 ||
+      !canManualSettleRow(row, referenceRows)
+    ) {
+      return;
+    }
+    if (typeof onSettleRemaining === 'function') {
+      onSettleRemaining(row);
+    }
+  }
+
+  function triggerGuest(e, row, fallbackName = '', fallbackPhone = '') {
+    e.preventDefault();
+    e.stopPropagation();
+    if (typeof onNavigateGuest === 'function') {
+      onNavigateGuest(row);
+    } else {
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          const targetQuery =
+            fallbackPhone ||
+            cleanText(row.payer_phone) ||
+            cleanText(row.guest_phone) ||
+            fallbackName ||
+            cleanText(row.payer_name) ||
+            cleanText(row.guest_name) ||
+            '';
+          if (targetQuery) {
+            sessionStorage.setItem('pass_records_preset_query', targetQuery);
+          }
+          const dLabel = getPaidDateLabel(row);
+          if (dLabel && dLabel !== EM_DASH) {
+            sessionStorage.setItem('pass_records_preset_date', dLabel);
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      setHashFallback('#/pass-records');
+    }
+  }
+
+  function triggerMember(e, row, fallbackName = '', fallbackPhone = '') {
+    e.preventDefault();
+    e.stopPropagation();
+    if (typeof onNavigateMember === 'function') {
+      onNavigateMember(row);
+    } else {
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          const targetMember =
+            cleanText(row.payer_code) ||
+            cleanText(row.member_code) ||
+            fallbackName ||
+            cleanText(row.payer_name) ||
+            cleanText(row.member_name) ||
+            fallbackPhone ||
+            '';
+          if (targetMember) {
+            sessionStorage.setItem('members_preset_query', targetMember);
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      setHashFallback('#/members');
+    }
+  }
+
+  function triggerSubscription(e, row) {
+    e.preventDefault();
+    e.stopPropagation();
+    const subCode = getSubscriptionCodeValue(row);
+    const subId = row?.subscription_id;
+    if (!subCode && !subId) return;
+    if (typeof onNavigateSubscription === 'function') {
+      onNavigateSubscription(row);
+    } else {
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.setItem(
+            'subscriptions_preset_query',
+            String(subCode || subId)
+          );
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      setHashFallback('#/subscriptions');
+    }
+  }
+
+  function triggerPromo(e, promoCode, row) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!promoCode) return;
+    if (typeof onNavigatePromo === 'function') {
+      onNavigatePromo(promoCode, row);
+    } else {
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.setItem('promotions_preset_code', promoCode);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      setHashFallback('#/promotions');
+    }
+  }
+
+  const sectionSubtitle = isDaily
+    ? 'Walk-in & day pass payments'
+    : isClass
+      ? 'Group & coaching class packages'
+      : billingFilter === 'auto_recurring'
+        ? 'Membership income · Auto-Recurring (Stripe)'
+        : billingFilter === 'one_time'
+          ? 'Membership income · One-Time Payment'
+          : 'Membership income · One-Time & Auto-Recurring';
+
+  return (
+    <section className="panel">
+      <div className="payp-section-head">
+        <div>
+          <h3>
+            {isDaily
+              ? 'Daily Pass Payment'
+              : isClass
+                ? 'Class Payment'
+                : 'Membership Payment'}
+          </h3>
+          <p className="muted">{sectionSubtitle}</p>
+        </div>
+        <span className="muted">{safeRows.length} records</span>
+      </div>
+
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Receipt No</th>
+              <th>Guest / Member</th>
+              <th>Plan (Promotion)</th>
+              <th>Paid Amount</th>
+              <th>Pay Method</th>
+              <th>Status</th>
+              <th>Slip</th>
+            </tr>
+          </thead>
+          <tbody>
+            {safeRows.map((row, idx) => {
+              const rowKey =
+                getPaymentId(row) || row.receipt_no || `pay-${idx}`;
+              const guestMode = isGuestRow(row);
+              const dateLabel = getPaidDateLabel(row);
+              const isTodayDate = dateLabel === today;
+              const printed = isSlipPrinted(row);
+              const printCount = Number(row.print_count || 0);
+              const isRecurring = row.billing_mode === 'auto_recurring';
+              const stripeRow = isStripeAutoRow(row) || isRecurring;
+              const statusLabel = row.status || 'paid';
+              const isPaidStatus =
+                String(statusLabel).toLowerCase() === 'paid';
+              const dueAmount = getRowRemainingAmount(row);
+              const paidAmount = getPaidAmountValue(row);
+              const promoCode = getPromoCodeValue(row);
+              const itemName = getItemNameValue(row, isDaily, isClass);
+              const subLabel = getSubscriptionLabel(row);
+              const alreadySettled =
+                dueAmount <= 0 && isRowAlreadySettled(row, referenceRows);
+              const showSettle =
+                !stripeRow &&
+                !guestMode &&
+                !isPaidStatus &&
+                !alreadySettled &&
+                dueAmount > 0 &&
+                canManualSettleRow(row, referenceRows);
+
+              const pendingReg = parsePendingRegistration(row);
+              const resolvedName =
+                cleanText(row.payer_name) ||
+                cleanText(row.guest_name) ||
+                cleanText(row.member_name) ||
+                cleanText(row.full_name) ||
+                cleanText(row.member?.full_name) ||
+                cleanText(pendingReg.full_name) ||
+                cleanText(pendingReg.member_name) ||
+                '';
+              const resolvedPhone =
+                cleanText(row.payer_phone) ||
+                cleanText(row.guest_phone) ||
+                cleanText(row.member_phone) ||
+                cleanText(row.phone) ||
+                cleanText(row.member?.phone) ||
+                cleanText(pendingReg.phone) ||
+                cleanText(pendingReg.member_phone) ||
+                '';
+              const memberCode =
+                cleanText(row.payer_code) ||
+                cleanText(row.member_code) ||
+                cleanText(row.member?.member_code) ||
+                cleanText(pendingReg.member_code) ||
+                '';
+              const hasMemberRecord = Boolean(row.member_id || memberCode);
+
+              const guestOrMemberName = resolvedName || EM_DASH;
+              const guestPhone = resolvedPhone || EM_DASH;
+              const methodLabel =
+                cleanText(row.payment_method) ||
+                cleanText(row.method) ||
+                EM_DASH;
+              const mobileProvider =
+                cleanText(row.mobile_provider) || cleanText(row.mobileProvider);
+
+              return (
+                <tr key={rowKey}>
+                  <td className="reference payp-date-cell">
+                    <strong>{dateLabel}</strong>
+                    {isTodayDate && (
+                      <span className="payp-today-tag">Today</span>
+                    )}
+                  </td>
+
+                  <td className="reference payp-receipt-cell">
+                    <strong
+                      className="payp-receipt-text"
+                      title={row.receipt_no}
+                    >
+                      {row.receipt_no || EM_DASH}
+                    </strong>
+                    {isDaily ? (
+                      <small className="payp-sub-text">
+                        Pass #{row.daily_pass_id || EM_DASH}
+                      </small>
+                    ) : isClass ? (
+                      <small className="payp-sub-text">
+                        Class #{row.class_id || EM_DASH}
+                      </small>
+                    ) : row.subscription_id || getSubscriptionCodeValue(row) ? (
+                      <button
+                        type="button"
+                        className="payp-sub-link"
+                        onClick={(e) => triggerSubscription(e, row)}
+                        title="Open Subscription record"
+                      >
+                        {subLabel} ↗
+                      </button>
+                    ) : (
+                      <small className="payp-sub-text">Sub #{EM_DASH}</small>
+                    )}
+                  </td>
+
+                  <td className="strong-cell">
+                    {guestMode ? (
+                      <div className="dp-guest-stack">
+                        <button
+                          type="button"
+                          className="dp-guest-name-link"
+                          onClick={(e) =>
+                            triggerGuest(e, row, resolvedName, resolvedPhone)
+                          }
+                          title="Open Daily Pass Records"
+                        >
+                          {guestOrMemberName}
+                        </button>
+                        <span className="dp-guest-phone-line">
+                          {guestPhone}
+                        </span>
+                        <button
+                          type="button"
+                          className="dp-guest-history-link"
+                          onClick={(e) =>
+                            triggerGuest(e, row, resolvedName, resolvedPhone)
+                          }
+                        >
+                          Records →
+                        </button>
+                      </div>
+                    ) : hasMemberRecord ? (
+                      <div className="dp-guest-stack">
+                        {memberCode && (
+                          <button
+                            type="button"
+                            className="dp-guest-name-link"
+                            onClick={(e) =>
+                              triggerMember(e, row, resolvedName, resolvedPhone)
+                            }
+                            title="Open Member details"
+                          >
+                            {memberCode}
+                          </button>
+                        )}
+                        <span className="dp-guest-phone-line">
+                          {guestOrMemberName}
+                        </span>
+                        {resolvedPhone && (
+                          <span className="dp-guest-phone-line">
+                            {resolvedPhone}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          className="dp-guest-history-link"
+                          onClick={(e) =>
+                            triggerMember(e, row, resolvedName, resolvedPhone)
+                          }
+                        >
+                          Member →
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="dp-guest-stack">
+                        <strong className="dp-guest-name-link">
+                          {guestOrMemberName}
+                        </strong>
+                        <span className="dp-guest-phone-line">
+                          {guestPhone}
+                        </span>
+                        <small className="payp-sub-text">
+                          Pending member (after full pay)
+                        </small>
+                      </div>
+                    )}
+                  </td>
+
+                  <td>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'flex-start',
+                        gap: '3px',
+                      }}
+                    >
+                      <strong>{itemName}</strong>
+                      {isMembership && (
+                        <small className="payp-sub-text">
+                          {isRecurring ? 'Auto-Recurring' : 'One-Time'}
+                        </small>
+                      )}
+                      {promoCode ? (
+                        <button
+                          type="button"
+                          className="badge green payp-promo-link"
+                          style={{ border: 'none' }}
+                          onClick={(e) => triggerPromo(e, promoCode, row)}
+                          title="View promotion card"
+                        >
+                          {promoCode} ↗
+                        </button>
+                      ) : (
+                        !isMembership && (
+                          <small className="payp-sub-text">
+                            {isClass && row.class_sessions
+                              ? `${row.class_sessions} sessions`
+                              : 'No promo'}
+                          </small>
+                        )
+                      )}
+                    </div>
+                  </td>
+
+                  <td className="amount-cell">
+                    <div>
+                      <strong>{money(paidAmount)}</strong>
+                      {renderRemainingNote(dueAmount, stripeRow, statusLabel)}
+                    </div>
+                  </td>
+
+                  <td className="reference">
+                    <div>
+                      <span>{methodLabel}</span>
+                      <small className="payp-sub-text">
+                        {stripeRow
+                          ? 'Stripe / Card Auto'
+                          : mobileProvider
+                            ? `Manual · ${mobileProvider}`
+                            : 'Manual'}
+                      </small>
+                    </div>
+                  </td>
+
+                  <td>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'flex-start',
+                        gap: '4px',
+                      }}
+                    >
+                      <Badge>{statusLabel}</Badge>
+                      {stripeRow ? (
+                        <span className="payp-auto-tag">
+                          {isRecurring ? 'Auto · Stripe' : 'Stripe / Card'}
+                        </span>
+                      ) : (
+                        showSettle && (
+                          <button
+                            type="button"
+                            className="button primary"
+                            style={{ padding: '3px 9px', fontSize: '11.5px' }}
+                            onClick={(e) => triggerSettle(e, row)}
+                            title="Pay remaining balance"
+                          >
+                            Settle
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </td>
+
+                  <td>
+                    <div className="payp-slip-cell">
+                      <button
+                        type="button"
+                        className="dp-receipt-anchor dp-receipt-anchor--sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (typeof onSelect === 'function') onSelect(row);
+                        }}
+                        title="Open receipt slip"
+                      >
+                        <span>Slip</span>
+                        <span className="dp-anchor-icon" aria-hidden="true">
+                          ↗
+                        </span>
+                      </button>
+
+                      {printed ? (
+                        <span className="payp-slip-state is-printed">
+                          Printed{printCount > 0 ? ` (${printCount}x)` : ''}
+                        </span>
+                      ) : (
+                        <span className="payp-slip-state is-unprinted">
+                          Not printed
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+
+        {!safeRows.length && (
+          <div className="empty-state">
+            <Icon name="search" size={28} />
+            <h3>No matching payments</h3>
+            <p>No matching payment records found.</p>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

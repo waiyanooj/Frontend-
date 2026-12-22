@@ -1,15 +1,16 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {subscriptionSnapshot,outstandingBalance,renewalDates,subscriptionDates} from '../src/lib/subscriptionRules.js';
+import {computeEndDateIso,computeNextSubscriptionPeriod,getDaysRemaining,hasReachedEndDate} from '../src/features/subscriptions/api/subscriptionsApi.js';
 const plan={id:'P1',name:'Performance',duration_months:3,price:150000,currency:'MMK',status:'Active'};
 const promo={id:'PR1',code:'STRONG20',discount_type:'Percentage',discount_value:20,status:'Active',valid_from:'2026-12-01',valid_until:'2026-12-31'};
 
-test('subscription dates follow plan duration with inclusive expiry',()=>{
- assert.deepEqual(subscriptionDates('2026-12-07',1),{start_date:'2026-12-07',end_date:'2027-01-06'});
+test('subscription dates use exactly 30 days per plan month',()=>{
+ assert.deepEqual(subscriptionDates('2026-12-07',1),{start_date:'2026-12-07',end_date:'2027-01-05'});
  assert.equal(subscriptionDates('2026-12-07',3).end_date,'2027-03-06');
- assert.equal(subscriptionDates('2026-12-07',12).end_date,'2027-12-06');
- assert.equal(subscriptionDates('2028-02-01',1).end_date,'2028-02-29');
- assert.equal(subscriptionDates('2026-01-31',1).end_date,'2026-02-27');
+ assert.equal(subscriptionDates('2026-12-07',12).end_date,'2027-12-01');
+ assert.equal(subscriptionDates('2028-02-01',1).end_date,'2028-03-01');
+ assert.equal(subscriptionDates('2026-01-31',1).end_date,'2026-03-01');
 });
 
 test('subscription dates reject invalid dates and plan durations',()=>{
@@ -31,9 +32,22 @@ test('fixed discounts cannot make the subscription price negative',()=>{
 test('balance counts only payments for the matching subscription',()=>{
  assert.equal(outstandingBalance({id:'S1',final_price:150000},[{subscription_id:'S1',amount:50000},{subscription_id:'S2',amount:100000}]),100000);
 });
-test('renewal starts after inclusive expiry and handles month boundaries',()=>{
- assert.deepEqual(renewalDates('2026-12-31',1),{start_date:'2027-01-01',end_date:'2027-01-31'});
- assert.deepEqual(renewalDates('2026-01-30',1),{start_date:'2026-01-31',end_date:'2026-02-27'});
+test('renewal starts after the prior 30-day period and handles month boundaries',()=>{
+ assert.deepEqual(renewalDates('2026-12-31',1),{start_date:'2027-01-01',end_date:'2027-01-30'});
+ assert.deepEqual(renewalDates('2026-01-30',1),{start_date:'2026-01-31',end_date:'2026-03-01'});
+});
+test('subscription and renewal API dates also use inclusive 30-day periods in Myanmar time',()=>{
+ assert.equal(computeEndDateIso('2026-12-07',1),'2027-01-05T00:00:00.000Z');
+ assert.deepEqual(
+  {
+   start: computeNextSubscriptionPeriod({end_date:'2027-01-05',duration_months:1},'2027-01-06').next_start_date,
+   end: computeNextSubscriptionPeriod({end_date:'2027-01-05',duration_months:1},'2027-01-06').next_end_date,
+  },
+  {start:'2027-01-06',end:'2027-02-04'}
+ );
+ assert.equal(hasReachedEndDate('2026-12-15',new Date('2026-12-15T17:29:59.999Z')),false);
+ assert.equal(hasReachedEndDate('2026-12-15',new Date('2026-12-15T17:30:00.000Z')),true);
+ assert.equal(getDaysRemaining('2026-12-15',new Date('2026-12-14T18:30:00.000Z')),1);
 });
 test('registration fees are snapshotted once and renewal excludes them',()=>{
  const priced={...plan,registration_fee:10000,facilities:'Gym and pool',tier:'Premium'};
