@@ -20,6 +20,7 @@ import PromotionListPage from "../features/promotions/pages/PromotionListPage";
 import DashboardPage from "../features/dashboard/pages/DashboardPage";
 import CheckInPage from "../features/attendance/pages/CheckInPage";
 import ClassSchedulePage from "../features/classes/pages/ClassSchedulePage";
+import BookingPage from "../features/classes/pages/BookingPage.jsx";
 import FinancialReportPage from "../features/reports/pages/FinancialReportPage";
 import NotificationListPage from "../features/notifications/pages/NotificationListPage";
 // import HistoryAnalyticsPage from "../features/history-analytics/pages/HistoryAnalyticsPage";
@@ -64,6 +65,7 @@ const pages = {
   receipt: ReceiptPage,
   attendance: CheckInPage,
   classes: ClassSchedulePage,
+  bookings: BookingPage,
   reports: FinancialReportPage,
   "payment-report": () => <FinancialReportPage paymentsOnly />,
   notifications: NotificationListPage,

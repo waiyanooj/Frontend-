@@ -31,6 +31,7 @@ export const navigation = [
       ['dashboard', 'Overview'],
       ['attendance', 'Check-in & attendance'],
       ['classes', 'Class schedule'],
+      ['bookings', 'Bookings'],
       ['class-attendance', 'Class attendance'],
       ['pass-sales', 'Sell Daily Pass'],
       ['pass-records', 'Daily Pass Records'],

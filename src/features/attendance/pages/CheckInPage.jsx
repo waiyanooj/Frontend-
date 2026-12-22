@@ -6,6 +6,7 @@ import Icon from '../../../components/ui/Icon';
 import Badge from '../../../components/ui/Badge';
 import MemberLookup from '../components/MemberLookup';
 import { attendanceApi } from '../api/attendanceApi';
+import './checkIn.css';
 
 export default function CheckInPage() {
   const { withAccessToken } = useAuth();
