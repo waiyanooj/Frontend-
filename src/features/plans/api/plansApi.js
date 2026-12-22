@@ -1,4 +1,8 @@
 import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
+import {
+  buildDailyPassPlanPayload,
+  buildMembershipPlanPayload
+} from '../../../lib/planInput.js';
 
 function unwrapPayload(data) {
   if (Array.isArray(data)) return data;
@@ -27,74 +31,78 @@ function getErrorMessage(data, fallback) {
   return fallback;
 }
 
-async function request(path, { method = 'GET', json } = {}) {
-  try {
-    const data = await authenticatedApiRequest(method.toLowerCase(), path, { json });
-    return unwrapPayload(data);
-  } catch (error) {
-    if (error?.status && error?.data) {
-      throw new Error(getErrorMessage(error.data, error.message), { cause: error });
+export function createPlansApi(authenticatedRequest = authenticatedApiRequest) {
+  async function request(path, { method = 'GET', json } = {}) {
+    try {
+      const data = await authenticatedRequest(method.toLowerCase(), path, { json });
+      return unwrapPayload(data);
+    } catch (error) {
+      if (error?.status && error?.data) {
+        throw new Error(getErrorMessage(error.data, error.message), { cause: error });
+      }
+      throw error;
     }
-    throw error;
   }
+
+  return {
+    // Membership Plans
+    getMembershipPlans: (params = {}) => {
+      const query = new URLSearchParams(params).toString();
+      return request(`/membership-plans${query ? `?${query}` : ''}`);
+    },
+    createMembershipPlan: (payload) =>
+      request('/membership-plans', {
+        method: 'POST',
+        json: buildMembershipPlanPayload(payload)
+      }),
+    updateMembershipPlan: (id, payload) => {
+      if (id === undefined || id === null || id === '') {
+        return Promise.reject(new Error('Missing membership plan id for update.'));
+      }
+      return request(`/membership-plans/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        json: buildMembershipPlanPayload(payload)
+      });
+    },
+    announceMembershipPlan: (id) =>
+      request(`/membership-plans/${encodeURIComponent(id)}/announce`, {
+        method: 'PATCH',
+        json: { announced: true }
+      }),
+    deleteMembershipPlan: (id) =>
+      request(`/membership-plans/${encodeURIComponent(id)}`, {
+        method: 'DELETE'
+      }),
+
+    // Daily Pass Plans
+    getDailyPassPlans: (params = {}) => {
+      const query = new URLSearchParams(params).toString();
+      return request(`/daily-pass-plans${query ? `?${query}` : ''}`);
+    },
+    createDailyPassPlan: (payload) =>
+      request('/daily-pass-plans', {
+        method: 'POST',
+        json: buildDailyPassPlanPayload(payload)
+      }),
+    updateDailyPassPlan: (id, payload) => {
+      if (id === undefined || id === null || id === '') {
+        return Promise.reject(new Error('Missing daily pass id for update.'));
+      }
+      return request(`/daily-pass-plans/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        json: buildDailyPassPlanPayload(payload)
+      });
+    },
+    announceDailyPassPlan: (id) =>
+      request(`/daily-pass-plans/${encodeURIComponent(id)}/announce`, {
+        method: 'PATCH',
+        json: { announced: true }
+      }),
+    deleteDailyPassPlan: (id) =>
+      request(`/daily-pass-plans/${encodeURIComponent(id)}`, {
+        method: 'DELETE'
+      })
+  };
 }
 
-export const plansApi = {
-  // Membership Plans
-  getMembershipPlans: (params = {}) => {
-    const query = new URLSearchParams(params).toString();
-    return request(`/membership-plans${query ? `?${query}` : ''}`);
-  },
-  createMembershipPlan: (payload) =>
-    request('/membership-plans', {
-      method: 'POST',
-      json: payload
-    }),
-  updateMembershipPlan: (id, payload) => {
-    if (id === undefined || id === null || id === '') {
-      return Promise.reject(new Error('Missing membership plan id for update.'));
-    }
-    return request(`/membership-plans/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      json: payload
-    });
-  },
-  announceMembershipPlan: (id) =>
-    request(`/membership-plans/${encodeURIComponent(id)}/announce`, {
-      method: 'PATCH',
-      json: { announced: true }
-    }),
-  deleteMembershipPlan: (id) =>
-    request(`/membership-plans/${encodeURIComponent(id)}`, {
-      method: 'DELETE'
-    }),
-
-  // Daily Pass Plans
-  getDailyPassPlans: (params = {}) => {
-    const query = new URLSearchParams(params).toString();
-    return request(`/daily-pass-plans${query ? `?${query}` : ''}`);
-  },
-  createDailyPassPlan: (payload) =>
-    request('/daily-pass-plans', {
-      method: 'POST',
-      json: payload
-    }),
-  updateDailyPassPlan: (id, payload) => {
-    if (id === undefined || id === null || id === '') {
-      return Promise.reject(new Error('Missing daily pass id for update.'));
-    }
-    return request(`/daily-pass-plans/${encodeURIComponent(id)}`, {
-      method: 'PUT',
-      json: payload
-    });
-  },
-  announceDailyPassPlan: (id) =>
-    request(`/daily-pass-plans/${encodeURIComponent(id)}/announce`, {
-      method: 'PATCH',
-      json: { announced: true }
-    }),
-  deleteDailyPassPlan: (id) =>
-    request(`/daily-pass-plans/${encodeURIComponent(id)}`, {
-      method: 'DELETE'
-    })
-};
+export const plansApi = createPlansApi();

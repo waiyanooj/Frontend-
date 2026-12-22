@@ -1,29 +1,16 @@
 import { useEffect, useState } from 'react';
 import Button from '../../../components/ui/Button';
+import {
+  buildMembershipPlanPayload,
+  sanitizeEnglishTier,
+  sanitizeMoneyInput,
+  sanitizePositiveInteger,
+  toMembershipPlanFormValues,
+  validateMoneyInput
+} from '../../../lib/planInput.js';
 
 const ENGLISH_TIER_REGEX = /^[A-Za-z\s-]+$/;
 const BENEFITS_REGEX = /^[A-Za-z0-9\s,&%()./+-]+$/;
-
-function sanitizeEnglishTier(value) {
-  return value.replace(/[^A-Za-z\s-]/g, '');
-}
-
-function sanitizePositiveNumber(value) {
-  return value.replace(/[^0-9]/g, '').replace(/^0+/, '');
-}
-
-function buildInitialState(defaultDuration = 1, defaultCurrency = 'MMK') {
-  return {
-    name: '',
-    tier: '',
-    duration: String(Math.max(1, Number(defaultDuration) || 1)),
-    price: '',
-    registrationFee: '',
-    currency: defaultCurrency,
-    status: 'active',
-    benefitsText: ''
-  };
-}
 
 export default function PlanForm({
   title = 'Plan',
@@ -34,46 +21,17 @@ export default function PlanForm({
   onCancel
 }) {
   const isEdit = Boolean(editingPlan);
-  const [form, setForm] = useState(() => buildInitialState(defaultDuration));
+  const [form, setForm] = useState(() => toMembershipPlanFormValues(null, defaultDuration));
   const [errors, setErrors] = useState({});
 
   useEffect(() => {
     setErrors({});
-    if (editingPlan) {
-      setForm({
-        name: editingPlan.name || '',
-        tier: sanitizeEnglishTier(editingPlan.tier || 'Standard') || 'Standard',
-        duration:
-          sanitizePositiveNumber(String(editingPlan.duration ?? defaultDuration)) || '1',
-        price:
-          editingPlan.price !== undefined
-            ? sanitizePositiveNumber(String(editingPlan.price))
-            : '',
-        registrationFee:
-          editingPlan.registrationFee !== undefined
-            ? sanitizePositiveNumber(String(editingPlan.registrationFee))
-            : '',
-        currency: editingPlan.currency || 'MMK',
-        status: editingPlan.status === 'inactive' ? 'inactive' : 'active',
-        benefitsText: Array.isArray(editingPlan.benefits)
-          ? editingPlan.benefits.join(', ')
-          : ''
-      });
-    } else {
-      setForm(buildInitialState(defaultDuration));
-    }
+    setForm(toMembershipPlanFormValues(editingPlan, defaultDuration));
   }, [editingPlan, defaultDuration]);
 
-  // ရှေ့ဆုံးမှာ 0 နဲ့ spacebar ပဲ ပိတ်ပြီး နောက်နေရာတွေမှာ 0 ရိုက်လို့ရမယ်
   function handleStrictNumberKeyDown(e) {
-    const isAtStartWithNoValue =
-      e.key === '0' &&
-      e.currentTarget.selectionStart === 0 &&
-      e.currentTarget.selectionEnd === 0;
-
     if (
       e.key === ' ' ||
-      isAtStartWithNoValue ||
       e.key === '-' ||
       e.key === '+' ||
       e.key === 'e' ||
@@ -89,8 +47,10 @@ export default function PlanForm({
     let nextValue = value;
     if (name === 'tier') {
       nextValue = sanitizeEnglishTier(value);
-    } else if (['duration', 'price', 'registrationFee'].includes(name)) {
-      nextValue = sanitizePositiveNumber(value);
+    } else if (name === 'duration') {
+      nextValue = sanitizePositiveInteger(value);
+    } else if (name === 'price') {
+      nextValue = sanitizeMoneyInput(value);
     }
 
     setForm((prev) => ({ ...prev, [name]: nextValue }));
@@ -110,9 +70,8 @@ export default function PlanForm({
     const nextErrors = {};
     const trimmedName = form.name.trim();
     const cleanTier = sanitizeEnglishTier(form.tier).trim();
-    const cleanDuration = sanitizePositiveNumber(form.duration);
-    const cleanPrice = sanitizePositiveNumber(form.price);
-    const cleanRegFee = sanitizePositiveNumber(form.registrationFee);
+    const cleanDuration = sanitizePositiveInteger(form.duration);
+    const priceResult = validateMoneyInput(form.price, { allowZero: false });
 
     if (!trimmedName || trimmedName.length < 2) {
       nextErrors.name = 'Plan name must be at least 2 characters.';
@@ -123,17 +82,17 @@ export default function PlanForm({
         'Tier must contain English letters only (Express, Standard, Premium).';
     }
 
-    if (!cleanDuration || Number.isNaN(Number(cleanDuration)) || Number(cleanDuration) < 1) {
-      nextErrors.duration = `${durationLabel} cannot be empty, space, or start with 0.`;
+    if (
+      !cleanDuration ||
+      Number.isNaN(Number(cleanDuration)) ||
+      Number(cleanDuration) < 1 ||
+      Number(cleanDuration) > 1200
+    ) {
+      nextErrors.duration = `${durationLabel} must be a whole number from 1 to 1200.`;
     }
 
-    if (!cleanPrice || Number.isNaN(Number(cleanPrice)) || Number(cleanPrice) < 1) {
-      nextErrors.price = 'Price cannot be empty, space, or start with 0.';
-    }
-
-    if (!cleanRegFee || Number.isNaN(Number(cleanRegFee)) || Number(cleanRegFee) < 1) {
-      nextErrors.registrationFee =
-        'Registration fee cannot be empty, space, or start with 0.';
+    if (!priceResult.ok) {
+      nextErrors.price = priceResult.error;
     }
 
     if (form.benefitsText.trim() && !BENEFITS_REGEX.test(form.benefitsText.trim())) {
@@ -157,21 +116,15 @@ export default function PlanForm({
       .map((item) => item.trim())
       .filter(Boolean);
 
-    const payload = {
+    const priceResult = validateMoneyInput(form.price, { allowZero: false });
+    const payload = buildMembershipPlanPayload({
       name: form.name.trim(),
       tier: sanitizeEnglishTier(form.tier).trim(),
-      duration: Number(sanitizePositiveNumber(form.duration)),
-      price: sanitizePositiveNumber(form.price),
-      registrationFee: sanitizePositiveNumber(form.registrationFee),
-      currency: (form.currency || 'MMK').trim().toUpperCase(),
-      facilities: benefits
-    };
-
-    if (isEdit) {
-      payload.status = form.status;
-    } else {
-      payload.status = 'active';
-    }
+      duration: Number(sanitizePositiveInteger(form.duration)),
+      price: priceResult.value,
+      facilities: benefits,
+      status: isEdit ? form.status : 'active'
+    });
 
     onSubmit(payload);
   }
@@ -226,41 +179,19 @@ export default function PlanForm({
           <span>Price *</span>
           <input
             type="text"
-            inputMode="numeric"
+            inputMode="decimal"
             name="price"
             value={form.price}
-            onKeyDown={handleStrictNumberKeyDown}
             onChange={handleChange}
-            placeholder="65000"
+            placeholder="65000.00"
           />
           {errors.price && <small className="pl-error">{errors.price}</small>}
         </label>
 
-        <label>
-          <span>Registration Fee *</span>
-          <input
-            type="text"
-            inputMode="numeric"
-            name="registrationFee"
-            value={form.registrationFee}
-            onKeyDown={handleStrictNumberKeyDown}
-            onChange={handleChange}
-            placeholder="50000"
-          />
-          {errors.registrationFee && (
-            <small className="pl-error">{errors.registrationFee}</small>
-          )}
-        </label>
-
-        <label>
-          <span>Currency</span>
-          <input
-            type="text"
-            name="currency"
-            value={form.currency}
-            onChange={handleChange}
-          />
-        </label>
+        <p className="muted pl-field--full">
+          Registration fees are configured centrally in Membership Settings and are not
+          stored on individual plans. Plan currency is displayed as MMK.
+        </p>
 
         {isEdit && (
           <div className="pl-field-inline">

@@ -1,5 +1,6 @@
 ﻿const STORAGE_KEY = 'ironpulse_daily_pass_records_v1';
 import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
+import { buildDailyPassPlanPayload } from '../../../lib/planInput.js';
 
 const PLANS_STORAGE_KEY = 'ironpulse_daily_pass_plans_v1';
 export const SETTLE_TARGET_STORAGE_KEY = 'ironpulse_daily_pass_settle_target_v1';
@@ -89,13 +90,17 @@ export async function fetchDailyPassPlans() {
   return savePlans(list);
 }
 
-export async function updateDailyPassPlan(planId, payload) {
-  const data = await apiRequest(`/daily-pass-plans/${encodeURIComponent(planId)}`, {
-    method: 'PATCH',
-    body: JSON.stringify(payload),
-  });
-  return data?.data || data?.plan || data;
+export function createDailyPassPlanUpdater(request = apiRequest) {
+  return async function updateDailyPassPlan(planId, payload) {
+    const data = await request(`/daily-pass-plans/${encodeURIComponent(planId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(buildDailyPassPlanPayload(payload)),
+    });
+    return data?.data || data?.plan || data;
+  };
 }
+
+export const updateDailyPassPlan = createDailyPassPlanUpdater();
 
 export async function fetchDailyPassPromotions() {
   const res = await apiRequest('/promotions');
