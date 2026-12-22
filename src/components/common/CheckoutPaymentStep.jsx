@@ -234,7 +234,7 @@ export default function CheckoutPaymentStep({
                 type="number"
                 min={0}
                 max={maxPayable}
-                step={100}
+                step={1}
                 name="paid_amount_input"
                 disabled={!isPartialNow || isBusy}
                 value={isPartialNow ? form.paid_amount_input ?? '' : maxPayable}

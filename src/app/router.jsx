@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import MemberRegisterPage from "../features/members/pages/MemberRegisterPage";
 import MemberListPage from "../features/members/pages/MemberListPage";
 import MembershipPlansPage from "../features/plans/pages/MembershipPlansPage";
+import MemberProfilePage from "../features/members/pages/MemberProfilePage";
 import DailyPassesPage from "../features/plans/pages/DailyPassesPage";
 import DailyPassPlanPage from "../features/dailyPass/pages/DailyPassPlanPage";
 import SellDailyPassPage from "../features/dailyPass/pages/SellDailyPassPage";
@@ -45,6 +46,7 @@ const pages = {
   "pass-records": DailyPassRecordsPage,
   "member-register": MemberRegisterPage,
   members: MemberListPage,
+  "member-detail": MemberProfilePage,
   plans: MembershipPlansPage,
   "daily-passes": DailyPassesPage,
   "daily-package": DailyPassPlanPage,
@@ -65,6 +67,14 @@ const pages = {
   reports: FinancialReportPage,
   "payment-report": () => <FinancialReportPage paymentsOnly />,
   notifications: NotificationListPage,
+};
+
+const ROUTE_TITLES = {
+  "member-register": "Member Registration",
+  "member-detail": "Member Profile",
+  receipt: "Receipt",
+  "staff-detail": "Staff Details",
+  "payment-report": "Payment Report",
 };
 
 function subscribe(callback) {
@@ -88,7 +98,7 @@ function navigateTo(targetRoute) {
 
 export default function Router() {
   const route = useSyncExternalStore(subscribe, snapshot);
-  const { feature, page, staffId } = resolveAppRoute(route);
+  const { feature, page, staffId,memberId } = resolveAppRoute(route);
   const { storageError } = useData();
   const { user, demoMode, memberPreview, changeMemberPreview } = useAuth();
   if (memberPreview || user?.role === MEMBER_ROLE) {
@@ -102,9 +112,17 @@ export default function Router() {
   }
 
   const Page = demoMode && feature === 'staff' ? LocalStaffPage :
-    page === 'staff-detail' ? StaffDetailsPage : pages[page];
+    page === 'staff-detail' ? StaffDetailsPage : page === "member-detail"
+        ? MemberProfilePage: pages[page];
+    
+  const navTitle = navigation
+    .flatMap((g) => g.items)
+    .find(([id]) => id === feature || id === page)?.[1];
+
   const title =
-    navigation.flatMap((g) => g.items).find(([id]) => id === feature)?.[1] ||
+    navTitle ||
+    ROUTE_TITLES[page] ||
+    ROUTE_TITLES[feature] ||
     "Not found";
 
   return (
@@ -115,8 +133,21 @@ export default function Router() {
         </div>
       )}
       {Page ? (
-        <RequirePermission feature={feature === "receipt" ? "payments" : feature}>
-          <Page key={route} staffId={staffId} onNavigate={navigateTo} />
+        <RequirePermission
+          feature={
+            feature === "receipt"
+              ? "payments"
+              : feature === "member-detail"
+                ? "members"
+                : feature
+          }
+        >
+          <Page
+            key={route}
+            staffId={staffId}
+            memberId={memberId}
+            onNavigate={navigateTo}
+          />
         </RequirePermission>
       ) : (
         <NotFoundPage />

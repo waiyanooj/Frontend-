@@ -4,6 +4,123 @@
   gap: 10px;
 }
 
+.payp-review-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 15px 18px;
+  border: 1px solid var(--accent-border);
+  border-radius: 12px;
+  background: linear-gradient(110deg, var(--accent-soft), var(--panel));
+}
+
+.payp-review-toolbar > div {
+  display: grid;
+  gap: 4px;
+}
+
+.payp-review-toolbar strong {
+  font-size: 13px;
+}
+
+.payp-review-toolbar span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.payp-review-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Segmented pills inside toolbar stay inline instead of grid-stacking */
+.payp-review-actions .payp-segmented {
+  display: inline-flex;
+  flex-wrap: nowrap;
+}
+
+.payp-review-actions .button {
+  padding: 7px 11px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.payp-review-actions .payp-reject-action {
+  color: #ff9ba5;
+}
+
+/* Single-row filter layout so Accountant view doesn't stack awkwardly */
+.payp-filter-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.payp-filter-top .search-box {
+  flex: 1 1 260px;
+  min-width: 220px;
+}
+
+.payp-date-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.payp-date-group .payp-date-input[type='month'] {
+  min-width: 155px;
+}
+
+.payp-verification-note {
+  display: block;
+  max-width: 220px;
+  white-space: normal;
+  line-height: 1.4;
+  color: #e5bd79;
+}
+
+.payp-page td input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.payp-page .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 700px) {
+  .payp-review-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .payp-review-actions {
+    width: 100%;
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .payp-review-actions > .button {
+    width: 100%;
+  }
+}
+
 .payp-page .page-heading h2 {
   font-size: 20px;
   line-height: 1.25;
@@ -475,6 +592,59 @@
   gap: 8px;
   padding-top: 4px;
 }
+.payp-share-wrap {
+  position: relative;
+}
+
+.payp-share-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 1200;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(245, 196, 65, 0.45);
+  background: rgba(18, 19, 24, 0.96);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+}
+
+.payp-share-icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: #ffffff;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.payp-share-icon-btn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+}
+
+.payp-share-icon-btn.is-viber {
+  background: #7360f2;
+}
+
+.payp-share-icon-btn.is-telegram {
+  background: #229ed9;
+}
+
+.payp-share-icon-btn.is-email {
+  background: #d97706;
+}
+
+.payp-share-note {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: #ffe699;
+}
 
 @media (max-width: 640px) {
   .payp-section-head {
@@ -500,4 +670,118 @@
     flex-direction: column;
     align-items: stretch;
   }
+}
+.payp-ref-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.payp-ref-code {
+  font-size: 11.5px;
+  color: #e5e7eb;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.payp-ref-copy {
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f5f5f6;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.payp-proof-thumb {
+  width: 44px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+}
+
+.payp-proof-missing {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: #fde68a;
+  background: rgba(120, 83, 14, 0.28);
+  border: 1px solid rgba(250, 204, 11, 0.35);
+}
+.payp-ref-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.payp-ref-code {
+  font-size: 11.5px;
+  color: #e5e7eb;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.payp-ref-copy {
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f5f5f6;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.payp-proof-thumb {
+  width: 44px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+}
+
+.payp-proof-missing {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: #fde68a;
+  background: rgba(120, 83, 14, 0.28);
+  border: 1px solid rgba(250, 204, 11, 0.35);
+}
+.payp-proof-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.payp-proof-modal__frame {
+  display: flex;
+  justify-content: center;
+  padding: 10px;
+  border-radius: 10px;
+  background: #0d0e12;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.payp-proof-modal__img {
+  max-width: 100%;
+  max-height: 56vh;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.payp-accountant-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.payp-toolbar--embedded {
+  padding: 12px 14px;
+  border-radius: 10px;
 }

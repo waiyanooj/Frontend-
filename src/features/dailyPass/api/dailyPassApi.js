@@ -626,7 +626,6 @@ export async function createDailyPassSale(payload) {
     reference_id: fallbackRecord.reference_id || null,
     payment_proof_url: fallbackRecord.slip_image_preview || null,
     stripe_payment_intent_id: fallbackRecord.stripe_reference || null,
-    currency: payload.plan?.currency || 'MMK',
     status: fallbackRecord.status,
   };
 

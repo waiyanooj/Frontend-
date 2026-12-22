@@ -11,5 +11,13 @@ export function resolveAppRoute(route) {
   }
   const staffDetail = /^staff\/([^/]+)$/.exec(normalizedRoute);
   if (staffDetail) return { feature: 'staff', page: 'staff-detail', staffId: staffDetail[1] };
+  const memberDetail = /^members\/([^/]+)$/.exec(normalizedRoute);
+  if (memberDetail) {
+    return {
+      feature: 'members',
+      page: 'member-detail',
+      memberId: decodeURIComponent(memberDetail[1]),
+    };
+  }
   return { feature: normalizedRoute, page: normalizedRoute };
 }

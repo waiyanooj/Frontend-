@@ -1,6 +1,13 @@
 import Icon from '../../../components/ui/Icon';
-import Badge from '../../../components/ui/Badge';
-import { computeNextSubscriptionPeriod } from '../api/subscriptionsApi';
+import {
+  computeNextSubscriptionPeriod,
+  formatDateOnly,
+} from '../api/subscriptionsApi';
+
+function toSafeNumber(val, fallback = 0) {
+  const num = Number(val);
+  return Number.isFinite(num) ? num : fallback;
+}
 
 function getRowRemainingBalance(row = {}) {
   const candidates = [
@@ -23,22 +30,37 @@ function getRowRemainingBalance(row = {}) {
 }
 
 function hasUnsettledPartialBalance(row = {}) {
-  if (
-    row?.has_partial_payment ||
-    row?.has_unsettled_balance ||
-    row?.is_partial_unsettled
-  ) {
+  const remaining = getRowRemainingBalance(row);
+  if (remaining > 0) {
     return true;
   }
 
   const paymentStatus = String(
     row?.payment_status ?? row?.last_payment_status ?? ''
   ).toLowerCase();
-  if (paymentStatus === 'partial') {
+  if (paymentStatus === 'partial' || paymentStatus === 'pending') {
     return true;
   }
 
-  return getRowRemainingBalance(row) > 0;
+  return Boolean(
+    row?.has_partial_payment ||
+      row?.has_pending_payment ||
+      row?.has_unsettled_balance ||
+      row?.is_partial_unsettled
+  );
+}
+
+function getUpdatedDateLabel(row = {}) {
+  const latestHistoryDate = Array.isArray(row?.renewal_history)
+    ? row.renewal_history[0]?.renewed_at || row.renewal_history[0]?.paid_date
+    : '';
+  const raw =
+    row?.updated_at ||
+    row?.last_renewed_at ||
+    latestHistoryDate ||
+    row?.created_at ||
+    '';
+  return raw ? formatDateOnly(raw) : '—';
 }
 
 export default function SubscriptionTable({
@@ -98,6 +120,10 @@ export default function SubscriptionTable({
               const remainingBalance = getRowRemainingBalance(row);
 
               const currentSubId = String(subId);
+              const memberKey = String(
+                row?.member_id ?? row?.member_code ?? ''
+              ).trim();
+
               const hasSwitchedAway =
                 Boolean(row?.switched_to_subscription_id) ||
                 safeRows.some(
@@ -108,11 +134,30 @@ export default function SubscriptionTable({
                       currentSubId
                 );
 
-              // cancel ဖြစ်ပြီးသား row မှာမှ Plan Switch လုပ်ခွင့်ပေးမယ်
+              const hasPendingSwitchForMember = safeRows.some((other) => {
+                if (other === row) return false;
+                const otherMemberKey = String(
+                  other?.member_id ?? other?.member_code ?? ''
+                ).trim();
+                if (!memberKey || otherMemberKey !== memberKey) return false;
+                const otherSubNum = Number(
+                  other?.subscription_id ?? other?.id ?? 0
+                );
+                const curSubNum = Number(row?.subscription_id ?? row?.id ?? 0);
+                const isNewerRow =
+                  otherSubNum > 0 && curSubNum > 0 && otherSubNum > curSubNum;
+                return isNewerRow && hasUnsettledPartialBalance(other);
+              });
+
+              const isBlockedByOpenSwitch =
+                isUpdateBlockedByPartial || hasPendingSwitchForMember;
+
+              // cancel ဖြစ်ပြီးသား row မှာမှ Plan Switch လုပ်ခွင့်ပေးမယ် (partial/pending switch ရှိရင် ပိတ်မယ်)
               const showChangePlan =
-                typeof row?.can_change_plan === 'boolean'
+                !isBlockedByOpenSwitch &&
+                (typeof row?.can_change_plan === 'boolean'
                   ? row.can_change_plan
-                  : isCanceled && !hasSwitchedAway;
+                  : isCanceled && !hasSwitchedAway);
 
               const memberName = row?.member_name || row?.full_name || '—';
               const memberCode = row?.member_code || '—';
@@ -122,10 +167,29 @@ export default function SubscriptionTable({
               const durationMonths =
                 row?.duration_months ?? row?.duration_months_snapshot ?? 1;
 
+              const memberLinkLabel =
+                memberCode && memberCode !== '—' ? memberCode : 'Member';
+
               const paymentPillLabel =
+                row?.open_balance_receipt_no ||
+                row?.latest_receipt_no ||
                 row?.last_receipt_no ||
+                row?.receipt_no ||
                 row?.subscription_code ||
                 subId;
+
+              const paymentCount = toSafeNumber(
+                row?.payment_count ??
+                  (Array.isArray(row?.payment_history)
+                    ? row.payment_history.length
+                    : 0),
+                0
+              );
+              const openPaymentCount = toSafeNumber(
+                row?.open_payment_count,
+                remainingBalance > 0 ? 1 : 0
+              );
+              const updatedLabel = getUpdatedDateLabel(row);
 
               return (
                 <tr key={`${currentSubId}-${idx}`}>
@@ -143,16 +207,14 @@ export default function SubscriptionTable({
                       <strong className="subp-primary-text">
                         {memberName}
                       </strong>
-                      <small className="subp-sub-text">
-                        {memberCode} · {memberPhone}
-                      </small>
+                      <small className="subp-sub-text">{memberPhone}</small>
                       <button
                         type="button"
                         className="subp-inline-link"
-                        title={`Open member ${memberName}`}
+                        title={`Open member ${memberName} (${memberCode})`}
                         onClick={() => onOpenMember?.(row)}
                       >
-                        <span>Member</span>
+                        <span>{memberLinkLabel}</span>
                         <span className="subp-link-arrow">↗</span>
                       </button>
                     </div>
@@ -160,9 +222,7 @@ export default function SubscriptionTable({
 
                   <td className="subp-cell-plan">
                     <div className="subp-plan-stack">
-                      <strong className="subp-primary-text">
-                        {planName}
-                      </strong>
+                      <strong className="subp-primary-text">{planName}</strong>
                       <small className="subp-sub-text">
                         {durationMonths} mo (30d/mo) ·{' '}
                         <span
@@ -209,15 +269,9 @@ export default function SubscriptionTable({
 
                   <td className="subp-cell-status">
                     <div className="subp-status-stack">
-                      <Badge>{status}</Badge>
-                      {isSwitched && row?.switched_to_subscription_id && (
-                        <small className="subp-sub-text">
-                          → #{row.switched_to_subscription_id}
-                        </small>
-                      )}
                       <select
                         aria-label={`Change status for subscription ${subId}`}
-                        className="subp-status-select"
+                        className={`subp-status-select is-${status}`}
                         value={status}
                         disabled={isTerminalStatus}
                         onChange={(e) => onSelectStatus?.(row, e.target.value)}
@@ -231,19 +285,42 @@ export default function SubscriptionTable({
                           </option>
                         )}
                       </select>
+                      {isSwitched && row?.switched_to_subscription_id ? (
+                        <small className="subp-sub-text">
+                          → #{row.switched_to_subscription_id} · upd{' '}
+                          {updatedLabel}
+                        </small>
+                      ) : (
+                        <small className="subp-sub-text">
+                          upd {updatedLabel}
+                        </small>
+                      )}
                     </div>
                   </td>
 
                   <td className="subp-cell-pay">
-                    <button
-                      type="button"
-                      className="subp-link-pill"
-                      title={`View payments for ${memberName}`}
-                      onClick={() => onOpenPayments?.(row)}
-                    >
-                      <span>{paymentPillLabel}</span>
-                      <span className="subp-link-arrow">↗</span>
-                    </button>
+                    <div className="subp-pay-stack">
+                      <button
+                        type="button"
+                        className="subp-link-pill"
+                        title={`View payments for ${memberName}`}
+                        onClick={() => onOpenPayments?.(row)}
+                      >
+                        <span>{paymentPillLabel}</span>
+                        <span className="subp-link-arrow">↗</span>
+                      </button>
+                      {(remainingBalance > 0 || paymentCount > 1) && (
+                        <small
+                          className={`subp-pay-meta ${
+                            remainingBalance > 0 ? 'is-partial' : ''
+                          }`}
+                        >
+                          {remainingBalance > 0
+                            ? `${openPaymentCount > 1 ? `×${openPaymentCount} ` : ''}due ${remainingBalance.toLocaleString()} MMK`
+                            : `${paymentCount} txns`}
+                        </small>
+                      )}
+                    </div>
                   </td>
 
                   <td className="subp-cell-action">

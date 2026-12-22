@@ -75,15 +75,23 @@ export default function ReceiptPage() {
   );
 
   if (!payment) {
-    return loading ? <p>Loading receipt…</p> : <p role="alert">Receipt not found.</p>;
+    return loading ? (
+      <p>Loading receipt…</p>
+    ) : (
+      <p role="alert">Receipt not found.</p>
+    );
   }
 
   const matchedSubscription = payment.subscription_id
-    ? subscriptions.find((sub) => String(sub?.id) === String(payment.subscription_id))
+    ? subscriptions.find(
+        (sub) => String(sub?.id) === String(payment.subscription_id)
+      )
     : null;
 
   const matchedMember = matchedSubscription?.member_id
-    ? members.find((mem) => String(mem?.id) === String(matchedSubscription.member_id))
+    ? members.find(
+        (mem) => String(mem?.id) === String(matchedSubscription.member_id)
+      )
     : null;
 
   const planOrPassTitle =
@@ -98,6 +106,7 @@ export default function ReceiptPage() {
     matchedMember?.full_name ||
     'Walk-in Guest';
 
+  const promoCode = payment.promo_code || payment.promo_code_snapshot || '';
   const receiptCode = payment.receipt_no || payment.id || payment.payment_id;
   const formattedDate = payment.paid_at
     ? new Date(payment.paid_at).toLocaleString()
@@ -107,19 +116,13 @@ export default function ReceiptPage() {
     window.print();
     if (!payment.receipt_no) return;
     try {
-      const result = await recordReceiptPrintViaApi(payment.receipt_no);
-      const serverCount = Number(
-        result?.print_count ?? result?.receipt?.print_count
-      );
+      await recordReceiptPrintViaApi(payment.receipt_no);
       setPayments((current) =>
         current.map((row) =>
           row.receipt_no === payment.receipt_no
             ? {
                 ...row,
-                receipt_printed: 1,
-                print_count: Number.isFinite(serverCount)
-                  ? serverCount
-                  : Number(row.print_count || 0) + 1,
+                receipt_printed: 1
               }
             : row
         )
@@ -127,7 +130,7 @@ export default function ReceiptPage() {
       setPrintError('');
     } catch (error) {
       setPrintError(
-        `Receipt printed, but the database print count could not be updated: ${
+        `Receipt printed, but the receipt print status could not be updated: ${
           error?.message || 'Unknown error'
         }`
       );
@@ -141,20 +144,20 @@ export default function ReceiptPage() {
         <h2>IRONPULSE FITNESS</h2>
         <p>Receipt: {receiptCode}</p>
         <p>{planOrPassTitle}</p>
+        {promoCode && <p>Promotion: {promoCode}</p>}
         <p>{customerName}</p>
         <p>{formattedDate}</p>
         <h2>{money(payment.amount ?? 0)}</h2>
         <p>
           {payment.payment_method || payment.method || 'Cash'}
-          {payment.mobile_provider
-            ? ` · ${payment.mobile_provider}`
-            : ''}
-          {' · '}
-          {payment.currency || 'MMK'}
+          {payment.mobile_provider ? ` · ${payment.mobile_provider}` : ''}
         </p>
-        <p>Receipt print requests: {payment.print_count || 0}</p>
         {printError && <p role="alert">{printError}</p>}
-        <button type="button" className="button primary" onClick={handlePrintReceipt}>
+        <button
+          type="button"
+          className="button primary"
+          onClick={handlePrintReceipt}
+        >
           Print receipt
         </button>
       </section>

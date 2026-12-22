@@ -1,12 +1,20 @@
 import { useRef, useState } from 'react';
 import Modal from '../../../components/ui/Modal';
 import {
-  ENGLISH_NAME_REGEX,
   MM_PHONE_09_REGEX,
   EMAIL_REGEX,
   MYANMAR_CHAR_REGEX,
   ensureStartsWith09,
 } from '../utils/memberHelpers';
+
+function buildInitialEditForm(member) {
+  return {
+    image: member?.image || member?.photo_url || '',
+    full_name: member?.full_name || '',
+    phone: ensureStartsWith09(member?.phone || '09'),
+    email: member?.email || '',
+  };
+}
 
 export default function MemberEditModal({
   member,
@@ -16,15 +24,26 @@ export default function MemberEditModal({
 }) {
   const fileInputRef = useRef(null);
 
-  const [editForm, setEditForm] = useState(() => ({
-    image: member?.image || '',
-    full_name: member?.full_name || '',
-    phone: ensureStartsWith09(member?.phone || '09'),
-    email: member?.email || '',
-  }));
+  const [editForm, setEditForm] = useState(() => buildInitialEditForm(member));
   const [editError, setEditError] = useState('');
 
   if (!member) return null;
+
+  function handleResetEdits() {
+    setEditForm(buildInitialEditForm(member));
+    setEditError('');
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  }
+
+  function handleRemovePhoto() {
+    setEditForm((prev) => ({ ...prev, image: '' }));
+    setEditError('');
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  }
 
   function handlePhotoFileChange(e) {
     const file = e.target.files?.[0];
@@ -61,13 +80,6 @@ export default function MemberEditModal({
 
     if (!cleanName) {
       setEditError('Full name is required.');
-      return;
-    }
-    if (
-      MYANMAR_CHAR_REGEX.test(cleanName) ||
-      !ENGLISH_NAME_REGEX.test(cleanName)
-    ) {
-      setEditError('Full name must be in English.');
       return;
     }
 
@@ -114,6 +126,7 @@ export default function MemberEditModal({
       ...member,
       ...(resolvedId != null ? { id: resolvedId, member_id: resolvedId } : {}),
       image: cleanImage,
+      photo_url: cleanImage,
       full_name: cleanName,
       phone: rawPhone,
       email: cleanEmail,
@@ -129,10 +142,39 @@ export default function MemberEditModal({
   return (
     <Modal title="Edit Member Information" onClose={onClose}>
       <form className="record-form mlp-edit-form" onSubmit={handleSubmit}>
-        <div className="mlp-reg-photo-card">
-          <div className="mlp-reg-photo-thumb">
+        <div
+          className="mlp-reg-photo-card"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '14px',
+            padding: '12px',
+            borderRadius: '12px',
+          }}
+        >
+          <div
+            className="mlp-reg-photo-thumb"
+            style={{
+              width: '76px',
+              height: '76px',
+              minWidth: '76px',
+              maxWidth: '76px',
+              borderRadius: '50%',
+              overflow: 'hidden',
+              flexShrink: 0,
+            }}
+          >
             {editForm.image ? (
-              <img src={editForm.image} alt={editForm.full_name || 'Member'} />
+              <img
+                src={editForm.image}
+                alt={editForm.full_name || 'Member'}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                  display: 'block',
+                }}
+              />
             ) : (
               <div className="mlp-reg-default-avatar" aria-hidden="true">
                 <span className="mlp-reg-avatar-head" />
@@ -141,12 +183,23 @@ export default function MemberEditModal({
             )}
           </div>
 
-          <div className="mlp-reg-photo-info">
+          <div
+            className="mlp-reg-photo-info"
+            style={{ minWidth: 0, flex: 1 }}
+          >
             <strong>Member Photo</strong>
             <p className="mlp-reg-photo-hint">
               Choose an image file. Remove or replace anytime before saving.
             </p>
-            <div className="mlp-reg-photo-btns">
+            <div
+              className="mlp-reg-photo-btns"
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '8px',
+                marginTop: '8px',
+              }}
+            >
               <input
                 ref={fileInputRef}
                 type="file"
@@ -164,7 +217,7 @@ export default function MemberEditModal({
               <button
                 type="button"
                 className="button secondary mlp-photo-btn"
-                onClick={() => setEditForm((prev) => ({ ...prev, image: '' }))}
+                onClick={handleRemovePhoto}
               >
                 Remove Photo
               </button>
@@ -217,10 +270,24 @@ export default function MemberEditModal({
 
         {editError && <p className="alert">{editError}</p>}
 
-        <div className="form-actions">
-          <button type="button" className="button secondary" onClick={onClose}>
-            Cancel
+        <div
+          className="form-actions"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+          }}
+        >
+          <button
+            type="button"
+            className="button secondary"
+            onClick={handleResetEdits}
+            title="Revert edits back to original member values"
+          >
+            ↻ Refresh
           </button>
+
           <button type="submit" className="button primary">
             Save Changes
           </button>

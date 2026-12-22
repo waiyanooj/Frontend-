@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useData } from '../../../lib/useData';
+import { useAuth } from '../../auth/hooks/useAuth';
 import money from '../../../utils/formatCurrency';
 import Icon from '../../../components/ui/Icon';
+import Modal from '../../../components/ui/Modal';
 import {
   PAYMENT_METHODS,
   buildReceiptText,
@@ -21,11 +23,13 @@ import '../../dailyPass/pages/DailyPass.css';
 import './PaymentListPage.css';
 
 const EM_DASH = '\u2014';
-
 const API_BASE =
   (typeof import.meta !== 'undefined' &&
     (import.meta.env?.VITE_API_URL || import.meta.env?.VITE_API_BASE_URL)) ||
   '/api';
+const VERIFICATION_API_BASE =
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_VERIFICATION_API_BASE_URL) ||
+  `${API_BASE}/verifications`;
 
 function getTodayISO() {
   const now = new Date();
@@ -33,6 +37,10 @@ function getTodayISO() {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function getCurrentMonthISO() {
+  return getTodayISO().slice(0, 7);
 }
 
 function getPaymentRowKey(row) {
@@ -94,7 +102,6 @@ function mapDailyPassToPaymentRaw(dp, idx) {
     dp?.remaining_amount != null
       ? Number(dp.remaining_amount)
       : Math.max(0, Math.max(0, baseAmount - discountAmount) - paidAmount);
-
   const rawDateStr = String(
     dp?.joinedDate ||
       dp?.paid_date ||
@@ -105,9 +112,7 @@ function mapDailyPassToPaymentRaw(dp, idx) {
   ).trim();
   const isoMatch = rawDateStr.match(/\d{4}-\d{2}-\d{2}/);
   const paidDate = isoMatch ? isoMatch[0] : getTodayISO();
-
   const receiptNo = String(dp?.receipt_no || dp?.passCode || EM_DASH).trim();
-
   const rawMethod = String(dp?.payment_method || 'cash')
     .trim()
     .toLowerCase();
@@ -164,17 +169,41 @@ function mapDailyPassToPaymentRaw(dp, idx) {
     receipt_printed: Number(
       dp?.receipt_printed ?? dp?.payment?.receipt_printed ?? 0
     ),
-    print_count: Number(dp?.print_count ?? dp?.payment?.print_count ?? 0),
     status: dp?.status,
     payment_history: Array.isArray(dp?.payment_history)
       ? dp.payment_history
       : [],
+    created_by_user_id:
+      dp?.created_by_user_id ?? dp?.payment?.created_by_user_id ?? null,
+    created_by_name:
+      dp?.created_by_name ?? dp?.payment?.created_by_name ?? null,
+    created_by_role:
+      dp?.created_by_role ?? dp?.payment?.created_by_role ?? null,
+    verified_by_user_id:
+      dp?.verified_by_user_id ?? dp?.payment?.verified_by_user_id ?? null,
+    verified_by_name:
+      dp?.verified_by_name ?? dp?.payment?.verified_by_name ?? null,
+    verified_by_role:
+      dp?.verified_by_role ?? dp?.payment?.verified_by_role ?? null,
+    verified_at: dp?.verified_at ?? dp?.payment?.verified_at ?? null,
+    rejected_by_name: dp?.rejected_by_name ?? dp?.payment?.rejected_by_name ?? null,
+    rejected_by_user_id: dp?.rejected_by_user_id ?? dp?.payment?.rejected_by_user_id ?? null,
+    rejected_at: dp?.rejected_at ?? dp?.payment?.rejected_at ?? null,
+    verification_status:
+      dp?.verification_status ?? dp?.payment?.verification_status ?? null,
+    verification_note:
+      dp?.verification_note ?? dp?.payment?.verification_note ?? null,
   };
 }
 
 export default function PaymentListPage({ onNavigate }) {
   const { save } = useData();
+  const { user } = useAuth();
   const today = useMemo(() => getTodayISO(), []);
+  const currentMonth = useMemo(() => getCurrentMonthISO(), []);
+  const userRole = String(user?.role || '').trim().toLowerCase();
+  const isAdmin = userRole === 'admin';
+  const isAccountant = userRole === 'accountant';
 
   const [apiPayments, setApiPayments] = useState(null);
   const [apiDailyPasses, setApiDailyPasses] = useState(null);
@@ -187,22 +216,33 @@ export default function PaymentListPage({ onNavigate }) {
   const members = apiMembers ?? [];
 
   const [activeTab, setActiveTab] = useState('membership');
+  const [reviewScope, setReviewScope] = useState('needs_review'); // 'needs_review' | 'verified' | 'all'
   const [billingFilter, setBillingFilter] = useState('ALL');
   const [selectedDate, setSelectedDate] = useState('');
+  const [monthFilter, setMonthFilter] = useState('');
   const [promoFilter, setPromoFilter] = useState('ALL');
   const [methodFilter, setMethodFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [verificationFilter, setVerificationFilter] = useState('All');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);
   const [notice, setNotice] = useState('');
   const [printedOverrides, setPrintedOverrides] = useState({});
+  const [verificationBusy, setVerificationBusy] = useState(false);
+  const [selectedVerificationIds, setSelectedVerificationIds] = useState([]);
 
   const syncPaymentsFromBackend = useCallback(async () => {
     setLoadingSync(true);
     setSyncError('');
     try {
+      const paymentsUrl = isAccountant
+        ? reviewScope === 'needs_review'
+          ? `${VERIFICATION_API_BASE}/queue?verification_status=pending,flagged&include_settlements=true&page=1&limit=100`
+          : `${API_BASE}/payments?limit=200`
+        : `${API_BASE}/payments`;
+
       const endpoints = [
-        ['Payments', `${API_BASE}/payments`, ['payments']],
+        ['Payments', paymentsUrl, ['payments']],
         [
           'Daily Pass payments',
           `${API_BASE}/payments?payment_type=daily`,
@@ -211,9 +251,11 @@ export default function PaymentListPage({ onNavigate }) {
         ['Members', `${API_BASE}/members`, ['members']],
         ['Subscriptions', `${API_BASE}/subscriptions`, ['subscriptions']],
       ];
+
       const results = await Promise.allSettled(
         endpoints.map(([, url]) => authenticatedFetch(url))
       );
+
       const errors = [];
       const readSettledList = async (result, [label, , keys]) => {
         if (result.status === 'rejected') {
@@ -241,11 +283,13 @@ export default function PaymentListPage({ onNavigate }) {
           return null;
         }
       };
+
       const [payments, dailyPasses, members, subscriptions] = await Promise.all(
         results.map((result, index) =>
           readSettledList(result, endpoints[index])
         )
       );
+
       if (Array.isArray(payments)) setApiPayments(payments);
       if (Array.isArray(dailyPasses)) setApiDailyPasses(dailyPasses);
       if (Array.isArray(members)) setApiMembers(members);
@@ -258,28 +302,29 @@ export default function PaymentListPage({ onNavigate }) {
     } finally {
       setLoadingSync(false);
     }
-  }, []);
+  }, [isAccountant, reviewScope]);
 
   useEffect(() => {
     syncPaymentsFromBackend();
   }, [syncPaymentsFromBackend]);
 
   const isPromoMode = promoFilter !== 'ALL';
-
   const hasActiveFilters =
     Boolean(query.trim()) ||
     selectedDate !== '' ||
+    monthFilter !== '' ||
     billingFilter !== 'ALL' ||
     promoFilter !== 'ALL' ||
     methodFilter !== 'All' ||
-    statusFilter !== 'All';
+    statusFilter !== 'All' ||
+    verificationFilter !== 'All' ||
+    (isAccountant && reviewScope !== 'needs_review');
 
   useEffect(() => {
     try {
       if (typeof sessionStorage === 'undefined') return;
       const presetTab = sessionStorage.getItem('payments_preset_tab');
       const presetQuery = sessionStorage.getItem('payments_preset_query');
-
       if (presetTab || presetQuery) {
         if (
           presetTab === 'membership' ||
@@ -291,6 +336,7 @@ export default function PaymentListPage({ onNavigate }) {
         if (presetQuery) {
           setQuery(presetQuery);
           setSelectedDate('');
+          setMonthFilter('');
           setPromoFilter('ALL');
         }
         sessionStorage.removeItem('payments_preset_tab');
@@ -342,13 +388,28 @@ export default function PaymentListPage({ onNavigate }) {
         unkeyedRows.push(row);
         continue;
       }
-      combinedByKey.set(key, {
-        ...(combinedByKey.get(key) || {}),
+      const existing = combinedByKey.get(key) || {};
+      const merged = {
+        ...existing,
         ...row,
-      });
+      };
+      const explicitPaid =
+        row?.paid_amount_snapshot ??
+        row?.paid_amount ??
+        existing?.paid_amount_snapshot ??
+        existing?.paid_amount ??
+        null;
+      if (explicitPaid != null && explicitPaid !== '') {
+        const numPaid = Number(explicitPaid);
+        if (Number.isFinite(numPaid)) {
+          merged.paid_amount = numPaid;
+          merged.paid_amount_snapshot = numPaid;
+        }
+      }
+      combinedByKey.set(key, merged);
     }
-    const combined = [...combinedByKey.values(), ...unkeyedRows];
 
+    const combined = [...combinedByKey.values(), ...unkeyedRows];
     return combined.map((p, idx) => {
       const normalized = normalizePaymentRecord(
         p,
@@ -362,7 +423,7 @@ export default function PaymentListPage({ onNavigate }) {
       return {
         ...normalized,
         receipt_printed: override.receipt_printed,
-        print_count: override.print_count,
+        print_count: override.print_count ?? normalized.print_count,
       };
     });
   }, [
@@ -373,6 +434,30 @@ export default function PaymentListPage({ onNavigate }) {
     subscriptionMap,
     printedOverrides,
   ]);
+
+  const accountantSummary = useMemo(() => {
+    const needsReview = allPayments.filter((item) =>
+      ['pending', 'flagged'].includes(
+        String(item.verification_status || 'pending').toLowerCase()
+      )
+    );
+    const verifiedMonth = allPayments.filter((item) => {
+      const vStatus = String(item.verification_status || '').toLowerCase();
+      const isVer = vStatus === 'verified' || vStatus === 'approved';
+      if (!isVer) return false;
+      const targetMonth = monthFilter || currentMonth;
+      return String(item.paid_date || '').startsWith(targetMonth);
+    });
+    const verifiedMonthTotal = verifiedMonth.reduce(
+      (sum, item) => sum + Number(item.paid_amount ?? item.amount ?? 0),
+      0
+    );
+    return {
+      needsReviewCount: needsReview.length,
+      verifiedMonthCount: verifiedMonth.length,
+      verifiedMonthTotal,
+    };
+  }, [allPayments, monthFilter, currentMonth]);
 
   const promoOptions = useMemo(() => {
     const set = new Set();
@@ -388,44 +473,88 @@ export default function PaymentListPage({ onNavigate }) {
       if (isPromoMode) {
         return String(p.promo_code || '').trim() === promoFilter;
       }
-      return !selectedDate || p.paid_date === selectedDate;
+      if (selectedDate && p.paid_date !== selectedDate) return false;
+      if (
+        !selectedDate &&
+        monthFilter &&
+        !String(p.paid_date || '').startsWith(monthFilter)
+      ) {
+        return false;
+      }
+      return true;
     });
-
     return {
       all: base.length,
       oneTime: base.filter((p) => p.billing_mode !== 'auto_recurring').length,
       autoRecurring: base.filter((p) => p.billing_mode === 'auto_recurring')
         .length,
     };
-  }, [allPayments, isPromoMode, promoFilter, selectedDate]);
+  }, [allPayments, isPromoMode, promoFilter, selectedDate, monthFilter]);
+
+  const matchesAccountantScope = useCallback(
+    (item) => {
+      if (!isAccountant) return true;
+      const vStatus = String(item.verification_status || 'pending').toLowerCase();
+      if (reviewScope === 'needs_review') {
+        return vStatus === 'pending' || vStatus === 'flagged';
+      }
+      if (reviewScope === 'verified') {
+        return vStatus === 'verified' || vStatus === 'approved';
+      }
+      return true;
+    },
+    [isAccountant, reviewScope]
+  );
 
   const tabPayments = useMemo(() => {
     const qRaw = query.trim().toLowerCase();
     const qEng = toEnglishDigits(qRaw);
+    const sourcePayments = allPayments.filter(matchesAccountantScope);
 
-    return allPayments.filter((item) => {
-      if (item.payment_type !== activeTab) return false;
+    return sourcePayments.filter((item) => {
+      const paymentTypeMatches =
+        item.payment_type === activeTab ||
+        (activeTab === 'membership' &&
+          (isAdmin || isAccountant) &&
+          item.payment_type === 'registration');
+      if (!paymentTypeMatches) return false;
+
+      if (
+        isAdmin &&
+        verificationFilter !== 'All' &&
+        String(item.verification_status || 'pending').toLowerCase() !==
+          verificationFilter
+      ) {
+        return false;
+      }
+
       if (isPromoMode) {
         if (String(item.promo_code || '').trim() !== promoFilter) return false;
       } else {
         if (selectedDate && item.paid_date !== selectedDate) return false;
+        if (
+          !selectedDate &&
+          monthFilter &&
+          !String(item.paid_date || '').startsWith(monthFilter)
+        ) {
+          return false;
+        }
       }
 
-      if (activeTab === 'membership' && billingFilter !== 'ALL') {
+      if (!isAccountant && activeTab === 'membership' && billingFilter !== 'ALL') {
         if (item.billing_mode !== billingFilter) return false;
       }
-
       if (methodFilter !== 'All' && item.payment_method !== methodFilter) {
         return false;
       }
       if (
+        !isAccountant &&
         statusFilter !== 'All' &&
         item.status !== statusFilter.toLowerCase()
       ) {
         return false;
       }
       if (!qRaw) return true;
-
       return [
         item.payment_id,
         item.receipt_no,
@@ -447,6 +576,14 @@ export default function PaymentListPage({ onNavigate }) {
         item.stripe_payment_intent_id,
         item.paid_date,
         item.status,
+        ...(isAdmin || isAccountant
+          ? [
+              item.created_by_name,
+              item.created_by_role,
+              item.verified_by_name,
+              item.verification_status,
+            ]
+          : []),
       ]
         .filter(Boolean)
         .some((v) => {
@@ -456,36 +593,145 @@ export default function PaymentListPage({ onNavigate }) {
     });
   }, [
     allPayments,
+    matchesAccountantScope,
     isPromoMode,
     promoFilter,
     activeTab,
     billingFilter,
     selectedDate,
+    monthFilter,
     methodFilter,
     statusFilter,
+    verificationFilter,
     query,
+    isAdmin,
+    isAccountant,
   ]);
 
   const tabCounts = useMemo(() => {
+    const sourcePayments = allPayments.filter(matchesAccountantScope);
     const dateFiltered = isPromoMode
-      ? allPayments
-      : allPayments.filter((p) => !selectedDate || p.paid_date === selectedDate);
+      ? sourcePayments
+      : sourcePayments.filter((p) => {
+          if (selectedDate && p.paid_date !== selectedDate) return false;
+          if (
+            !selectedDate &&
+            monthFilter &&
+            !String(p.paid_date || '').startsWith(monthFilter)
+          ) {
+            return false;
+          }
+          return true;
+        });
     return {
-      membership: dateFiltered.filter((p) => p.payment_type === 'membership')
-        .length,
+      membership: dateFiltered.filter(
+        (p) =>
+          p.payment_type === 'membership' ||
+          ((isAdmin || isAccountant) && p.payment_type === 'registration')
+      ).length,
       daily: dateFiltered.filter((p) => p.payment_type === 'daily').length,
       class: dateFiltered.filter((p) => p.payment_type === 'class').length,
     };
-  }, [allPayments, isPromoMode, selectedDate]);
+  }, [
+    allPayments,
+    matchesAccountantScope,
+    isPromoMode,
+    selectedDate,
+    monthFilter,
+    isAdmin,
+    isAccountant,
+  ]);
+
+  async function submitVerificationAction(paymentId, action, note) {
+    setVerificationBusy(true);
+    setNotice('');
+    try {
+      const response = await authenticatedFetch(
+        `${VERIFICATION_API_BASE}/payments/${encodeURIComponent(paymentId)}/${action}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Protection': '1' },
+          ...(note ? { body: JSON.stringify({ verification_note: note }) } : {}),
+        }
+      );
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(
+          body?.error?.message || body?.message || `Request failed (${response.status})`
+        );
+      }
+      setSelectedVerificationIds((current) =>
+        current.filter((id) => id !== String(paymentId))
+      );
+      setNotice(
+        `Payment ${action === 'verify' ? 'verified' : action === 'reject' ? 'rejected' : 'flagged'} successfully.`
+      );
+      await syncPaymentsFromBackend();
+    } catch (error) {
+      setNotice(error?.message || 'Could not update payment verification.');
+    } finally {
+      setVerificationBusy(false);
+    }
+  }
+
+  async function bulkVerifySelected() {
+    if (!selectedVerificationIds.length) return;
+    setVerificationBusy(true);
+    setNotice('');
+    try {
+      const response = await authenticatedFetch(
+        `${VERIFICATION_API_BASE}/payments/bulk-verify`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Protection': '1' },
+          body: JSON.stringify({ payment_ids: selectedVerificationIds }),
+        }
+      );
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(
+          body?.error?.message || body?.message || `Request failed (${response.status})`
+        );
+      }
+      setSelectedVerificationIds([]);
+      const results = body?.data?.results || body?.results || [];
+      const skipped = Array.isArray(results)
+        ? results.filter(
+            (result) =>
+              String(result.status || result.result || '').includes('skipped') ||
+              String(result.status || result.result || '').includes('not_found')
+          ).length
+        : 0;
+      setNotice(
+        `Bulk verification completed${skipped ? ` · ${skipped} item(s) need another look` : ''}.`
+      );
+      await syncPaymentsFromBackend();
+    } catch (error) {
+      setNotice(error?.message || 'Could not bulk verify payments.');
+    } finally {
+      setVerificationBusy(false);
+    }
+  }
 
   function handleResetFilters() {
     setActiveTab('membership');
+    setReviewScope('needs_review');
     setQuery('');
     setSelectedDate('');
+    setMonthFilter('');
     setBillingFilter('ALL');
     setPromoFilter('ALL');
     setMethodFilter('All');
     setStatusFilter('All');
+    setVerificationFilter('All');
+  }
+
+  function handleScopeChange(nextScope) {
+    setReviewScope(nextScope);
+    setSelectedVerificationIds([]);
+    if (nextScope !== 'needs_review') {
+      setSelectedDate('');
+    }
   }
 
   function navigateToRoute(routeName, hashPath) {
@@ -504,9 +750,7 @@ export default function PaymentListPage({ onNavigate }) {
       );
       return;
     }
-
     if (!canManualSettleRow(row, allPayments)) return;
-
     const outstandingBalance = getOutstandingBalance(row, allPayments);
     const effectiveDue =
       outstandingBalance ??
@@ -515,7 +759,6 @@ export default function PaymentListPage({ onNavigate }) {
         Number(row.net_payable || 0) - Number(row.paid_amount || 0)
       );
     if (effectiveDue <= 0) return;
-
     const rowMember =
       members.find((member) => {
         const memberIds = [member.member_id, member.id, member.member_code]
@@ -534,13 +777,11 @@ export default function PaymentListPage({ onNavigate }) {
               ))
         );
       }) || null;
-
     const pendingReg =
       parsePendingReg(row.pending_registration) ||
       parsePendingReg(row.pendingRegistration) ||
       parsePendingReg(row.pending_registration_data) ||
       null;
-
     try {
       if (typeof window !== 'undefined' && window.sessionStorage) {
         window.sessionStorage.setItem(
@@ -621,7 +862,6 @@ export default function PaymentListPage({ onNavigate }) {
     } catch {
       // Ignore storage errors
     }
-
     navigateToRoute('member-register', '#/member-register');
   }
 
@@ -697,6 +937,7 @@ export default function PaymentListPage({ onNavigate }) {
   function handlePromoChange(value) {
     setPromoFilter(value);
     setSelectedDate('');
+    setMonthFilter('');
   }
 
   function handleDateChange(value) {
@@ -704,10 +945,18 @@ export default function PaymentListPage({ onNavigate }) {
       setPromoFilter('ALL');
     }
     setSelectedDate(value);
+    if (value) setMonthFilter('');
+  }
+
+  function handleMonthChange(value) {
+    if (promoFilter !== 'ALL') {
+      setPromoFilter('ALL');
+    }
+    setMonthFilter(value);
+    if (value) setSelectedDate('');
   }
 
   function handlePrintReceipt(item) {
-    let nextCount = Math.max(1, Number(item.print_count) || 0);
     const pid = getPaymentRowKey(item);
     const receiptKey = item.receipt_no || pid;
     if (
@@ -715,19 +964,15 @@ export default function PaymentListPage({ onNavigate }) {
       receiptKey &&
       receiptKey !== EM_DASH
     ) {
-      const localRecord = recordDailyPassSlipPrint(String(receiptKey));
-      if (localRecord) {
-        nextCount = Math.max(nextCount, Number(localRecord.print_count) || 0);
-      }
+      recordDailyPassSlipPrint(String(receiptKey));
     }
-
+    const nextCount = Number(item?.print_count || 0) + 1;
     const updatePrintedState = (printCount) => {
       const updated = {
         ...item,
         receipt_printed: 1,
         print_count: printCount,
       };
-
       setPrintedOverrides((prev) => ({
         ...prev,
         [pid]: {
@@ -737,7 +982,6 @@ export default function PaymentListPage({ onNavigate }) {
       }));
       setSelected(updated);
     };
-
     updatePrintedState(nextCount);
     if (typeof save === 'function') {
       save('payments', {
@@ -746,7 +990,7 @@ export default function PaymentListPage({ onNavigate }) {
         print_count: nextCount,
       });
     }
-    setNotice(`Receipt ${item.receipt_no} slip printed (${nextCount}x).`);
+    setNotice(`Receipt ${item.receipt_no} slip printed.`);
   }
 
   async function handleShareReceipt(item) {
@@ -763,7 +1007,6 @@ export default function PaymentListPage({ onNavigate }) {
     } catch (err) {
       if (err?.name === 'AbortError') return;
     }
-
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(receiptText);
@@ -773,10 +1016,113 @@ export default function PaymentListPage({ onNavigate }) {
     } catch {
       // Fallback below
     }
-
     setNotice(
       `Receipt ready: ${item.receipt_no} · ${money(item.paid_amount)}`
     );
+  }
+
+  const [proofPreviewRow, setProofPreviewRow] = useState(null);
+
+  function getProofPreviewUrl(row) {
+    return (
+      row?.payment_proof_url ||
+      row?.paymentProofUrl ||
+      row?.slip_image_preview ||
+      row?.payment?.payment_proof_url ||
+      ''
+    );
+  }
+
+  function escapeHtmlAttr(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  async function openProofInNewTab(proofUrl) {
+    if (!proofUrl) return;
+    if (!proofUrl.startsWith('data:')) {
+      window.open(proofUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    const win = window.open('', '_blank');
+    if (!win) return;
+    try {
+      const res = await fetch(proofUrl);
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const safeBlobUrl = escapeHtmlAttr(blobUrl);
+      win.document.open();
+      win.document.write(`
+        <!doctype html>
+        <html>
+          <head>
+            <meta charset="utf-8" />
+            <title>Payment Proof Preview</title>
+            <style>
+              html, body {
+                margin: 0;
+                height: 100%;
+                background: #0d0e12;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+              }
+              img {
+                max-width: 100%;
+                max-height: 100%;
+                object-fit: contain;
+              }
+              .close-btn {
+                position: fixed;
+                top: 12px;
+                right: 12px;
+                width: 30px;
+                height: 30px;
+                padding: 0;
+                border-radius: 8px;
+                border: 1px solid rgba(255, 255, 255, 0.16);
+                background: rgba(15, 17, 23, 0.85);
+                color: #f3f4f6;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                line-height: 1;
+              }
+              .close-btn:hover {
+                background: rgba(255, 255, 255, 0.14);
+                color: #ffffff;
+              }
+            </style>
+          </head>
+          <body>
+            <button type="button" class="close-btn" id="closeProofBtn" aria-label="Close" title="Close (Esc)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <path d="M18 6L6 18M6 6l12 12" />
+              </svg>
+            </button>
+            <img src="${safeBlobUrl}" alt="Payment proof" />
+            <script>
+              const closeViewer = () => window.close();
+              document.getElementById('closeProofBtn')?.addEventListener('click', closeViewer);
+              window.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') closeViewer();
+              });
+            </script>
+          </body>
+        </html>
+      `);
+      win.document.close();
+      win.addEventListener('beforeunload', () => URL.revokeObjectURL(blobUrl), {
+        once: true,
+      });
+    } catch {
+      win.close();
+    }
   }
 
   return (
@@ -785,13 +1131,21 @@ export default function PaymentListPage({ onNavigate }) {
         <div>
           <h2>Payments</h2>
           <p className="muted">
-            {isPromoMode
-              ? `Promotion: ${promoFilter} (All Dates)`
-              : selectedDate === today
-                ? `Today (${today}) · Membership · Daily Pass · Class`
-                : selectedDate
-                  ? `Date: ${selectedDate} · Membership · Daily Pass · Class`
-                  : 'All Dates · Membership · Daily Pass · Class'}
+            {isAccountant
+              ? reviewScope === 'needs_review'
+                ? 'Accountant review queue · Pending and flagged payments'
+                : reviewScope === 'verified'
+                  ? `Verified payments · ${monthFilter || currentMonth} audit & reconciliation`
+                  : `All payments ledger · ${monthFilter || 'All months'} reconciliation`
+              : isAdmin
+                ? 'Read-only payment ledger · Verification audit'
+                : isPromoMode
+                  ? `Promotion: ${promoFilter} (All Dates)`
+                  : selectedDate === today
+                    ? `Today (${today}) · Membership · Daily Pass · Class`
+                    : selectedDate
+                      ? `Date: ${selectedDate} · Membership · Daily Pass · Class`
+                      : 'All Dates · Membership · Daily Pass · Class'}
             {loadingSync ? ' · Syncing…' : ''}
           </p>
         </div>
@@ -856,150 +1210,363 @@ export default function PaymentListPage({ onNavigate }) {
         </div>
       )}
 
-      <div className="payp-filter-card" aria-label="Payment filters">
-        <div className="payp-filter-top">
-          <div className="search-box">
-            <Icon name="search" size={16} />
-            <input
-              type="text"
-              aria-label="Search payments"
-              placeholder="Search receipt, name, phone, member code, promo…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </div>
-
-          <div className="payp-date-group">
-            <input
-              type="date"
-              className="payp-date-input"
-              aria-label="Filter by payment date"
-              disabled={isPromoMode}
-              value={selectedDate}
-              onChange={(e) => handleDateChange(e.target.value)}
-            />
-
-            {!isPromoMode && selectedDate !== today && (
+      {isAccountant ? (
+        <div
+          className="payp-filter-card payp-accountant-card"
+          aria-label="Accountant verification and filters"
+        >
+          <div className="payp-review-toolbar payp-toolbar--embedded">
+            <div className="payp-review-summary">
+              <strong>{accountantSummary.needsReviewCount} items need review</strong>
+              <span className="muted">
+                {' '}
+                · Verified ({monthFilter || currentMonth}): {accountantSummary.verifiedMonthCount} ({money(accountantSummary.verifiedMonthTotal)})
+              </span>
+            </div>
+            <div className="payp-review-actions">
+              <div className="payp-segmented" role="group" aria-label="Accountant review scope">
+                <button
+                  type="button"
+                  className={`payp-seg-btn ${reviewScope === 'needs_review' ? 'is-active' : ''}`}
+                  onClick={() => handleScopeChange('needs_review')}
+                >
+                  Needs Review
+                </button>
+                <button
+                  type="button"
+                  className={`payp-seg-btn ${reviewScope === 'verified' ? 'is-active' : ''}`}
+                  onClick={() => handleScopeChange('verified')}
+                >
+                  Verified
+                </button>
+                <button
+                  type="button"
+                  className={`payp-seg-btn ${reviewScope === 'all' ? 'is-active' : ''}`}
+                  onClick={() => handleScopeChange('all')}
+                >
+                  All Ledger
+                </button>
+              </div>
               <button
                 type="button"
-                className="button secondary"
-                onClick={() => setSelectedDate(today)}
+                className="button primary"
+                disabled={verificationBusy || !selectedVerificationIds.length}
+                onClick={bulkVerifySelected}
               >
-                Today
+                Verify selected ({selectedVerificationIds.length})
               </button>
-            )}
-
-            {!isPromoMode && selectedDate !== '' && (
-              <button
-                type="button"
-                className="button secondary"
-                onClick={() => setSelectedDate('')}
-              >
-                All Dates
-              </button>
-            )}
+            </div>
           </div>
-        </div>
 
-        <div className="payp-filter-bottom">
-          <div className="payp-select-group">
-            {activeTab === 'membership' && (
+          <div className="payp-filter-top">
+            <div className="search-box">
+              <Icon name="search" size={16} />
+              <input
+                type="text"
+                aria-label="Search payments"
+                placeholder="Search receipt, name, phone, member code, promo…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+
+            <div className="payp-date-group">
+              <input
+                type="month"
+                className="payp-date-input"
+                aria-label="Filter by reconciliation month"
+                disabled={isPromoMode}
+                value={monthFilter}
+                onChange={(e) => handleMonthChange(e.target.value)}
+              />
               <select
                 className="payp-select"
-                aria-label="Filter membership billing type"
-                value={billingFilter}
-                onChange={(e) => setBillingFilter(e.target.value)}
+                aria-label="Filter payment method"
+                value={methodFilter}
+                onChange={(e) => setMethodFilter(e.target.value)}
               >
-                <option value="ALL">
-                  All Membership ({membershipBillingCounts.all})
-                </option>
-                <option value="one_time">
-                  One-Time ({membershipBillingCounts.oneTime})
-                </option>
-                <option value="auto_recurring">
-                  Auto-Recurring ({membershipBillingCounts.autoRecurring})
-                </option>
+                <option value="All">All Methods</option>
+                {PAYMENT_METHODS.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
               </select>
-            )}
-
-            <select
-              className="payp-select"
-              aria-label="Filter by promotion code"
-              value={promoFilter}
-              onChange={(e) => handlePromoChange(e.target.value)}
-            >
-              <option value="ALL">All Promotions</option>
-              {promoOptions.map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </select>
-
-            <select
-              className="payp-select"
-              aria-label="Filter payment method"
-              value={methodFilter}
-              onChange={(e) => setMethodFilter(e.target.value)}
-            >
-              <option value="All">All Methods</option>
-              {PAYMENT_METHODS.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-
-            <select
-              className="payp-select"
-              aria-label="Filter payment status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              <option value="All">All Status</option>
-              <option value="paid">paid</option>
-              <option value="partial">partial</option>
-              <option value="pending">pending</option>
-              <option value="failed">failed</option>
-              <option value="refunded">refunded</option>
-            </select>
+              {!isPromoMode && (selectedDate !== '' || monthFilter !== '') && (
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => {
+                    setSelectedDate('');
+                    setMonthFilter('');
+                  }}
+                >
+                  All Dates
+                </button>
+              )}
+              <button
+                type="button"
+                className={`dp-filter-reset-btn ${hasActiveFilters ? 'is-dirty' : ''}`}
+                onClick={handleResetFilters}
+                title="Reset all payment filters"
+                aria-label="Reset all payment filters"
+              >
+                <span className="dp-reset-icon" aria-hidden="true">
+                  ↻
+                </span>
+                <span>Reset</span>
+              </button>
+            </div>
           </div>
-
-          <button
-            type="button"
-            className={`dp-filter-reset-btn ${hasActiveFilters ? 'is-dirty' : ''}`}
-            onClick={handleResetFilters}
-            title="Reset all payment filters"
-            aria-label="Reset all payment filters"
-          >
-            <span className="dp-reset-icon" aria-hidden="true">
-              ↻
-            </span>
-            <span>Reset</span>
-          </button>
         </div>
-      </div>
+      ) : (
+        <div className="payp-filter-card" aria-label="Payment filters">
+          <div className="payp-filter-top">
+            <div className="search-box">
+              <Icon name="search" size={16} />
+              <input
+                type="text"
+                aria-label="Search payments"
+                placeholder="Search receipt, name, phone, member code, promo…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+
+            <div className="payp-date-group">
+              <input
+                type="date"
+                className="payp-date-input"
+                aria-label="Filter by payment date"
+                disabled={isPromoMode}
+                value={selectedDate}
+                onChange={(e) => handleDateChange(e.target.value)}
+              />
+              <input
+                type="month"
+                className="payp-date-input"
+                aria-label="Filter by reconciliation month"
+                disabled={isPromoMode}
+                value={monthFilter}
+                onChange={(e) => handleMonthChange(e.target.value)}
+              />
+              {!isPromoMode && selectedDate !== today && (
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => {
+                    setMonthFilter('');
+                    setSelectedDate(today);
+                  }}
+                >
+                  Today
+                </button>
+              )}
+              {!isPromoMode && (selectedDate !== '' || monthFilter !== '') && (
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => {
+                    setSelectedDate('');
+                    setMonthFilter('');
+                  }}
+                >
+                  All Dates
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="payp-filter-bottom">
+            <div className="payp-select-group">
+              {activeTab === 'membership' && (
+                <select
+                  className="payp-select"
+                  aria-label="Filter membership billing type"
+                  value={billingFilter}
+                  onChange={(e) => setBillingFilter(e.target.value)}
+                >
+                  <option value="ALL">
+                    All Membership ({membershipBillingCounts.all})
+                  </option>
+                  <option value="one_time">
+                    One-Time ({membershipBillingCounts.oneTime})
+                  </option>
+                  <option value="auto_recurring">
+                    Auto-Recurring ({membershipBillingCounts.autoRecurring})
+                  </option>
+                </select>
+              )}
+              <select
+                className="payp-select"
+                aria-label="Filter by promotion code"
+                value={promoFilter}
+                onChange={(e) => handlePromoChange(e.target.value)}
+              >
+                <option value="ALL">All Promotions</option>
+                {promoOptions.map((code) => (
+                  <option key={code} value={code}>
+                    {code}
+                  </option>
+                ))}
+              </select>
+              {isAdmin && (
+                <select
+                  className="payp-select"
+                  aria-label="Filter verification status"
+                  value={verificationFilter}
+                  onChange={(e) => setVerificationFilter(e.target.value)}
+                >
+                  <option value="All">All verification states</option>
+                  <option value="pending">Pending review</option>
+                  <option value="flagged">Flagged</option>
+                  <option value="verified">Verified</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+              )}
+              <select
+                className="payp-select"
+                aria-label="Filter payment method"
+                value={methodFilter}
+                onChange={(e) => setMethodFilter(e.target.value)}
+              >
+                <option value="All">All Methods</option>
+                {PAYMENT_METHODS.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="payp-select"
+                aria-label="Filter payment status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+              >
+                <option value="All">All Status</option>
+                <option value="paid">paid</option>
+                <option value="partial">partial</option>
+                <option value="pending">pending</option>
+                <option value="failed">failed</option>
+                <option value="refunded">refunded</option>
+              </select>
+            </div>
+            <button
+              type="button"
+              className={`dp-filter-reset-btn ${hasActiveFilters ? 'is-dirty' : ''}`}
+              onClick={handleResetFilters}
+              title="Reset all payment filters"
+              aria-label="Reset all payment filters"
+            >
+              <span className="dp-reset-icon" aria-hidden="true">
+                ↻
+              </span>
+              <span>Reset</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       <PaymentCategoryTable
         activeTab={activeTab}
         billingFilter={billingFilter}
         rows={tabPayments}
         allPayments={allPayments}
+        isAdmin={isAdmin || isAccountant}
+        role={userRole}
+        isAccountant={isAccountant}
+        verificationBusy={verificationBusy}
+        selectedVerificationIds={selectedVerificationIds}
+        onToggleVerification={(id) =>
+          setSelectedVerificationIds((current) =>
+            current.includes(String(id))
+              ? current.filter((value) => value !== String(id))
+              : [...current, String(id)]
+          )
+        }
+        onVerify={(row) =>
+          submitVerificationAction(getPaymentRowKey(row), 'verify')
+        }
+        onReject={(row) => {
+          const note = window.prompt('Reason for rejecting this payment:');
+          if (note?.trim()) {
+            submitVerificationAction(
+              getPaymentRowKey(row),
+              'reject',
+              note.trim()
+            );
+          }
+        }}
+        onFlag={(row) => {
+          const note = window.prompt('Reason for flagging this payment:');
+          if (note?.trim()) {
+            submitVerificationAction(
+              getPaymentRowKey(row),
+              'flag',
+              note.trim()
+            );
+          }
+        }}
         onSelect={setSelected}
         onSettleRemaining={handleSettleRemaining}
         onNavigateGuest={handleNavigateGuest}
         onNavigateMember={handleNavigateMember}
         onNavigateSubscription={handleNavigateSubscription}
         onNavigatePromo={handleNavigatePromo}
+        onViewProof={(row) => setProofPreviewRow(row)}
       />
 
       <PaymentReceiptModal
         item={selected}
         allPayments={allPayments}
         onClose={() => setSelected(null)}
-        onPrint={handlePrintReceipt}
-        onShare={handleShareReceipt}
+        onPrint={isAccountant ? undefined : handlePrintReceipt}
+        onShare={isAccountant ? undefined : handleShareReceipt}
+        hidePrintShare={isAccountant || isAdmin}
       />
+
+      {proofPreviewRow && (() => {
+        const proofUrl = getProofPreviewUrl(proofPreviewRow);
+        return (
+          <Modal
+            title={`Payment Proof · ${proofPreviewRow.receipt_no || ''}`}
+            onClose={() => setProofPreviewRow(null)}
+          >
+            <div className="payp-proof-modal">
+              {proofUrl ? (
+                <>
+                  <img
+                    src={proofUrl}
+                    alt="Customer payment proof"
+                    className="payp-proof-modal__img"
+                  />
+                  <div className="form-actions">
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => openProofInNewTab(proofUrl)}
+                    >
+                      Open Original File ↗
+                    </button>
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => {
+                        const target = proofPreviewRow;
+                        setProofPreviewRow(null);
+                        setSelected?.(target);
+                      }}
+                    >
+                      System Receipt
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <p className="muted">No customer proof image uploaded.</p>
+              )}
+            </div>
+          </Modal>
+        );
+      })()}
     </section>
   );
 }

@@ -22,13 +22,137 @@ const MM_DIGIT_MAP = {
   '\u1049': '9',
 };
 
-export async function fetchSubscriptionsFromApi() {
-  const res = await fetch(`${API_BASE}/subscriptions`);
-  if (!res.ok) {
-    throw new Error(`Failed to fetch subscriptions (${res.status})`);
+function getPaymentRemainingAmount(payment = {}) {
+  const candidates = [
+    payment?.remaining_amount,
+    payment?.balance_due,
+    payment?.due_amount,
+    payment?.unpaid_amount,
+    payment?.pending_amount,
+  ];
+  for (const val of candidates) {
+    const num = Number(val);
+    if (Number.isFinite(num) && num > 0) {
+      return num;
+    }
   }
-  const json = await res.json();
-  return Array.isArray(json) ? json : json?.data || json?.subscriptions || [];
+  return 0;
+}
+
+/**
+ * Additive helper: collects partial/open payment counts & history for a subscription
+ * without changing existing fetchSubscriptionsFromApi() behavior.
+ */
+export function buildSubscriptionPaymentSummary(payments = [], sub = {}) {
+  const subId = String(sub?.subscription_id ?? sub?.id ?? '').trim();
+  const memberId = String(sub?.member_id ?? '').trim();
+  const memberCode = String(sub?.member_code ?? '').trim();
+  const list = Array.isArray(payments) ? payments : [];
+
+  const matched = list.filter((p) => {
+    const pSubId = String(p?.subscription_id ?? p?.sub_id ?? '').trim();
+    if (subId && pSubId) return pSubId === subId;
+
+    const pMemberId = String(p?.member_id ?? '').trim();
+    const pMemberCode = String(p?.member_code ?? p?.payer_code ?? '').trim();
+    return (
+      (memberId && pMemberId === memberId) ||
+      (memberCode && pMemberCode === memberCode)
+    );
+  });
+
+  const openPayments = matched.filter((p) => {
+    const status = String(p?.status || '').toLowerCase();
+    const rem = getPaymentRemainingAmount(p);
+    return ['partial', 'pending', 'unpaid'].includes(status) && rem > 0;
+  });
+
+  const receipts = Array.from(
+    new Set(
+      matched
+        .map((p) => String(p?.receipt_no || p?.receiptNo || '').trim())
+        .filter(Boolean)
+    )
+  );
+
+  return {
+    payment_count: matched.length,
+    open_payment_count: openPayments.length,
+    receipts,
+    payment_history: matched,
+  };
+}
+
+export async function fetchSubscriptionsFromApi() {
+  const [subRes, payRes] = await Promise.all([
+    fetch(`${API_BASE}/subscriptions`),
+    fetch(`${API_BASE}/payments`).catch(() => null),
+  ]);
+  if (!subRes.ok) {
+    throw new Error(`Failed to fetch subscriptions (${subRes.status})`);
+  }
+  const json = await subRes.json();
+  const rows = Array.isArray(json)
+    ? json
+    : json?.data || json?.subscriptions || [];
+
+  let payments = [];
+  if (payRes && payRes.ok) {
+    const payJson = await payRes.json().catch(() => null);
+    payments = Array.isArray(payJson)
+      ? payJson
+      : payJson?.data || payJson?.payments || [];
+  }
+
+  if (!Array.isArray(payments) || !payments.length) {
+    return rows;
+  }
+
+  const openBalanceByMember = new Map();
+  payments.forEach((p) => {
+    const status = String(p?.status || '').toLowerCase();
+    const rem = Number(p?.remaining_amount ?? p?.balance_due ?? 0);
+    if (!['partial', 'pending'].includes(status) || !(rem > 0)) return;
+
+    const memberId = String(p?.member_id ?? '').trim();
+    const memberCode = String(p?.member_code ?? p?.payer_code ?? '').trim();
+    const keys = [memberId, memberCode].filter(Boolean);
+    const receiptNo = String(p?.receipt_no || p?.receiptNo || '').trim();
+
+    keys.forEach((key) => {
+      const prev = openBalanceByMember.get(key) || {
+        remaining_amount: 0,
+        receipt_no: '',
+        status,
+      };
+      openBalanceByMember.set(key, {
+        remaining_amount: Math.max(prev.remaining_amount, rem),
+        receipt_no: receiptNo || prev.receipt_no,
+        status: 'partial',
+      });
+    });
+  });
+
+  return rows.map((row) => {
+    const memberId = String(row?.member_id ?? '').trim();
+    const memberCode = String(row?.member_code ?? '').trim();
+    const openInfo =
+      openBalanceByMember.get(memberId) ||
+      openBalanceByMember.get(memberCode) ||
+      null;
+
+    if (!openInfo) return row;
+
+    return {
+      ...row,
+      has_partial_payment: true,
+      has_unsettled_balance: true,
+      payment_status: 'partial',
+      remaining_amount: openInfo.remaining_amount,
+      open_balance_receipt_no: openInfo.receipt_no || row?.last_receipt_no,
+      latest_receipt_no: openInfo.receipt_no || row?.latest_receipt_no,
+    };
+  });
 }
 
 export async function renewSubscriptionViaApi(subscriptionId, payload = {}) {

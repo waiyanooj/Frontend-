@@ -10,7 +10,7 @@ export default function IncomeChart() {
   const { data } = useData();
   const chartId = useId();
   const totals = months.map((_, i) => data.payments
-    .filter(p => p.paid_at.startsWith('2026-' + String(i + 7).padStart(2, '0')))
+    .filter(p => p.verification_status === 'verified' && ['paid', 'partial'].includes(String(p.status || '').toLowerCase()) && String(p.paid_at || '').startsWith('2026-' + String(i + 7).padStart(2, '0')))
     .reduce((sum, payment) => sum + payment.amount, 0));
   const maximum = Math.max(...totals, 1) * 1.15;
   const points = totals.map((value, index) => ({
@@ -22,7 +22,7 @@ export default function IncomeChart() {
   return (
     <section className="panel chart-panel">
       <div className="panel-heading">
-        <div><h2>Revenue overview</h2><p>Settled membership payments</p></div>
+        <div><h2>Revenue overview</h2><p>Verified payments · cash-in basis</p></div>
         <span className="period-chip">Jul – Dec 2026</span>
       </div>
       <div className="chart-total">

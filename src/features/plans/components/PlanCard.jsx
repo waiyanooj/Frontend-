@@ -87,13 +87,13 @@ export default function PlanCard({
 
       <div className="pl-card__price">
         <strong>{formattedPrice}</strong>
-        <span>{plan.currency || 'MMK'}</span>
+        <span>MMK</span>
       </div>
 
       {!isDailyPass && (
         <p className="pl-card__fee">
           Registration fee:{' '}
-          {safeFee > 0 ? `${formattedFee} ${plan.currency || 'MMK'}` : 'Free'}
+          {safeFee > 0 ? `${formattedFee} MMK` : 'Free'}
         </p>
       )}
 

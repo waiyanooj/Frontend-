@@ -1,24 +1,45 @@
 import { useEffect, useState } from 'react';
 import Button from '../../../components/ui/Button';
 
-const ENGLISH_TIER_REGEX = /^[A-Za-z\s-]+$/;
+const TIER_OPTIONS = [
+  { value: 'express', label: 'Express' },
+  { value: 'standard', label: 'Standard' },
+  { value: 'premium', label: 'Premium' }
+];
+
+const ALLOWED_TIERS = new Set(TIER_OPTIONS.map((item) => item.value));
 const BENEFITS_REGEX = /^[A-Za-z0-9\s,&%()./+-]+$/;
 
-function sanitizeEnglishTier(value) {
-  return value.replace(/[^A-Za-z\s-]/g, '');
+function normalizeTierValue(rawTier) {
+  if (rawTier === undefined || rawTier === null) return '';
+  const cleaned = String(rawTier).trim().toLowerCase();
+  return ALLOWED_TIERS.has(cleaned) ? cleaned : '';
 }
 
 function sanitizePositiveNumber(value) {
   return value.replace(/[^0-9]/g, '').replace(/^0+/, '');
 }
 
-function buildInitialState(defaultDuration = 1, defaultCurrency = 'MMK') {
+function normalizePriceForInput(rawPrice) {
+  if (rawPrice === undefined || rawPrice === null || rawPrice === '') {
+    return '';
+  }
+  const str = String(rawPrice).trim();
+  const num = Number(str);
+  if (Number.isFinite(num)) {
+    const integerPart = Math.trunc(num);
+    return integerPart > 0 ? String(integerPart) : '';
+  }
+  const beforeDot = str.split('.')[0] || '';
+  return sanitizePositiveNumber(beforeDot);
+}
+
+function buildInitialState(defaultDuration = 1) {
   return {
     name: '',
     tier: '',
     duration: String(Math.max(1, Number(defaultDuration) || 1)),
     price: '',
-    currency: defaultCurrency,
     status: 'active',
     benefitsText: ''
   };
@@ -39,16 +60,18 @@ export default function PlanForm({
   useEffect(() => {
     setErrors({});
     if (editingPlan) {
+      const normalizedTier = normalizeTierValue(editingPlan.tier);
+      const fallbackTier = String(editingPlan.tier || '').trim().toLowerCase();
+
       setForm({
         name: editingPlan.name || '',
-        tier: sanitizeEnglishTier(editingPlan.tier || 'Standard') || 'Standard',
+        tier: normalizedTier || fallbackTier || '',
         duration:
           sanitizePositiveNumber(String(editingPlan.duration ?? defaultDuration)) || '1',
         price:
           editingPlan.price !== undefined
-            ? sanitizePositiveNumber(String(editingPlan.price))
+            ? normalizePriceForInput(editingPlan.price)
             : '',
-        currency: editingPlan.currency || 'MMK',
         status: editingPlan.status === 'inactive' ? 'inactive' : 'active',
         benefitsText: Array.isArray(editingPlan.benefits)
           ? editingPlan.benefits.join(', ')
@@ -83,7 +106,7 @@ export default function PlanForm({
 
     let nextValue = value;
     if (name === 'tier') {
-      nextValue = sanitizeEnglishTier(value);
+      nextValue = value.trim().toLowerCase();
     } else if (['duration', 'price'].includes(name)) {
       nextValue = sanitizePositiveNumber(value);
     }
@@ -104,16 +127,16 @@ export default function PlanForm({
   function validateForm() {
     const nextErrors = {};
     const trimmedName = form.name.trim();
-    const cleanTier = sanitizeEnglishTier(form.tier).trim();
+    const normalizedTier = normalizeTierValue(form.tier);
     const cleanDuration = sanitizePositiveNumber(form.duration);
     const cleanPrice = sanitizePositiveNumber(form.price);
+
     if (!trimmedName || trimmedName.length < 2) {
       nextErrors.name = 'Plan name must be at least 2 characters.';
     }
 
-    if (!cleanTier || !ENGLISH_TIER_REGEX.test(cleanTier)) {
-      nextErrors.tier =
-        'Tier must contain English letters only (Express, Standard, Premium).';
+    if (!normalizedTier) {
+      nextErrors.tier = 'Please select a tier (Express, Standard, or Premium).';
     }
 
     if (!cleanDuration || Number.isNaN(Number(cleanDuration)) || Number(cleanDuration) < 1) {
@@ -147,21 +170,17 @@ export default function PlanForm({
 
     const payload = {
       name: form.name.trim(),
-      tier: sanitizeEnglishTier(form.tier).trim(),
+      tier: normalizeTierValue(form.tier),
       duration: Number(sanitizePositiveNumber(form.duration)),
       price: sanitizePositiveNumber(form.price),
-      currency: (form.currency || 'MMK').trim().toUpperCase(),
-      facilities: benefits
+      facilities: benefits,
+      status: isEdit ? form.status : 'active'
     };
-
-    if (isEdit) {
-      payload.status = form.status;
-    } else {
-      payload.status = 'active';
-    }
 
     onSubmit(payload);
   }
+
+  const hasCustomLegacyTier = form.tier && !ALLOWED_TIERS.has(form.tier);
 
   return (
     <form className="panel pl-form" onSubmit={handleSubmit} noValidate>
@@ -185,13 +204,17 @@ export default function PlanForm({
 
         <label>
           <span>Tier *</span>
-          <input
-            type="text"
-            name="tier"
-            value={form.tier}
-            onChange={handleChange}
-            placeholder="Express, Standard, Premium"
-          />
+          <select name="tier" value={form.tier} onChange={handleChange}>
+            <option value="">Select tier</option>
+            {hasCustomLegacyTier && (
+              <option value={form.tier}>{form.tier} (Legacy)</option>
+            )}
+            {TIER_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
           {errors.tier && <small className="pl-error">{errors.tier}</small>}
         </label>
 
@@ -210,7 +233,7 @@ export default function PlanForm({
         </label>
 
         <label>
-          <span>Price *</span>
+          <span>Price (MMK) *</span>
           <input
             type="text"
             inputMode="numeric"
@@ -221,16 +244,6 @@ export default function PlanForm({
             placeholder="65000"
           />
           {errors.price && <small className="pl-error">{errors.price}</small>}
-        </label>
-
-        <label>
-          <span>Currency</span>
-          <input
-            type="text"
-            name="currency"
-            value={form.currency}
-            onChange={handleChange}
-          />
         </label>
 
         {isEdit && (

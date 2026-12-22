@@ -76,6 +76,18 @@ function getPromoId(promo) {
   return promo?.promotion_id ?? promo?.id ?? null;
 }
 
+function diffDaysIso(startIso, endIso) {
+  const s = new Date(`${String(startIso).slice(0, 10)}T00:00:00Z`);
+  const e = new Date(`${String(endIso).slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return null;
+  return Math.round((e.getTime() - s.getTime()) / 86400000);
+}
+
+function addInclusiveDaysToIso(startIso, totalDays) {
+  const safeDays = Math.max(1, parseInt(totalDays || 1, 10));
+  return addDaysToIso(startIso, safeDays - 1);
+}
+
 async function postBackend(path, payload) {
   const res = await authenticatedFetch(`${API_BASE}${path}`, {
     method: 'POST',
@@ -279,7 +291,7 @@ export function calculateMemberPricing({
   defaultRegisterFee = DEFAULT_REGISTER_FEE,
   waiveRegisterFee = false,
 }) {
-  const effectiveStart = startDate || getTodayIso();
+  const effectiveStart = String(startDate || getTodayIso()).slice(0, 10);
   const registerFee = waiveRegisterFee ? 0 : Number(defaultRegisterFee);
 
   if (!selectedPlan) {
@@ -289,6 +301,7 @@ export function calculateMemberPricing({
       planDiscount: 0,
       feeDiscount: 0,
       bonusDays: 0,
+      startDate: effectiveStart,
       endDate: effectiveStart,
       finalPrice: Math.max(0, registerFee),
     };
@@ -356,22 +369,33 @@ export function calculateMemberPricing({
     }
   }
 
-  let endDate = effectiveStart;
-  try {
-    const dates = subscriptionDates(
-      effectiveStart,
-      selectedPlan.duration_months || 1
-    );
-    endDate = dates.end_date || endDate;
+  const durationMonths = Math.max(
+    1,
+    parseInt(selectedPlan.duration_months ?? selectedPlan.months ?? 1, 10)
+  );
+  const fallbackDays = Math.max(
+    1,
+    parseInt(
+      selectedPlan.duration_days ?? selectedPlan.days ?? durationMonths * 30,
+      10
+    )
+  );
 
-    if (bonusDays > 0 && endDate) {
-      const dt = new Date(`${endDate}T00:00:00Z`);
-      dt.setUTCDate(dt.getUTCDate() + bonusDays);
-      endDate = dt.toISOString().slice(0, 10);
+  let baseDays = fallbackDays;
+  try {
+    const dates = subscriptionDates(effectiveStart, durationMonths);
+    if (dates?.end_date) {
+      const diff = diffDaysIso(effectiveStart, dates.end_date);
+      if (diff != null && diff > 0) {
+        baseDays = diff;
+      }
     }
   } catch {
-    // keep fallback date
+    // keep fallbackDays
   }
+
+  const totalDays = Math.max(1, baseDays + Math.max(0, bonusDays));
+  const endDate = addInclusiveDaysToIso(effectiveStart, totalDays);
 
   const netPlanPrice = Math.max(0, planPrice - planDiscount);
   const netRegisterFee = Math.max(0, registerFee - feeDiscount);
@@ -383,6 +407,7 @@ export function calculateMemberPricing({
     planDiscount,
     feeDiscount,
     bonusDays,
+    startDate: effectiveStart,
     endDate,
     finalPrice,
   };

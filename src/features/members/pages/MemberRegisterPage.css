@@ -33,26 +33,60 @@
   font-weight: 600;
 }
 
-/* Shared Success Banner */
-.mrf-success-banner {
+/* Blurred Overlay + Floating Amber Box */
+.mrf-success-banner,
+.mrf-success-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 22px 24px;
-  border-radius: 12px;
-  border: 1px solid #2b4d3e;
-  background: #183b2b66;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(11, 11, 11, 0.56);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
-.mrf-success-banner__body {
+.mrf-success-banner__card,
+.mrf-success-modal {
+  width: min(560px, 100%);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 16px;
+  padding: 28px 30px;
+  border-radius: 20px;
+  border: 1px solid rgba(245, 196, 65, 0.62);
+  background: linear-gradient(
+    160deg,
+    rgba(46, 36, 12, 0.94),
+    rgba(19, 19, 22, 0.96)
+  );
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.62),
+    0 0 0 1px rgba(255, 224, 130, 0.14) inset;
+  color: #fff6d6;
 }
 
-.mrf-success-banner__top {
+.mrf-success-banner--partial .mrf-success-banner__card,
+.mrf-success-modal--partial {
+  border-color: rgba(251, 191, 36, 0.82);
+  background: linear-gradient(
+    160deg,
+    rgba(66, 38, 10, 0.95),
+    rgba(22, 18, 15, 0.97)
+  );
+}
+
+.mrf-success-banner__body,
+.mrf-success-modal__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mrf-success-banner__top,
+.mrf-success-modal__top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -62,36 +96,71 @@
 .mrf-success-chip {
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px;
-  border-radius: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  background: #246646;
-  color: #d7f7e6;
+  background: rgba(245, 196, 65, 0.24);
+  color: #ffe699;
+  border: 1px solid rgba(245, 196, 65, 0.5);
 }
 
 .mrf-success-code {
   font-size: 12.5px;
-  color: #bcefd2;
+  color: rgba(255, 246, 214, 0.86);
 }
 
-.mrf-success-banner__body h3 {
+.mrf-success-banner__body h3,
+.mrf-success-modal h3 {
   margin: 2px 0 0;
-  font-size: 19px;
-  color: #bcefd2;
+  font-size: 22px;
+  color: #fffbeb;
 }
 
-.mrf-success-banner__body p {
+.mrf-success-modal__desc {
   margin: 0;
   font-size: 13.5px;
-  color: #d7f2e3;
+  line-height: 1.5;
+  color: rgba(255, 246, 214, 0.82);
 }
 
-.mrf-success-banner__actions {
+.mrf-success-banner__body p,
+.mrf-success-modal__summary {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(245, 196, 65, 0.12);
+  border: 1px solid rgba(245, 196, 65, 0.28);
+  font-size: 14px;
+  line-height: 1.5;
+  color: #fff3c4;
+}
+
+.mrf-success-banner__actions,
+.mrf-success-modal__actions {
   display: flex;
+  justify-content: flex-end;
   align-items: center;
   gap: 10px;
+  padding-top: 4px;
+}
+
+@media (max-width: 600px) {
+  .mrf-success-banner__card,
+  .mrf-success-modal {
+    padding: 22px 20px;
+  }
+
+  .mrf-success-banner__actions,
+  .mrf-success-modal__actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .mrf-success-modal__actions .button {
+    width: 100%;
+  }
 }
 
 /* Top bar: Payment title on left, compact Billing Type pill switch on right */
@@ -195,7 +264,7 @@
   background: #111217;
   color: #f5f5f6;
   text-align: left;
-  transition: border-color 0.15s, background 0.15s, transform 0.15s;
+  transition: border-color 0.15s, background-color 0.15s, transform 0.15s;
 }
 
 .mrf-plan-box:hover {
@@ -257,7 +326,7 @@
   background: #121318;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
+  transition: border-color 0.15s, background-color 0.15s;
 }
 
 .mrf-pay-card strong {
@@ -611,6 +680,22 @@
   color: #ffb4bf;
 }
 
+.field-error {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: #ff6373;
+}
+
+.mrf-form-grid label.has-error input,
+.mrf-form-grid label.has-error select,
+.mrf-form-grid label.has-error textarea {
+  border-color: #ff6373;
+  box-shadow: 0 0 0 1px rgba(255, 99, 115, 0.35);
+}
+
 @media (max-width: 960px) {
   .mrf-pay-grid,
   .mrf-pay-grid--two,
@@ -794,4 +879,492 @@
   }
 }
 
+/* ==========================================================================
+   Member Card Modal & Edit Modal Compact Override (Photo / Avatar / Footer)
+   ========================================================================== */
 
+.modal-dialog,
+.modal-card,
+.mlp-modal,
+.mp-card-modal,
+.record-form.mlp-edit-form {
+  max-width: 540px;
+  box-sizing: border-box;
+}
+
+/* Gym Pass Card (Dark + Crimson Angled Accents + Logo) */
+.mlp-gym-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    linear-gradient(135deg, rgba(225, 29, 72, 0.16), transparent 42%),
+    linear-gradient(155deg, #101116 0%, #171820 56%, #290d14 100%);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.52);
+  overflow: hidden;
+}
+
+.mlp-gym-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mlp-gym-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mlp-gym-brand strong {
+  display: block;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  color: #f8fafc;
+}
+
+.mlp-gym-brand span {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #fb7185;
+}
+
+.mlp-gym-logo {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(225, 29, 72, 0.14);
+  border: 1px solid rgba(225, 29, 72, 0.35);
+}
+
+.mlp-gym-slashes {
+  display: flex;
+  gap: 5px;
+  transform: skewX(-28deg);
+}
+
+.mlp-gym-slashes span {
+  width: 6px;
+  height: 22px;
+  border-radius: 2px;
+  background: #e11d48;
+}
+
+.mlp-gym-card__body {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.mlp-gym-avatar {
+  width: 78px;
+  height: 78px;
+  flex: 0 0 78px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 2px solid rgba(225, 29, 72, 0.65);
+  background: #1f222b;
+  display: grid;
+  place-items: center;
+  color: #f8fafc;
+  font-weight: 800;
+}
+
+.mlp-gym-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mlp-gym-identity {
+  min-width: 0;
+  flex: 1;
+}
+
+.mlp-gym-identity h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.mlp-gym-identity p {
+  margin: 4px 0 8px;
+  font-size: 13.5px;
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+}
+
+.mlp-gym-rule {
+  width: 120px;
+  height: 3px;
+  border-radius: 999px;
+  background: #e11d48;
+}
+
+.mlp-gym-card__footer {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mlp-gym-field {
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: rgba(13, 14, 18, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mlp-gym-field span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fb7185;
+}
+
+.mlp-gym-field strong {
+  font-size: 14px;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+}
+
+.mlp-card-preview .mlp-card-top,
+.member-card-print .mlp-card-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.mlp-card-preview .mlp-card-avatar,
+.member-card-print .mlp-card-avatar,
+.mlp-card-avatar {
+  width: 68px;
+  height: 68px;
+  min-width: 68px;
+  max-width: 68px;
+  flex: 0 0 68px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #1c1d23;
+  box-sizing: border-box;
+}
+
+.mlp-card-preview .mlp-card-avatar img,
+.member-card-print .mlp-card-avatar img,
+.mlp-card-avatar img {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.mlp-edit-form .mlp-reg-photo-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #292b33;
+  background: #111217;
+  box-sizing: border-box;
+}
+
+.mlp-edit-form .mlp-reg-photo-thumb,
+.mlp-reg-photo-thumb {
+  width: 72px;
+  height: 72px;
+  min-width: 72px;
+  max-width: 72px;
+  flex: 0 0 72px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  border: 1px solid #353740;
+  background: #1c1d23;
+  box-sizing: border-box;
+}
+
+.mlp-edit-form .mlp-reg-photo-thumb img,
+.mlp-reg-photo-thumb img {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.mlp-edit-form .mlp-reg-photo-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mlp-edit-form .mlp-reg-photo-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted, #9ca3af);
+  line-height: 1.4;
+}
+
+.mlp-edit-form .mlp-reg-photo-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.mlp-hidden-file {
+  display: none;
+}
+
+.mlp-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mlp-edit-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: #e3e4ea;
+}
+
+.mlp-edit-form input:not([type="checkbox"]):not([type="file"]) {
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid #2e303a;
+  background: #111217;
+  color: #f5f5f6;
+  font-size: 13.5px;
+  box-sizing: border-box;
+}
+
+.mlp-edit-form .form-actions,
+.mlp-card-preview + .form-actions,
+.mlp-gym-card + .form-actions,
+.mlp-feedback + .form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border, #252730);
+}
+
+.mlp-card-footer-actions {
+  justify-content: flex-start;
+}
+
+.mlp-feedback {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #36654e;
+  background: #183b2b;
+  color: #9be3bc;
+  font-size: 12.5px;
+}
+
+.modal-backdrop img,
+.mp-modal-backdrop img,
+[role="dialog"] img {
+  max-width: 100%;
+}
+
+/* Receipt-style floating share popover */
+.mlp-share-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.mlp-share-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  border: 1px solid #353740;
+  background: #17181e;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+}
+
+.mlp-share-icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 0;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  cursor: pointer;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+
+.mlp-share-icon-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.mlp-share-icon-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.mlp-share-icon-btn.is-viber {
+  background: #7360f2;
+}
+
+.mlp-share-icon-btn.is-telegram {
+  background: #2aabee;
+}
+
+.mlp-share-icon-btn.is-email {
+  background: #d97706;
+}
+
+.mlp-share-sheet {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid #2e303a;
+  background: #111217;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mlp-share-sheet__title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted, #9ca3af);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.mlp-share-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mlp-share-grid .button,
+.mlp-share-grid a.button {
+  text-align: center;
+  text-decoration: none;
+  justify-content: center;
+}
+
+@media (max-width: 520px) {
+  .mlp-gym-card__body {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .mlp-gym-card__footer {
+    grid-template-columns: 1fr;
+  }
+
+  .mlp-share-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .mlp-edit-form .mlp-reg-photo-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .mlp-edit-form .form-actions,
+  .mlp-card-preview + .form-actions,
+  .mlp-gym-card + .form-actions,
+  .mlp-feedback + .form-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+
+  @page {
+    size: auto;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .member-card-print,
+  .member-card-print * {
+    visibility: visible !important;
+  }
+
+  .member-card-print,
+  .mlp-gym-card {
+    position: fixed !important;
+    left: 50% !important;
+    top: 50% !important;
+    transform: translate(-50%, -50%) !important;
+    width: 85.6mm !important;
+    max-width: 85.6mm !important;
+    min-height: 54mm !important;
+    padding: 12px 14px !important;
+    border-radius: 10px !important;
+    box-shadow: none !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    z-index: 99999 !important;
+  }
+
+  .mlp-share-anchor,
+  .mlp-feedback,
+  .mlp-card-footer-actions {
+    display: none !important;
+  }
+}

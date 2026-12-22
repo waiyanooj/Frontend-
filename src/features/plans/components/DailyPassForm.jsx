@@ -21,6 +21,21 @@ function sanitizePositiveNumber(value) {
   return toSafePrimitiveText(value).replace(/[^0-9]/g, '').replace(/^0+/, '');
 }
 
+function normalizePriceForInput(rawPrice) {
+  if (rawPrice === undefined || rawPrice === null || rawPrice === '') {
+    return '';
+  }
+  if (typeof rawPrice === 'object') return '';
+  const str = String(rawPrice).trim();
+  const num = Number(str);
+  if (Number.isFinite(num)) {
+    const integerPart = Math.trunc(num);
+    return integerPart > 0 ? String(integerPart) : '';
+  }
+  const beforeDot = str.split('.')[0] || '';
+  return sanitizePositiveNumber(beforeDot);
+}
+
 function parseFacilitiesToText(source) {
   if (!source) return '';
 
@@ -62,7 +77,6 @@ function parseFacilitiesToText(source) {
 const EMPTY_DAILY_PASS = {
   tier: '',
   price: '',
-  currency: 'MMK',
   facilitiesText: '',
   status: 'active',
 };
@@ -89,9 +103,8 @@ export default function DailyPassForm({
           editingPass.price !== undefined &&
           editingPass.price !== null &&
           typeof editingPass.price !== 'object'
-            ? sanitizePositiveNumber(String(editingPass.price))
+            ? normalizePriceForInput(editingPass.price)
             : '',
-        currency: toSafePrimitiveText(editingPass.currency || 'MMK').toUpperCase(),
         facilitiesText: parseFacilitiesToText(rawFacilities),
         status: editingPass.status === 'inactive' ? 'inactive' : 'active',
       });
@@ -144,7 +157,6 @@ export default function DailyPassForm({
     const nextErrors = {};
     const cleanTier = toSafePrimitiveText(form.tier).trim().toLowerCase();
     const cleanPrice = sanitizePositiveNumber(form.price);
-    const cleanCurrency = toSafePrimitiveText(form.currency).trim();
     const trimmedFacilities = toSafePrimitiveText(form.facilitiesText).trim();
     const facilityItems = splitFacilitiesText(trimmedFacilities);
 
@@ -154,10 +166,6 @@ export default function DailyPassForm({
 
     if (!cleanPrice || Number.isNaN(Number(cleanPrice)) || Number(cleanPrice) < 1) {
       nextErrors.price = 'Price cannot be empty, space, or start with 0.';
-    }
-
-    if (!cleanCurrency) {
-      nextErrors.currency = 'Currency is required.';
     }
 
     if (facilityItems.length === 0) {
@@ -181,7 +189,6 @@ export default function DailyPassForm({
     const payload = {
       tier: cleanTier,
       price: sanitizePositiveNumber(form.price),
-      currency: toSafePrimitiveText(form.currency || 'MMK').trim().toUpperCase(),
       facilities,
     };
 
@@ -238,7 +245,7 @@ export default function DailyPassForm({
         </label>
 
         <label>
-          <span>Price *</span>
+          <span>Price (MMK) *</span>
           <input
             type="text"
             inputMode="numeric"
@@ -250,24 +257,6 @@ export default function DailyPassForm({
           />
           {errors.price && (
             <small className="pl-error">{toSafePrimitiveText(errors.price)}</small>
-          )}
-        </label>
-
-        <label>
-          <span>Currency *</span>
-          <input
-            type="text"
-            name="currency"
-            value={toSafePrimitiveText(form.currency)}
-            onChange={handleChange}
-            placeholder="MMK"
-            maxLength={3}
-            required
-          />
-          {errors.currency && (
-            <small className="pl-error">
-              {toSafePrimitiveText(errors.currency)}
-            </small>
           )}
         </label>
 

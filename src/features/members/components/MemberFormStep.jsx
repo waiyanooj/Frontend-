@@ -7,33 +7,72 @@ function normalizePhoneDigits(val = '') {
 function formatPromoOptionLabel(promo) {
   const code = String(promo?.code || '').trim();
   const type = String(
-    promo?.discount_type ?? promo?.discountType ?? promo?.type ?? ''
+    promo?.discount_type ??
+      promo?.discountType ??
+      promo?.promo_type ??
+      promo?.type ??
+      ''
   )
     .trim()
     .toLowerCase();
-  const value = Number(
-    promo?.discount_value ?? promo?.discountValue ?? promo?.value ?? 0
-  );
-  const bonusDays = Number(promo?.bonus_days ?? promo?.bonusDays ?? 0);
 
-  let detail = '';
-  if (type === 'percentage' || type === 'percent') {
-    detail = `${value.toFixed(2)}% OFF`;
-  } else if (type === 'fixed' || type === 'fixed_amount' || type === 'amount') {
-    detail = `${value.toLocaleString()} MMK OFF`;
-  } else if (type === 'bonus_days' || type === 'days' || bonusDays > 0) {
+  const rawValue =
+    promo?.discount_value ??
+    promo?.discountValue ??
+    promo?.value ??
+    promo?.amount ??
+    0;
+  const value = Number(rawValue) || 0;
+
+  const bonusDays =
+    Number(
+      promo?.bonus_days ??
+        promo?.bonusDays ??
+        promo?.extra_days ??
+        promo?.days ??
+        0
+    ) || 0;
+
+  let bonus = '';
+
+  if (
+    type === 'percentage' ||
+    type === 'percent' ||
+    type === 'pct' ||
+    promo?.discount_percent != null
+  ) {
+    const pct = promo?.discount_percent != null ? Number(promo.discount_percent) : value;
+    const formattedPct = Number.isInteger(pct) ? String(pct) : pct.toFixed(2);
+    bonus = `${formattedPct}% OFF`;
+  } else if (
+    type === 'fixed' ||
+    type === 'fixed_amount' ||
+    type === 'amount' ||
+    type === 'flat'
+  ) {
+    bonus = `${value.toLocaleString()} MMK OFF`;
+  } else if (
+    type === 'bonus_days' ||
+    type === 'bonus_day' ||
+    type === 'days' ||
+    bonusDays > 0
+  ) {
     const days = bonusDays > 0 ? bonusDays : value;
-    detail = `+${days} Bonus Day${days > 1 ? 's' : ''}`;
+    bonus = `+${days} Bonus Day${days === 1 ? '' : 's'}`;
   } else {
-    detail = String(promo?.title || promo?.name || '').trim();
+    bonus = String(
+      promo?.bonus_label || promo?.benefit || promo?.title || promo?.name || ''
+    ).trim();
   }
 
-  if (code && detail) return `${code} — ${detail}`;
-  return code || detail;
+  if (code && bonus) return `${code} — ${bonus}`;
+  return code || bonus;
 }
 
 export default function MemberFormStep({
   form,
+  errors = {},
+  submitError = '',
   activePromos = [],
   existingMembers = [],
   isRenewalMode = false,
@@ -48,6 +87,7 @@ export default function MemberFormStep({
   onSubmit,
 }) {
   const safePromos = Array.isArray(activePromos) ? activePromos : [];
+  const safeErrors = errors && typeof errors === 'object' ? errors : {};
 
   const matchedExistingMember = useMemo(() => {
     if (isRenewalMode) return null;
@@ -93,6 +133,12 @@ export default function MemberFormStep({
     >
       <h3>Member Registration Form</h3>
 
+      {submitError && (
+        <div className="mrf-notice is-error" role="alert">
+          {submitError}
+        </div>
+      )}
+
       <div className="mrf-photo-box">
         <div className="mrf-photo-preview">
           {form?.image ? (
@@ -132,11 +178,16 @@ export default function MemberFormStep({
               </button>
             )}
           </div>
+          {safeErrors.image && (
+            <small className="field-error" role="alert">
+              {safeErrors.image}
+            </small>
+          )}
         </div>
       </div>
 
       <div className="mrf-form-grid">
-        <label>
+        <label className={safeErrors.full_name ? 'has-error' : ''}>
           <span>Full Name *</span>
           <input
             type="text"
@@ -144,10 +195,16 @@ export default function MemberFormStep({
             value={form?.full_name || ''}
             onChange={onTextChange}
             placeholder="Enter name"
+            aria-invalid={Boolean(safeErrors.full_name)}
           />
+          {safeErrors.full_name && (
+            <small className="field-error" role="alert">
+              {safeErrors.full_name}
+            </small>
+          )}
         </label>
 
-        <label>
+        <label className={safeErrors.phone ? 'has-error' : ''}>
           <span>Phone Number *</span>
           <input
             type="text"
@@ -157,10 +214,16 @@ export default function MemberFormStep({
             value={form?.phone || '09'}
             onChange={onTextChange}
             placeholder="09770000000"
+            aria-invalid={Boolean(safeErrors.phone)}
           />
+          {safeErrors.phone && (
+            <small className="field-error" role="alert">
+              {safeErrors.phone}
+            </small>
+          )}
         </label>
 
-        <label>
+        <label className={safeErrors.email ? 'has-error' : ''}>
           <span>Email</span>
           <input
             type="email"
@@ -168,10 +231,16 @@ export default function MemberFormStep({
             value={form?.email || ''}
             onChange={onTextChange}
             placeholder="member@gmail.com"
+            aria-invalid={Boolean(safeErrors.email)}
           />
+          {safeErrors.email && (
+            <small className="field-error" role="alert">
+              {safeErrors.email}
+            </small>
+          )}
         </label>
 
-        <label>
+        <label className={safeErrors.start_date ? 'has-error' : ''}>
           <span>Start Date</span>
           <input
             type="date"
@@ -179,15 +248,22 @@ export default function MemberFormStep({
             value={form?.start_date || ''}
             onChange={onTextChange}
             disabled={!isRenewalMode}
+            aria-invalid={Boolean(safeErrors.start_date)}
           />
+          {safeErrors.start_date && (
+            <small className="field-error" role="alert">
+              {safeErrors.start_date}
+            </small>
+          )}
         </label>
 
-        <label>
+        <label className={safeErrors.promotion_id ? 'has-error' : ''}>
           <span>Promotion</span>
           <select
             name="promotion_id"
             value={form?.promotion_id ?? ''}
             onChange={onPromoChange}
+            aria-invalid={Boolean(safeErrors.promotion_id)}
           >
             <option value="">No promotion</option>
             {safePromos.map((promo, idx) => {
@@ -199,6 +275,11 @@ export default function MemberFormStep({
               );
             })}
           </select>
+          {safeErrors.promotion_id && (
+            <small className="field-error" role="alert">
+              {safeErrors.promotion_id}
+            </small>
+          )}
         </label>
       </div>
 
@@ -206,11 +287,10 @@ export default function MemberFormStep({
         <div className="mrf-notice is-warning" role="status">
           <strong>Existing Member Found</strong>
           <p>
-            ဤဖုန်းနံပါတ် / Email ဖြင့်{' '}
+            A member with this phone number or email is already registered:{' '}
             <strong>{matchedExistingMember.full_name}</strong> (Code:{' '}
-            <strong>{matchedExistingMember.member_code || 'N/A'}</strong>) သည်
-            Member စာရင်းထဲ ရှိပြီးသား ဖြစ်နေပါသည်။ New Member အသစ်အဖြစ်
-            မတင်မီ Plan Switch သို့မဟုတ် Renewal ဖြစ်မဖြစ် စစ်ဆေးပါ။
+            <strong>{matchedExistingMember.member_code || 'N/A'}</strong>). Please
+            use Plan Switch or Renewal instead of creating a new member.
           </p>
         </div>
       )}

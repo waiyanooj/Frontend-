@@ -788,7 +788,6 @@ export default function SellDailyPassPage({ onNavigate }) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               amount: enteredAmt,
-              currency: 'mmk',
               payment_type: 'daily',
               guest_name: fullName.trim(),
               phone: phone.trim(),

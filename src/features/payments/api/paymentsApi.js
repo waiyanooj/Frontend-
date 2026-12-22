@@ -57,7 +57,7 @@ function parsePendingReg(row) {
 }
 
 export async function fetchPaymentsFromApi() {
-  const res = await fetch(`${API_BASE}/payments`);
+  const res = await authenticatedFetch(`${API_BASE}/payments`);
   if (!res.ok) {
     throw new Error(`Failed to fetch payments (${res.status})`);
   }
@@ -66,7 +66,7 @@ export async function fetchPaymentsFromApi() {
 }
 
 export async function fetchStripeNotificationsFromApi() {
-  const res = await fetch(`${API_BASE}/stripe/notifications`);
+  const res = await authenticatedFetch(`${API_BASE}/stripe/notifications`);
   if (!res.ok) {
     throw new Error(`Failed to fetch Stripe notifications (${res.status})`);
   }
@@ -520,6 +520,29 @@ export function normalizePaymentRecord(
     cleanStr(p.receiptNo) ||
     String(p.payment_id ?? p.id ?? EM_DASH);
 
+  const createdByUserId =
+    p.created_by_user_id ?? p.createdByUserId ?? null;
+  const createdByName =
+    cleanStr(p.created_by_name) || cleanStr(p.createdByName) || '';
+  const createdByRole =
+    cleanStr(p.created_by_role) || cleanStr(p.createdByRole) || '';
+
+  const verifiedByUserId =
+    p.verified_by_user_id ?? p.verifiedByUserId ?? null;
+  const verifiedByName =
+    cleanStr(p.verified_by_name) || cleanStr(p.verifiedByName) || '';
+  const verifiedByRole =
+    cleanStr(p.verified_by_role) || cleanStr(p.verifiedByRole) || '';
+  const verifiedAt = p.verified_at ?? p.verifiedAt ?? null;
+  const rejectedByName =
+    cleanStr(p.rejected_by_name) || cleanStr(p.rejectedByName) || '';
+  const rejectedByUserId = p.rejected_by_user_id ?? p.rejectedByUserId ?? null;
+  const rejectedAt = p.rejected_at ?? p.rejectedAt ?? null;
+  const verificationStatus =
+    cleanStr(p.verification_status) || cleanStr(p.verificationStatus) || '';
+  const verificationNote =
+    cleanStr(p.verification_note) || cleanStr(p.verificationNote) || '';
+
   return {
     ...p,
     id: p.id ?? id,
@@ -567,8 +590,19 @@ export function normalizePaymentRecord(
     receipt_printed: Number(
       p.receipt_printed ?? p.payment?.receipt_printed ?? 0
     ),
-    print_count: Number(p.print_count ?? p.payment?.print_count ?? 0),
     status: computedStatus,
+    created_by_user_id: createdByUserId,
+    created_by_name: createdByName || null,
+    created_by_role: createdByRole || null,
+    verified_by_user_id: verifiedByUserId,
+    verified_by_name: verifiedByName || null,
+    verified_by_role: verifiedByRole || null,
+    verified_at: verifiedAt,
+    rejected_by_name: rejectedByName || null,
+    rejected_by_user_id: rejectedByUserId,
+    rejected_at: rejectedAt,
+    verification_status: verificationStatus || null,
+    verification_note: verificationNote || null,
   };
 }
 
@@ -601,6 +635,30 @@ function escapeHtml(value) {
     .replace(/"/g, '&quot;');
 }
 
+export function formatReceiptTimestamp(value) {
+  if (!value) return EM_DASH;
+  const raw = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+
+  const ymd = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Yangon',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+
+  const time = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Yangon',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(date);
+
+  return `${ymd}, ${time}`;
+}
+
 export function printReceiptElement(item) {
   if (
     !item ||
@@ -625,7 +683,7 @@ export function printReceiptElement(item) {
 
   const receiptNo = escapeHtml(item.receipt_no || item.passCode || EM_DASH);
   const paidAt = escapeHtml(
-    item.paid_at || item.createdAt || item.paid_date || EM_DASH
+    formatReceiptTimestamp(item.paid_at || item.createdAt || item.paid_date)
   );
   const statusText = escapeHtml(String(item.status || 'paid').toUpperCase());
   const payerName = escapeHtml(
@@ -729,6 +787,8 @@ export function printReceiptElement(item) {
   };
 
   window.addEventListener('afterprint', cleanup);
-  window.print();
-  setTimeout(cleanup, 2000);
+  requestAnimationFrame(() => {
+    window.print();
+  });
+  setTimeout(cleanup, 15000);
 }

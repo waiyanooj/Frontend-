@@ -6,6 +6,7 @@ import SubscriptionTable from '../components/SubscriptionTable';
 import SubscriptionDetailModal from '../components/SubscriptionDetailModal';
 import {
   addDaysIso,
+  buildSubscriptionPaymentSummary,
   computeEndDateIso,
   computeNextSubscriptionPeriod,
   formatDateOnly,
@@ -165,25 +166,50 @@ export default function SubscriptionListPage({ onNavigate }) {
     return map;
   }, [plans]);
 
-  const partialBySubId = useMemo(() => {
-    const map = new Map();
+  const { partialBySubId, partialByMember } = useMemo(() => {
+    const subMap = new Map();
+    const memMap = new Map();
+
     payments.forEach((pay) => {
       const status = String(pay?.status || '').toLowerCase();
       const rem = getPaymentRemaining(pay);
-      const isPartial = status === 'partial' || rem > 0;
+      const isPartial =
+        status === 'partial' || status === 'pending' || rem > 0;
       if (!isPartial) return;
 
+      const receiptNo = String(pay?.receipt_no || pay?.receiptNo || '').trim();
       const subKey =
-        pay?.subscription_id != null ? String(pay.subscription_id) : '';
-      if (!subKey) return;
+        pay?.subscription_id != null ? String(pay.subscription_id).trim() : '';
+      if (subKey) {
+        const prev = subMap.get(subKey) || {
+          remaining_amount: 0,
+          receipt_no: '',
+        };
+        subMap.set(subKey, {
+          remaining_amount: Math.max(prev.remaining_amount, rem),
+          receipt_no: receiptNo || prev.receipt_no,
+        });
+      }
 
-      const prev = map.get(subKey) || { remaining_amount: 0, receipt_no: '' };
-      map.set(subKey, {
-        remaining_amount: Math.max(prev.remaining_amount, rem),
-        receipt_no: pay?.receipt_no || prev.receipt_no,
+      const memKeys = [
+        pay?.member_id != null ? String(pay.member_id).trim() : '',
+        pay?.member_code ? String(pay.member_code).trim() : '',
+        pay?.payer_code ? String(pay.payer_code).trim() : '',
+      ].filter(Boolean);
+
+      memKeys.forEach((mKey) => {
+        const prev = memMap.get(mKey) || {
+          remaining_amount: 0,
+          receipt_no: '',
+        };
+        memMap.set(mKey, {
+          remaining_amount: Math.max(prev.remaining_amount, rem),
+          receipt_no: receiptNo || prev.receipt_no,
+        });
       });
     });
-    return map;
+
+    return { partialBySubId: subMap, partialByMember: memMap };
   }, [payments]);
 
   const enrichedRows = useMemo(() => {
@@ -204,14 +230,35 @@ export default function SubscriptionListPage({ onNavigate }) {
       const daysLeft = getDaysRemaining(resolvedEndIso);
       const isStripe = isStripeBilling(sub);
 
-      const partialInfo = partialBySubId.get(String(subId)) || null;
+      const resolvedMemberId =
+        member?.member_id ?? member?.id ?? sub.member_id ?? null;
+      const resolvedMemberCode =
+        member?.member_code ||
+        sub.member_code ||
+        (sub.member_id ? `MEM-${sub.member_id}` : '—');
+
+      const partialInfo =
+        partialBySubId.get(String(subId)) ||
+        partialByMember.get(String(resolvedMemberId || '')) ||
+        partialByMember.get(String(resolvedMemberCode || '')) ||
+        null;
+
+      const paymentSummary = buildSubscriptionPaymentSummary(payments, {
+        ...sub,
+        subscription_id: subId,
+        member_id: resolvedMemberId,
+        member_code: resolvedMemberCode,
+      });
+
       const rowRemaining = Math.max(
         getPaymentRemaining(sub),
         partialInfo?.remaining_amount || 0
       );
       const hasPartial =
         Boolean(partialInfo) ||
-        String(sub?.payment_status || '').toLowerCase() === 'partial' ||
+        ['partial', 'pending'].includes(
+          String(sub?.payment_status || '').toLowerCase()
+        ) ||
         rowRemaining > 0;
 
       const isExpiryRedAlert =
@@ -231,17 +278,18 @@ export default function SubscriptionListPage({ onNavigate }) {
           0
       );
 
+      const paymentHistory = Array.isArray(sub.payment_history)
+        ? sub.payment_history
+        : paymentSummary.payment_history;
+
       return {
         ...sub,
         id: sub.id ?? subId,
         subscription_id: subId,
         subscription_code: sub.subscription_code || String(subId),
-        member_id: member?.member_id ?? member?.id ?? sub.member_id ?? null,
+        member_id: resolvedMemberId,
         member_name: member?.full_name || sub.member_name || '—',
-        member_code:
-          member?.member_code ||
-          sub.member_code ||
-          (sub.member_id ? `MEM-${sub.member_id}` : '—'),
+        member_code: resolvedMemberCode,
         member_phone: member?.phone || sub.phone || '—',
         plan_name:
           sub.plan_name_snapshot || plan?.name || sub.plan_name || '—',
@@ -252,8 +300,20 @@ export default function SubscriptionListPage({ onNavigate }) {
         end_date_label: formatDateOnly(resolvedEndIso),
         final_amount_label: finalAmount,
         remaining_amount: rowRemaining,
+        payment_status: hasPartial ? 'partial' : sub?.payment_status || 'paid',
         has_partial_payment: hasPartial,
+        payment_count: paymentSummary.payment_count || paymentHistory.length,
+        open_payment_count:
+          paymentSummary.open_payment_count || (rowRemaining > 0 ? 1 : 0),
+        payment_history: paymentHistory,
         partial_receipt_no: partialInfo?.receipt_no || '',
+        open_balance_receipt_no: partialInfo?.receipt_no || '',
+        latest_receipt_no:
+          partialInfo?.receipt_no ||
+          sub?.latest_receipt_no ||
+          sub?.last_receipt_no ||
+          sub?.receipt_no ||
+          '',
         status: currentStatus,
         days_left: daysLeft,
         is_expiry_red_alert: isExpiryRedAlert,
@@ -306,11 +366,11 @@ export default function SubscriptionListPage({ onNavigate }) {
         !latestSub ||
         String(latestSub.subscription_id) === String(r.subscription_id);
 
-      // cancel ဖြစ်ပြီးသား row မှာမှ Change Plan ပေါ်မယ်
       const canChangePlan =
         r.status === 'cancel' &&
         !alreadySwitchedToNewSub &&
-        isLatestForMember;
+        isLatestForMember &&
+        !r.has_partial_payment;
 
       return {
         ...r,
@@ -318,7 +378,7 @@ export default function SubscriptionListPage({ onNavigate }) {
         can_change_plan: canChangePlan,
       };
     });
-  }, [subscriptions, memberMap, planMap, partialBySubId]);
+  }, [subscriptions, memberMap, planMap, payments, partialBySubId, partialByMember]);
 
   const modeScopedRows = useMemo(() => {
     if (billingMode === 'manual') {
@@ -544,6 +604,13 @@ export default function SubscriptionListPage({ onNavigate }) {
   function goToPlanSwitchFlow(row) {
     if (!row) return;
 
+    if (row.has_partial_payment || Number(row.remaining_amount || 0) > 0) {
+      setNotice(
+        `Subscription ${row.subscription_code} (${row.member_name}) တွင် ကျန်ငွေရှိနေသေး၍ Plan Change ထပ်လုပ်၍ မရပါ။ Payments တွင် Settle အရင်ပြုလုပ်ပါ။`
+      );
+      return;
+    }
+
     if (row.status !== 'cancel') {
       setNotice(
         `Subscription #${row.subscription_id} ကို အရင် "cancel" လုပ်ပြီးမှ Plan Change လုပ်နိုင်ပါမည်။`
@@ -601,7 +668,9 @@ export default function SubscriptionListPage({ onNavigate }) {
 
   function goToPaymentsPage(row) {
     const key = String(
-      row?.last_receipt_no ||
+      row?.open_balance_receipt_no ||
+        row?.partial_receipt_no ||
+        row?.last_receipt_no ||
         row?.subscription_code ||
         row?.subscription_id ||
         (row?.member_name && row.member_name !== '—' ? row.member_name : '') ||

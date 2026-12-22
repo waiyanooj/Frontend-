@@ -31,7 +31,7 @@ function parsePendingRegistration(row) {
 function cleanText(val) {
   if (val == null) return '';
   const str = String(val).trim();
-  if (!str || str === 'â€"' || str === 'â€”' || str === EM_DASH) return '';
+  if (!str || str === EM_DASH) return '';
   return str;
 }
 
@@ -82,14 +82,22 @@ function getPaidAmountValue(row, allPayments = []) {
     const num = Number(rawSettled);
     return Number.isNaN(num) ? 0 : Math.max(0, num);
   }
-
   const explicitOriginalPaid =
     row?.original_paid_amount_snapshot ?? row?.originalPaidAmountSnapshot;
   if (explicitOriginalPaid != null && explicitOriginalPaid !== '') {
     const num = Number(explicitOriginalPaid);
     if (!Number.isNaN(num)) return Math.max(0, num);
   }
-
+  const explicitPaid =
+    row?.paid_amount_snapshot ??
+    row?.paidAmountSnapshot ??
+    row?.paid_amount ??
+    row?.paidAmount ??
+    null;
+  if (explicitPaid != null && explicitPaid !== '') {
+    const num = Number(explicitPaid);
+    if (Number.isFinite(num)) return Math.max(0, num);
+  }
   const base = Number(
     row?.base_amount_snapshot ??
       row?.base_amount ??
@@ -104,7 +112,6 @@ function getPaidAmountValue(row, allPayments = []) {
       row?.discountAmount ??
       0
   );
-
   const rowIds = new Set(
     [row?.id, row?.payment_id]
       .filter((v) => v != null && v !== '')
@@ -124,7 +131,6 @@ function getPaidAmountValue(row, allPayments = []) {
         (fromId && rowIds.has(fromId)) ||
         (fromReceipt && rowReceipt && fromReceipt === rowReceipt);
       if (!matched) return sum;
-
       const sAmt = Number(
         other.amount ??
           other.paid_amount_snapshot ??
@@ -135,7 +141,6 @@ function getPaidAmountValue(row, allPayments = []) {
     },
     0
   );
-
   if (Number.isFinite(base) && base > 0 && settledSum > 0) {
     const netTotal = Math.max(
       0,
@@ -144,7 +149,6 @@ function getPaidAmountValue(row, allPayments = []) {
     const derivedPaid = netTotal - settledSum;
     if (derivedPaid >= 0) return derivedPaid;
   }
-
   const remRaw =
     row?.remaining_amount ?? row?.balance_due ?? row?.remaining ?? null;
   if (Number.isFinite(base) && base > 0 && remRaw != null && remRaw !== '') {
@@ -156,14 +160,7 @@ function getPaidAmountValue(row, allPayments = []) {
     const derivedPaid = netTotal - rem;
     if (derivedPaid >= 0) return derivedPaid;
   }
-
-  const fallbackRaw =
-    row?.paid_amount_snapshot ??
-    row?.paidAmountSnapshot ??
-    row?.paid_amount ??
-    row?.paidAmount ??
-    row?.amount ??
-    0;
+  const fallbackRaw = row?.amount ?? 0;
   const fallbackNum = Number(fallbackRaw);
   return Number.isNaN(fallbackNum) ? 0 : Math.max(0, fallbackNum);
 }
@@ -171,7 +168,6 @@ function getPaidAmountValue(row, allPayments = []) {
 function getRowRemainingAmount(row) {
   const status = String(row?.status || '').toLowerCase();
   if (status === 'paid') return 0;
-
   if (row?.remaining_amount != null && row.remaining_amount !== '') {
     return Math.max(0, Number(row.remaining_amount) || 0);
   }
@@ -203,6 +199,36 @@ function getItemNameValue(row, isDaily, isClass) {
     cleanText(row?.pass_name) ||
     (isDaily ? 'Daily Pass' : isClass ? 'Class Package' : 'Membership Plan')
   );
+}
+
+function getProofUrl(row) {
+  return (
+    cleanText(row?.payment_proof_url) ||
+    cleanText(row?.paymentProofUrl) ||
+    cleanText(row?.slip_image_preview) ||
+    cleanText(row?.payment?.payment_proof_url) ||
+    ''
+  );
+}
+
+function getReferenceId(row) {
+  return (
+    cleanText(row?.reference_id) ||
+    cleanText(row?.referenceId) ||
+    cleanText(row?.payment?.reference_id) ||
+    ''
+  );
+}
+
+function copyText(text) {
+  if (
+    !text ||
+    typeof navigator === 'undefined' ||
+    !navigator.clipboard?.writeText
+  ) {
+    return;
+  }
+  navigator.clipboard.writeText(text).catch(() => {});
 }
 
 function getSubscriptionCodeValue(row) {
@@ -258,18 +284,39 @@ function setHashFallback(hashPath) {
   }
 }
 
+function resolveAdminView(isAdmin, role, viewerRole) {
+  if (typeof isAdmin === 'boolean') return isAdmin;
+  const normalized = String(role || viewerRole || '').toLowerCase();
+  return normalized === 'admin';
+}
+
 export default function PaymentCategoryTable({
   activeTab,
   billingFilter = 'ALL',
   rows = [],
   allPayments = [],
+  isAdmin = false,
+  isAccountant = false,
+  role = '',
+  viewerRole = '',
   onSelect,
+  onViewProof,
   onSettleRemaining,
   onNavigateGuest,
   onNavigateMember,
   onNavigateSubscription,
   onNavigatePromo,
+  verificationBusy = false,
+  selectedVerificationIds = [],
+  onToggleVerification,
+  onVerify,
+  onReject,
+  onFlag,
 }) {
+  const showAdminAudit = resolveAdminView(isAdmin, role, viewerRole);
+  const showAccountantQueue =
+    Boolean(isAccountant) || String(role || '').toLowerCase() === 'accountant';
+  const isReceptionistView = !showAdminAudit && !showAccountantQueue;
   const today = getTodayISO();
   const isDaily = activeTab === 'daily';
   const isClass = activeTab === 'class';
@@ -280,6 +327,8 @@ export default function PaymentCategoryTable({
       ? allPayments
       : safeRows;
 
+  const hasAnyCreatedBy = useMemoSafeCreatedBy(safeRows);
+
   function triggerSettle(e, row) {
     e.preventDefault();
     e.stopPropagation();
@@ -287,7 +336,6 @@ export default function PaymentCategoryTable({
     const stripeRow =
       isStripeAutoRow(row) || row?.billing_mode === 'auto_recurring';
     const dueAmount = getRowRemainingAmount(row);
-
     if (
       stripeRow ||
       isGuestRow(row) ||
@@ -426,20 +474,46 @@ export default function PaymentCategoryTable({
         </div>
         <span className="muted">{safeRows.length} records</span>
       </div>
-
       <div className="table-scroll">
         <table>
           <thead>
-            <tr>
-              <th>Date</th>
-              <th>Receipt No</th>
-              <th>Guest / Member</th>
-              <th>Plan (Promotion)</th>
-              <th>Paid Amount</th>
-              <th>Pay Method</th>
-              <th>Status</th>
-              <th>Slip</th>
-            </tr>
+            {showAccountantQueue ? (
+              <tr>
+                <th>Receipt & Member</th>
+                <th>Item</th>
+                <th>Amount</th>
+                <th>Method & Ref</th>
+                <th>Proof</th>
+                <th>Created By</th>
+                <th>Verification</th>
+                <th>
+                  <span className="sr-only">Select</span>
+                </th>
+                <th>Review</th>
+              </tr>
+            ) : showAdminAudit ? (
+              <tr>
+                <th>Date</th>
+                <th>Receipt & Member</th>
+                <th>Plan (Promotion)</th>
+                <th>Amount</th>
+                <th>Method & Ref</th>
+                <th>Proof</th>
+                {hasAnyCreatedBy && <th>Created By</th>}
+                <th>Audit / Verification</th>
+              </tr>
+            ) : (
+              <tr>
+                <th>Date</th>
+                <th>Receipt No</th>
+                <th>Guest / Member</th>
+                <th>Plan (Promotion)</th>
+                <th>Paid Amount</th>
+                <th>Pay Method</th>
+                <th>Status</th>
+                <th>Slip</th>
+              </tr>
+            )}
           </thead>
           <tbody>
             {safeRows.map((row, idx) => {
@@ -463,13 +537,13 @@ export default function PaymentCategoryTable({
               const alreadySettled =
                 dueAmount <= 0 && isRowAlreadySettled(row, referenceRows);
               const showSettle =
+                isReceptionistView &&
                 !stripeRow &&
                 !guestMode &&
                 !isPaidStatus &&
                 !alreadySettled &&
                 dueAmount > 0 &&
                 canManualSettleRow(row, referenceRows);
-
               const pendingReg = parsePendingRegistration(row);
               const resolvedName =
                 cleanText(row.payer_name) ||
@@ -496,7 +570,6 @@ export default function PaymentCategoryTable({
                 cleanText(pendingReg.member_code) ||
                 '';
               const hasMemberRecord = Boolean(row.member_id || memberCode);
-
               const guestOrMemberName = resolvedName || EM_DASH;
               const guestPhone = resolvedPhone || EM_DASH;
               const methodLabel =
@@ -505,6 +578,343 @@ export default function PaymentCategoryTable({
                 EM_DASH;
               const mobileProvider =
                 cleanText(row.mobile_provider) || cleanText(row.mobileProvider);
+              const createdByName =
+                cleanText(row.created_by_name) ||
+                cleanText(row.createdByName) ||
+                '';
+              const createdByRole =
+                cleanText(row.created_by_role) ||
+                cleanText(row.createdByRole) ||
+                '';
+              const verifiedByName =
+                cleanText(row.verified_by_name) ||
+                cleanText(row.verifiedByName) ||
+                '';
+              const verificationStatus =
+                cleanText(row.verification_status) || 'pending';
+              const verifiedAt = cleanText(row.verified_at || row.rejected_at);
+              const verificationActor =
+                verifiedByName ||
+                cleanText(row.rejected_by_name) ||
+                (row.rejected_by_user_id
+                  ? `User #${row.rejected_by_user_id}`
+                  : '');
+              const proofUrl = getProofUrl(row);
+              const refId = getReferenceId(row);
+              const isMobileBanking =
+                String(methodLabel).toLowerCase() === 'mobile_banking';
+              const isCashRow = String(methodLabel).toLowerCase() === 'cash';
+              const canBulkSelect =
+                verificationStatus !== 'verified' &&
+                !verificationBusy &&
+                !isCashRow;
+              const hasSubscriptionRef =
+                !isDaily &&
+                !isClass &&
+                Boolean(row.subscription_id || getSubscriptionCodeValue(row));
+              const memberSummaryText =
+                hasMemberRecord && memberCode
+                  ? `${memberCode} · ${guestOrMemberName}`
+                  : guestOrMemberName;
+
+              const receiptMemberCell = (
+                <td className="strong-cell">
+                  <div className="dp-guest-stack">
+                    <strong className="payp-receipt-text" title={row.receipt_no}>
+                      {row.receipt_no || EM_DASH}
+                    </strong>
+                    {showAccountantQueue ? (
+                      <>
+                        {hasSubscriptionRef && (
+                          <small className="payp-sub-text">{subLabel}</small>
+                        )}
+                        <span className="dp-guest-phone-line">
+                          {memberSummaryText}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        {hasSubscriptionRef && (
+                          <button
+                            type="button"
+                            className="payp-sub-link"
+                            onClick={(e) => triggerSubscription(e, row)}
+                            title="Open Subscription record"
+                          >
+                            {subLabel} ↗
+                          </button>
+                        )}
+                        {hasMemberRecord && memberCode ? (
+                          <button
+                            type="button"
+                            className="dp-guest-name-link"
+                            onClick={(e) =>
+                              triggerMember(e, row, resolvedName, resolvedPhone)
+                            }
+                            title="Open Member details"
+                          >
+                            {memberSummaryText}
+                          </button>
+                        ) : (
+                          <span className="dp-guest-phone-line">
+                            {guestOrMemberName}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </td>
+              );
+
+              const methodRefCell = (
+                <td className="reference">
+                  <div className="dp-guest-stack">
+                    <span>{methodLabel}</span>
+                    <small className="payp-sub-text">
+                      {stripeRow
+                        ? 'Stripe / Card Auto'
+                        : mobileProvider
+                          ? `Manual · ${mobileProvider}`
+                          : 'Manual'}
+                    </small>
+                    {refId ? (
+                      <div className="payp-ref-row">
+                        <code className="payp-ref-code">{refId}</code>
+                        <button
+                          type="button"
+                          className="payp-ref-copy"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            copyText(refId);
+                          }}
+                          title="Copy reference ID"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                    ) : (
+                      isMobileBanking && (
+                        <span className="payp-proof-missing">Missing ref</span>
+                      )
+                    )}
+                  </div>
+                </td>
+              );
+
+              const proofCell = (
+                <td>
+                  {proofUrl ? (
+                    <button
+                      type="button"
+                      className="dp-receipt-anchor dp-receipt-anchor--sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (
+                          (showAccountantQueue || showAdminAudit) &&
+                          typeof onViewProof === 'function'
+                        ) {
+                          onViewProof(row);
+                        } else if (typeof onSelect === 'function') {
+                          onSelect(row);
+                        }
+                      }}
+                      title={
+                        showAccountantQueue || showAdminAudit
+                          ? 'Preview customer payment proof'
+                          : 'Open receipt & proof preview'
+                      }
+                    >
+                      <img
+                        src={proofUrl}
+                        alt="Proof"
+                        className="payp-proof-thumb"
+                      />
+                      <span>View</span>
+                    </button>
+                  ) : isMobileBanking ? (
+                    <span className="payp-proof-missing">No proof</span>
+                  ) : (
+                    <small className="payp-sub-text">Cash / None</small>
+                  )}
+                </td>
+              );
+
+              const createdByCell = (
+                <td className="reference">
+                  <div className="dp-guest-stack">
+                    <strong>{createdByName || EM_DASH}</strong>
+                    {createdByRole && (
+                      <small className="payp-sub-text">{createdByRole}</small>
+                    )}
+                  </div>
+                </td>
+              );
+
+              const verificationBadgeCell = (
+                <td>
+                  <span
+                    className={`badge ${
+                      verificationStatus === 'verified'
+                        ? 'green'
+                        : verificationStatus === 'rejected'
+                          ? 'red'
+                          : 'amber'
+                    }`}
+                  >
+                    {verificationStatus}
+                  </span>
+                  {row.verification_note && (
+                    <small className="payp-sub-text payp-verification-note">
+                      {row.verification_note}
+                    </small>
+                  )}
+                </td>
+              );
+
+              if (showAccountantQueue) {
+                return (
+                  <tr key={rowKey}>
+                    {receiptMemberCell}
+                    <td>
+                      <div className="dp-guest-stack">
+                        <strong>{itemName}</strong>
+                        {promoCode && (
+                          <button
+                            type="button"
+                            className="badge green payp-promo-link"
+                            style={{ border: 'none' }}
+                            onClick={(e) => triggerPromo(e, promoCode, row)}
+                          >
+                            {promoCode} ↗
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                    <td className="amount-cell">
+                      <div>
+                        <strong>{money(paidAmount)}</strong>
+                        <Badge>{statusLabel}</Badge>
+                        {renderRemainingNote(dueAmount, stripeRow, statusLabel)}
+                      </div>
+                    </td>
+                    {methodRefCell}
+                    {proofCell}
+                    {createdByCell}
+                    {verificationBadgeCell}
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${row.receipt_no || rowKey} for bulk verification`}
+                        checked={
+                          canBulkSelect &&
+                          selectedVerificationIds.includes(
+                            String(getPaymentId(row))
+                          )
+                        }
+                        disabled={!canBulkSelect}
+                        onChange={() =>
+                          onToggleVerification?.(getPaymentId(row))
+                        }
+                      />
+                    </td>
+                    <td>
+                      <div className="payp-review-actions">
+                        <button
+                          type="button"
+                          className="button primary"
+                          disabled={verificationBusy}
+                          onClick={() => onVerify?.(row)}
+                        >
+                          Verify
+                        </button>
+                        <button
+                          type="button"
+                          className="button secondary"
+                          disabled={verificationBusy}
+                          onClick={() => onFlag?.(row)}
+                        >
+                          Flag
+                        </button>
+                        <button
+                          type="button"
+                          className="button secondary payp-reject-action"
+                          disabled={verificationBusy}
+                          onClick={() => onReject?.(row)}
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              }
+
+              if (showAdminAudit) {
+                return (
+                  <tr
+                    key={rowKey}
+                    style={{ cursor: onSelect ? 'pointer' : 'default' }}
+                    onClick={() => onSelect?.(row)}
+                  >
+                    <td className="reference payp-date-cell">
+                      <strong>{dateLabel}</strong>
+                      {isTodayDate && (
+                        <span className="payp-today-tag">Today</span>
+                      )}
+                    </td>
+                    {receiptMemberCell}
+                    <td>
+                      <div className="dp-guest-stack">
+                        <strong>{itemName}</strong>
+                        {promoCode && (
+                          <button
+                            type="button"
+                            className="badge green payp-promo-link"
+                            style={{ border: 'none' }}
+                            onClick={(e) => triggerPromo(e, promoCode, row)}
+                          >
+                            {promoCode} ↗
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                    <td className="amount-cell">
+                      <div>
+                        <strong>{money(paidAmount)}</strong>
+                        <Badge>{statusLabel}</Badge>
+                        {renderRemainingNote(dueAmount, stripeRow, statusLabel)}
+                      </div>
+                    </td>
+                    {methodRefCell}
+                    {proofCell}
+                    {hasAnyCreatedBy && createdByCell}
+                    <td className="reference">
+                      <div className="dp-guest-stack">
+                        <span
+                          className={`badge ${
+                            verificationStatus === 'verified'
+                              ? 'green'
+                              : verificationStatus === 'rejected'
+                                ? 'red'
+                                : 'amber'
+                          }`}
+                        >
+                          {verificationStatus}
+                        </span>
+                        <small className="payp-sub-text">
+                          {verificationActor || EM_DASH}
+                          {verifiedAt ? ` · ${new Date(verifiedAt).toLocaleDateString()}` : ''}
+                        </small>
+                        {row.verification_note && (
+                          <small className="payp-sub-text payp-verification-note">
+                            {row.verification_note}
+                          </small>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              }
 
               return (
                 <tr key={rowKey}>
@@ -514,12 +924,8 @@ export default function PaymentCategoryTable({
                       <span className="payp-today-tag">Today</span>
                     )}
                   </td>
-
                   <td className="reference payp-receipt-cell">
-                    <strong
-                      className="payp-receipt-text"
-                      title={row.receipt_no}
-                    >
+                    <strong className="payp-receipt-text" title={row.receipt_no}>
                       {row.receipt_no || EM_DASH}
                     </strong>
                     {isDaily ? (
@@ -543,7 +949,6 @@ export default function PaymentCategoryTable({
                       <small className="payp-sub-text">Sub #{EM_DASH}</small>
                     )}
                   </td>
-
                   <td className="strong-cell">
                     {guestMode ? (
                       <div className="dp-guest-stack">
@@ -592,15 +997,6 @@ export default function PaymentCategoryTable({
                             {resolvedPhone}
                           </span>
                         )}
-                        <button
-                          type="button"
-                          className="dp-guest-history-link"
-                          onClick={(e) =>
-                            triggerMember(e, row, resolvedName, resolvedPhone)
-                          }
-                        >
-                          Member →
-                        </button>
                       </div>
                     ) : (
                       <div className="dp-guest-stack">
@@ -616,7 +1012,6 @@ export default function PaymentCategoryTable({
                       </div>
                     )}
                   </td>
-
                   <td>
                     <div
                       style={{
@@ -653,14 +1048,12 @@ export default function PaymentCategoryTable({
                       )}
                     </div>
                   </td>
-
                   <td className="amount-cell">
                     <div>
                       <strong>{money(paidAmount)}</strong>
                       {renderRemainingNote(dueAmount, stripeRow, statusLabel)}
                     </div>
                   </td>
-
                   <td className="reference">
                     <div>
                       <span>{methodLabel}</span>
@@ -673,7 +1066,6 @@ export default function PaymentCategoryTable({
                       </small>
                     </div>
                   </td>
-
                   <td>
                     <div
                       style={{
@@ -703,7 +1095,6 @@ export default function PaymentCategoryTable({
                       )}
                     </div>
                   </td>
-
                   <td>
                     <div className="payp-slip-cell">
                       <button
@@ -720,7 +1111,6 @@ export default function PaymentCategoryTable({
                           ↗
                         </span>
                       </button>
-
                       {printed ? (
                         <span className="payp-slip-state is-printed">
                           Printed{printCount > 0 ? ` (${printCount}x)` : ''}
@@ -737,7 +1127,6 @@ export default function PaymentCategoryTable({
             })}
           </tbody>
         </table>
-
         {!safeRows.length && (
           <div className="empty-state">
             <Icon name="search" size={28} />
@@ -747,5 +1136,12 @@ export default function PaymentCategoryTable({
         )}
       </div>
     </section>
+  );
+}
+
+function useMemoSafeCreatedBy(rows) {
+  return rows.some(
+    (row) =>
+      Boolean(cleanText(row?.created_by_name) || cleanText(row?.createdByName))
   );
 }

@@ -2,7 +2,9 @@ import { useState } from 'react';
 import Badge from '../ui/Badge';
 import Modal from '../ui/Modal';
 import money from '../../utils/formatCurrency';
+import { shareSlipImage } from '../../utils/shareSlipImage';
 import {
+  formatReceiptTimestamp,
   printReceiptElement,
   recordReceiptPrintViaApi,
 } from '../../features/payments/api/paymentsApi';
@@ -27,10 +29,7 @@ function isSettlementItem(item) {
 function resolvePaidAmount(item) {
   if (isSettlementItem(item)) {
     const rawSettled =
-      item?.amount ??
-      item?.paid_amount ??
-      item?.paid_amount_snapshot ??
-      0;
+      item?.amount ?? item?.paid_amount ?? item?.paid_amount_snapshot ?? 0;
     return Math.max(0, toSafeNumber(rawSettled, 0));
   }
 
@@ -53,9 +52,7 @@ function resolveBaseAmount(item, paidAmount, discountAmount, explicitRemaining) 
       item?.base_amount ?? item?.base_amount_snapshot,
       0
     );
-    if (explicitBase > 0) {
-      return explicitBase;
-    }
+    if (explicitBase > 0) return explicitBase;
     return Math.max(0, paidAmount);
   }
 
@@ -63,12 +60,9 @@ function resolveBaseAmount(item, paidAmount, discountAmount, explicitRemaining) 
     item?.base_amount ?? item?.base_amount_snapshot,
     0
   );
-  if (directBase > 0) {
-    return directBase;
-  }
+  if (directBase > 0) return directBase;
 
-  const knownRemaining =
-    explicitRemaining !== null ? explicitRemaining : 0;
+  const knownRemaining = explicitRemaining !== null ? explicitRemaining : 0;
   return Math.max(0, paidAmount + discountAmount + knownRemaining);
 }
 
@@ -78,9 +72,7 @@ function resolveRemainingAmount(
   discountAmount = 0,
   paidAmount = 0
 ) {
-  if (String(item?.status || '').toLowerCase() === 'paid') {
-    return 0;
-  }
+  if (String(item?.status || '').toLowerCase() === 'paid') return 0;
 
   if (item?.remaining_amount != null && item.remaining_amount !== '') {
     return Math.max(0, toSafeNumber(item.remaining_amount, 0));
@@ -105,19 +97,155 @@ function renderRemainingValue(amount) {
   return <span className="payp-remaining-clear">{money(0)}</span>;
 }
 
+async function buildReceiptSlipPngBlob(details) {
+  if (typeof document === 'undefined') return null;
+  if (document.fonts?.ready) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      // ignore font readiness error
+    }
+  }
+
+  const width = 620;
+  const height = 800;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, height);
+
+  const left = 48;
+  const right = width - 48;
+  const centerX = width / 2;
+
+  const drawDashedLine = (y) => {
+    ctx.save();
+    ctx.setLineDash([6, 6]);
+    ctx.strokeStyle = '#6b7280';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(right, y);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  ctx.fillStyle = '#111827';
+  ctx.textAlign = 'center';
+  ctx.font = '700 28px "Courier New", monospace';
+  ctx.fillText(
+    String(details.categoryLabel || 'MEMBER RECEIPT').toUpperCase(),
+    centerX,
+    68
+  );
+
+  const statusText = String(details.statusText || 'paid').toUpperCase();
+  const badgeW = Math.max(96, ctx.measureText(statusText).width + 36);
+  const badgeH = 38;
+  const badgeX = centerX - badgeW / 2;
+  const badgeY = 88;
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#111827';
+  ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
+  ctx.font = '700 18px "Courier New", monospace';
+  ctx.fillText(statusText, centerX, badgeY + 25);
+
+  ctx.font = '600 19px "Courier New", monospace';
+  ctx.fillText(`No: ${details.receiptNo || '—'}`, centerX, 166);
+
+  ctx.fillStyle = '#374151';
+  ctx.font = '500 16px "Courier New", monospace';
+  ctx.fillText(
+    details.timestampLabel || `${details.idText} · ${details.paidDateLabel}`,
+    centerX,
+    198
+  );
+
+  drawDashedLine(230);
+
+  const rows = [
+    ['Member', `${details.payerName} (${details.payerCode})`],
+    ['Phone', details.payerPhone || '—'],
+    ['Item', details.itemName || '—'],
+    ...(details.promoCode ? [['Promotion', String(details.promoCode)]] : []),
+    ...(details.discountAmount > 0
+      ? [['Discount', `-${money(details.discountAmount)}`]]
+      : []),
+    ['Method', String(details.methodText || 'cash').toUpperCase()],
+  ];
+
+  let y = 274;
+  rows.forEach(([label, value]) => {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#374151';
+    ctx.font = '500 18px "Courier New", monospace';
+    ctx.fillText(label, left, y);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#111827';
+    ctx.font = '700 18px "Courier New", monospace';
+    ctx.fillText(String(value), right, y);
+
+    y += 42;
+  });
+
+  drawDashedLine(y + 4);
+  y += 54;
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#111827';
+  ctx.font = '700 22px "Courier New", monospace';
+  ctx.fillText('TOTAL PAID', left, y);
+
+  ctx.textAlign = 'right';
+  ctx.fillText(`${money(details.paidAmount)}`, right, y);
+
+  y += 44;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#374151';
+  ctx.font = '700 19px "Courier New", monospace';
+  ctx.fillText('REMAINING', left, y);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = details.remainingAmount > 0 ? '#b91c1c' : '#111827';
+  ctx.fillText(`${money(details.remainingAmount)}`, right, y);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#374151';
+  ctx.font = '500 17px "Courier New", monospace';
+  ctx.fillText('Thank you for visiting', centerX, height - 64);
+
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob || null), 'image/png');
+  });
+}
+
 export default function PaymentReceiptModal({
-  item,
-  allPayments = [],
-  onClose,
-  onPrint,
-  onShare,
-}) {
+    item,
+    allPayments = [],
+    onClose,
+    onPrint,
+    onShare,
+    hidePrintShare = false,
+  }) {
   const [printError, setPrintError] = useState({ receiptNo: '', message: '' });
   const [isSavingPrint, setIsSavingPrint] = useState(false);
+  const [showShareMenu, setShowShareMenu] = useState(false);
+  const [shareFeedback, setShareFeedback] = useState({ receiptNo: '', text: '' });
+  const [isSharing, setIsSharing] = useState(false);
 
   if (!item) return null;
+
   const visiblePrintError =
     printError.receiptNo === item.receipt_no ? printError.message : '';
+  const visibleShareFeedback =
+    !hidePrintShare && shareFeedback.receiptNo === item.receipt_no
+      ? shareFeedback.text
+      : '';
 
   const isDaily = item.payment_type === 'daily' || Boolean(item.daily_pass_id);
   const isClass = item.payment_type === 'class' || Boolean(item.class_id);
@@ -140,8 +268,6 @@ export default function PaymentReceiptModal({
   const refText = item.is_stripe
     ? item.stripe_invoice_id || item.stripe_payment_intent_id || 'Stripe'
     : item.reference_id || '—';
-
-  const currentPrintCount = Math.max(0, toSafeNumber(item.print_count, 0));
 
   const discountAmount = Math.max(
     0,
@@ -236,13 +362,12 @@ export default function PaymentReceiptModal({
   const statusText = item.status || 'paid';
 
   async function handlePrintClick() {
-    if (isSavingPrint) return;
+    if (hidePrintShare || isSavingPrint) return;
     const nextPrintItem = {
       ...item,
       remaining_amount: receiptRemainingAmount,
       balance_due: receiptRemainingAmount,
       receipt_printed: 1,
-      print_count: currentPrintCount + 1,
     };
     printReceiptElement(nextPrintItem);
     onPrint?.(nextPrintItem);
@@ -253,12 +378,80 @@ export default function PaymentReceiptModal({
     } catch (error) {
       setPrintError({
         receiptNo: item.receipt_no,
-        message: `Receipt printed, but the database print count could not be updated: ${
+        message: `Receipt printed, but the receipt print status could not be updated: ${
           error?.message || 'Unknown error'
         }`,
       });
     } finally {
       setIsSavingPrint(false);
+    }
+  }
+
+  async function handleShareApp(app) {
+    if (hidePrintShare || isSharing) return;
+    setIsSharing(true);
+    setShareFeedback({ receiptNo: item.receipt_no, text: '' });
+
+    const safeReceipt = String(item.receipt_no || 'receipt').replace(
+      /[^\w-]+/g,
+      '-'
+    );
+    const filename = `${safeReceipt}-slip.png`;
+
+    try {
+      const formattedTimestamp = formatReceiptTimestamp(
+        item.paid_at || item.created_at || item.paid_date
+      );
+
+      const blob = await buildReceiptSlipPngBlob({
+        categoryLabel,
+        receiptNo: item.receipt_no,
+        idText,
+        paidDateLabel,
+        timestampLabel:
+          formattedTimestamp && formattedTimestamp !== '—'
+            ? formattedTimestamp
+            : `${idText} · ${paidDateLabel}`,
+        statusText,
+        payerName,
+        payerCode,
+        payerPhone,
+        itemName,
+        promoCode,
+        discountAmount,
+        methodText,
+        refText,
+        baseAmount,
+        paidAmount,
+        remainingAmount: receiptRemainingAmount,
+      });
+
+      const emailTo =
+        item.email || item.member?.email || item.payer_email || '';
+
+      const result = await shareSlipImage({
+        blob,
+        filename,
+        title: `${categoryLabel} · ${item.receipt_no || ''}`,
+        app,
+        emailTo,
+      });
+
+      setShareFeedback({
+        receiptNo: item.receipt_no,
+        text: result.copiedImage
+          ? 'Print slip copied & saved — paste (Ctrl+V) or attach in the opened app.'
+          : 'Print slip PNG saved — attach it in the opened app.',
+      });
+      setShowShareMenu(false);
+      onShare?.(item);
+    } catch {
+      setShareFeedback({
+        receiptNo: item.receipt_no,
+        text: 'Unable to prepare print slip image.',
+      });
+    } finally {
+      setIsSharing(false);
     }
   }
 
@@ -307,6 +500,13 @@ export default function PaymentReceiptModal({
             </strong>
           </div>
 
+          {promoCode && (
+            <div className="payp-rcpt-row">
+              <span>Promotion</span>
+              <strong>{promoCode}</strong>
+            </div>
+          )}
+
           {isClass && item.trainer_name && (
             <div className="payp-rcpt-row">
               <span>Instructor</span>
@@ -348,25 +548,83 @@ export default function PaymentReceiptModal({
           </div>
         </div>
 
-        <div className="payp-rcpt-actions">
-          <button
-            type="button"
-            className="button primary"
-            onClick={handlePrintClick}
-            disabled={isSavingPrint}
-          >
-            {isSavingPrint
-              ? 'Saving print record…'
-              : `Print Receipt (${currentPrintCount})`}
-          </button>
-          <button
-            type="button"
-            className="button"
-            onClick={() => onShare?.(item)}
-          >
-            Share Receipt
-          </button>
-        </div>
+        {!hidePrintShare && (
+          <div className="payp-rcpt-actions payp-share-wrap">
+            <button
+              type="button"
+              className="button primary"
+              onClick={handlePrintClick}
+              disabled={isSavingPrint}
+            >
+              {isSavingPrint ? 'Saving print record…' : 'Print Receipt'}
+            </button>
+
+            <button
+              type="button"
+              className="button"
+              aria-expanded={showShareMenu}
+              aria-label="Share"
+              disabled={isSharing}
+              onClick={() => {
+                setShareFeedback({ receiptNo: item.receipt_no, text: '' });
+                setShowShareMenu((prev) => !prev);
+              }}
+            >
+              {isSharing ? 'Preparing…' : 'Share'}
+            </button>
+
+            {showShareMenu && (
+              <div
+                className="payp-share-popover"
+                role="group"
+                aria-label="Share slip image"
+              >
+                <button
+                  type="button"
+                  className="payp-share-icon-btn is-viber"
+                  title="Viber"
+                  aria-label="Share slip to Viber"
+                  onClick={() => handleShareApp('viber')}
+                >
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                    <path d="M19.5 3.5C17.4 1.8 14.4 1.5 11.7 1.7 8.4 1.9 5.3 3.3 3.7 6.1 2.2 8.8 2.1 12.6 3.5 15.3c.7 1.4 1.8 2.5 3.2 3.1v3.2c0 .4.4.6.7.4l3.5-2.3c1.6.3 3.4.3 5-.1 3.2-.8 5.6-3.4 6.2-6.7.6-3.5-.6-7-3.1-9.4zm-1.4 11.2c-.3.9-1.1 1.7-2 2-.6.2-1.2.1-1.7-.2-1.9-1-3.6-2.4-5-4.1-.7-.8-1.3-1.7-1.7-2.7-.3-.7-.1-1.5.5-2 .4-.4.9-.5 1.4-.4.3.1.5.3.7.6.4.6.7 1.3 1 2 .1.3 0 .6-.2.8l-.5.5c-.2.2-.2.5-.1.7.7 1.2 1.7 2.2 2.9 2.9.2.1.5.1.7-.1l.5-.5c.2-.2.5-.3.8-.2.7.3 1.4.6 2 1 .3.2.5.4.6.7.1.5 0 1-.3 1.3z" />
+                  </svg>
+                </button>
+
+                <button
+                  type="button"
+                  className="payp-share-icon-btn is-telegram"
+                  title="Telegram"
+                  aria-label="Share slip to Telegram"
+                  onClick={() => handleShareApp('telegram')}
+                >
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                    <path d="M21.2 4.3 2.9 11.4c-1.2.5-1.2 1.2-.2 1.5l4.7 1.5 10.9-6.9c.5-.3 1-.1.6.2l-8.8 8-.3 4.8c.5 0 .7-.2 1-.5l2.3-2.2 4.8 3.5c.9.5 1.5.2 1.7-.8l3.1-14.6c.3-1.2-.5-1.8-1.4-1.4z" />
+                  </svg>
+                </button>
+
+                <button
+                  type="button"
+                  className="payp-share-icon-btn is-email"
+                  title="Email"
+                  aria-label="Share slip via Email"
+                  onClick={() => handleShareApp('email')}
+                >
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                    <path d="M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zm0 2v.4l8 5 8-5V8H4zm16 8v-5.2l-7.4 4.6a1 1 0 0 1-1.2 0L4 10.8V16h16z" />
+                  </svg>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {visibleShareFeedback && (
+          <p className="payp-share-note" role="status">
+            {visibleShareFeedback}
+          </p>
+        )}
+
         {visiblePrintError && (
           <p className="alert" role="alert">
             {visiblePrintError}
