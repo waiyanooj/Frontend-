@@ -1,0 +1,102 @@
+/* Expenses feature-owned styles, loaded by the Expenses pages. */
+.expense-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 17px;
+}
+
+.expense-form input,
+.expense-form select,
+.expense-form textarea {
+  width: 100%;
+}
+
+.expense-field-error {
+  color: #ff8390;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.expense-month {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.expense-summary .expense-stats {
+  margin: 0;
+  padding: 0 23px 23px;
+}
+
+.expense-summary-alert {
+  margin: 0 23px 23px;
+}
+
+.expense-summary .table-scroll {
+  border-top: 1px solid var(--border);
+}
+
+.expense-filters {
+  flex-wrap: wrap;
+}
+
+.expense-filters label {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.expense-filters .search-box {
+  flex: 1 1 220px;
+}
+
+.expense-description {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.expense-amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  color: #e3e4ea;
+}
+
+.expense-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.expense-actions .danger {
+  color: #ff8390;
+}
+
+.expense-actions .danger:hover {
+  color: #ffc0c7;
+}
+
+.expense-footer-total {
+  color: var(--muted);
+}
+
+.expense-footer-total strong {
+  color: #e3e4ea;
+  font-weight: 600;
+}
+
+@media (max-width: 700px) {
+  .expense-form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .expense-summary .expense-stats {
+    padding: 0 18px 18px;
+  }
+
+  .expense-month .muted {
+    display: none;
+  }
+}

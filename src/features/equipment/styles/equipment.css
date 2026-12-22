@@ -1,0 +1,53 @@
+/* Equipment feature-owned styles, loaded by the Equipment list page. */
+.equipment-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 17px;
+}
+
+.equipment-form input,
+.equipment-form select,
+.equipment-form textarea {
+  width: 100%;
+}
+
+.equipment-field-error {
+  color: #ff8390;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.equipment-name small {
+  display: block;
+  margin-top: 4px;
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.equipment-next {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.equipment-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.equipment-actions .danger {
+  color: #ff8390;
+}
+
+.equipment-actions .danger:hover {
+  color: #ffc0c7;
+}
+
+@media (max-width: 700px) {
+  .equipment-form-row {
+    grid-template-columns: 1fr;
+  }
+}

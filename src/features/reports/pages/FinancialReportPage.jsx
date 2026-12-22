@@ -1,3 +1,156 @@
-﻿import {useState} from 'react';import {useData} from '../../../lib/useData';import PageHeader from '../../../components/common/PageHeader';import SummaryCard from '../../dashboard/components/SummaryCard';import money from '../../../utils/formatCurrency';import ExportButton from '../../../components/common/ExportButton';
-export default function FinancialReportPage({paymentsOnly=false}){const {data}=useData();const [from,setFrom]=useState('2026-12-01');const [to,setTo]=useState('2026-12-31');const valid=from<=to;const payments=data.payments.filter(p=>valid&&p.paid_at.slice(0,10)>=from&&p.paid_at.slice(0,10)<=to);const expenses=data.expenses.filter(e=>valid&&e.expense_date>=from&&e.expense_date<=to);const income=payments.reduce((s,p)=>s+p.amount,0);const cost=expenses.reduce((s,e)=>s+e.amount,0);const rows=[...payments.map(p=>({reference:p.id,date:p.paid_at.slice(0,10),type:'Income',amount:p.amount,method:p.method})),...(!paymentsOnly?expenses.map(e=>({reference:e.id,date:e.expense_date,type:'Expense',amount:-e.amount,method:e.description})):[])];return <><PageHeader title={paymentsOnly?'Payment reports':'Financial reports'} description="Know your numbers. Build a stronger business."><ExportButton name={paymentsOnly?'payment-report':'financial-report'} title={paymentsOnly?'Payment reports':'Financial reports'} rows={rows} subtitle={from+' to '+to+' · MMK'} disabled={!valid}/></PageHeader><div className="report-filters"><label>From<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>To<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label><span className="muted">Reporting currency: MMK</span></div>{!valid&&<p className="alert">Choose an end date on or after the start date.</p>}<div className="stats-grid report-stats"><SummaryCard title="Settled revenue" value={money(income)} detail={payments.length+' payments in selected period'} icon="payments" accent/>{!paymentsOnly&&<><SummaryCard title="Operating expenses" value={money(cost)} detail={expenses.length+' expense records'} icon="expenses"/><SummaryCard title="Net income" value={money(income-cost)} detail="Settled revenue minus operating expenses" icon="reports"/></>}</div><section className="panel"><div className="panel-heading"><h2>Transaction breakdown</h2><span className="muted">{rows.length} transactions</span></div><div className="table-scroll"><table><thead><tr><th>Reference</th><th>Date</th><th>Type</th><th>Method / description</th><th>Amount</th></tr></thead><tbody>{rows.map(r=><tr key={r.reference}><td>{r.reference}</td><td>{r.date}</td><td>{r.type}</td><td>{r.method}</td><td className={r.amount>0?'positive':'negative'}>{money(r.amount)}</td></tr>)}</tbody></table>{!rows.length&&<div className="empty-state">No transactions in this date range.</div>}</div></section></>}
+import '../styles/reports.css';
+import { useState } from 'react';
+import PageHeader from '../../../components/common/PageHeader';
+import Icon from '../../../components/ui/Icon';
+import { useAuth } from '../../auth/hooks/useAuth.js';
+import DateRangeFilter from '../components/DateRangeFilter.jsx';
+import MonthlyBars from '../components/MonthlyBars.jsx';
+import ReportExport from '../components/ReportExport.jsx';
+import { useFinancialReportQuery } from '../hooks/reportQueries.js';
+import {
+  defaultRange, financialExportRows, formatDate, formatMoney, rangeError, typeLabel,
+} from '../utils/reportUtils.js';
 
+const TITLE = 'Financial reports';
+const DESCRIPTION = 'Know your numbers. Build a stronger business.';
+
+function BreakdownTable({ title, subtitle, columns, rows, empty }) {
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>{title}</h2>
+          <p>{subtitle}</p>
+        </div>
+      </div>
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr>{columns.map((column) => <th key={column}>{column}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.key}>
+                <td className="strong-cell">{row.label}</td>
+                <td>{row.count}</td>
+                <td className="report-amount">{formatMoney(row.total)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!rows.length && <div className="empty-state"><p>{empty}</p></div>}
+      </div>
+    </section>
+  );
+}
+
+export default function FinancialReportPage() {
+  const { withAccessToken } = useAuth();
+  const [range, setRange] = useState(defaultRange);
+  const invalidRange = rangeError(range);
+  const query = useFinancialReportQuery({ withAccessToken, ...range, enabled: !invalidRange });
+  const report = query.data;
+  const denied = query.error?.status === 403;
+
+  if (denied) {
+    return (
+      <>
+        <PageHeader title={TITLE} description={DESCRIPTION} />
+        <div className="empty-state">
+          <h2>Access denied</h2>
+          <p>You do not have access to Financial reports.</p>
+        </div>
+      </>
+    );
+  }
+
+  const net = report?.netProfit ?? 0;
+
+  return (
+    <>
+      <PageHeader title={TITLE} description={DESCRIPTION}>
+        <ReportExport
+          name="financial-report"
+          title={TITLE}
+          subtitle={`${range.from} to ${range.to} · MMK`}
+          disabled={!report || Boolean(invalidRange)}
+          loadRows={async () => financialExportRows(report)}
+        />
+      </PageHeader>
+
+      <DateRangeFilter
+        from={range.from}
+        to={range.to}
+        onFromChange={(from) => setRange((current) => ({ ...current, from }))}
+        onToChange={(to) => setRange((current) => ({ ...current, to }))}
+        error={invalidRange}
+      />
+
+      {query.error && !invalidRange && (
+        <div className="alert" role="alert">
+          Unable to load the report. Please try again.{' '}
+          <button className="text-button" type="button" onClick={() => query.refetch()}>Retry</button>
+        </div>
+      )}
+
+      <div className="stats-grid report-stats" aria-busy={query.isLoading}>
+        <article className="stat-card accent">
+          <div className="stat-label">Total income <span className="stat-icon"><Icon name="payments" /></span></div>
+          <div className="stat-value positive">{report ? formatMoney(report.totalIncome) : '—'}</div>
+          <div className="stat-detail">{report ? `${report.paymentCount} paid payments` : 'Paid payments only'}</div>
+        </article>
+        <article className="stat-card">
+          <div className="stat-label">Total expenses <span className="stat-icon"><Icon name="expenses" /></span></div>
+          <div className="stat-value">{report ? formatMoney(report.totalExpenses) : '—'}</div>
+          <div className="stat-detail">{report ? `${report.expenseCount} expense records` : 'Recorded expenses'}</div>
+        </article>
+        <article className="stat-card">
+          <div className="stat-label">Net profit <span className="stat-icon"><Icon name="reports" /></span></div>
+          <div className={`stat-value ${report ? (net < 0 ? 'negative' : 'positive') : ''}`}>
+            {report ? formatMoney(net) : '—'}
+          </div>
+          <div className="stat-detail">Income − expenses · {formatDate(range.from)} to {formatDate(range.to)}</div>
+        </article>
+      </div>
+
+      {report && (
+        <>
+          <section className="panel">
+            <div className="panel-heading">
+              <div>
+                <h2>Income vs expenses by month</h2>
+                <p>Income counts each paid payment once, on the day it was paid.</p>
+              </div>
+            </div>
+            <MonthlyBars monthly={report.monthly} />
+          </section>
+
+          <div className="report-grid">
+            <BreakdownTable
+              title="Income by payment method"
+              subtitle="Paid payments in the selected period"
+              columns={['Method', 'Payments', 'Total']}
+              rows={report.incomeByMethod.map((row) => ({ key: row.method, label: row.method, count: row.count, total: row.total }))}
+              empty="No paid payments in this period."
+            />
+            <BreakdownTable
+              title="Income by payment type"
+              subtitle="Membership, registration and daily passes"
+              columns={['Type', 'Payments', 'Total']}
+              rows={report.incomeByType.map((row) => ({ key: row.type, label: typeLabel(row.type), count: row.count, total: row.total }))}
+              empty="No paid payments in this period."
+            />
+          </div>
+
+          <BreakdownTable
+            title="Expenses by category"
+            subtitle="Recorded operating expenses in the selected period"
+            columns={['Category', 'Entries', 'Total']}
+            rows={report.expensesByCategory.map((row) => ({ key: row.categoryId, label: row.categoryName, count: row.count, total: row.total }))}
+            empty="No expenses in this period."
+          />
+        </>
+      )}
+    </>
+  );
+}
