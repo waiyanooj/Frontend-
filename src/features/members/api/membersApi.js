@@ -1,5 +1,5 @@
 import { httpClient } from '../../../lib/httpClient.js';
-import { authenticatedFetch } from '../../auth/api/backendAuth.js';
+import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 
 export function createMembersApi(client = httpClient) {
   return {
@@ -77,11 +77,6 @@ export function createMembersApi(client = httpClient) {
 
 export const membersApi = createMembersApi();
 
-const API_BASE =
-  (typeof import.meta !== 'undefined' &&
-    (import.meta.env?.VITE_API_URL || import.meta.env?.VITE_API_BASE_URL)) ||
-  '/api';
-
 function readApiList(payload, keys) {
   let value = payload;
   for (let depth = 0; depth < 5; depth += 1) {
@@ -119,9 +114,7 @@ export async function loadMemberDirectory({ withAccessToken, signal }) {
           (accessToken) => httpClient.get(path, { accessToken, signal }), { signal }
         );
       } else {
-        const response = await authenticatedFetch(API_BASE + path, { signal });
-        if (!response.ok) throw new Error('Request failed (' + response.status + ')');
-        payload = await response.json();
+        payload = await authenticatedApiRequest('get', path, { signal });
       }
       const rows = readApiList(payload, keys);
       if (!rows) throw new Error('Response did not contain a record list');
@@ -168,12 +161,7 @@ export async function saveDirectoryMember(id, member, { withAccessToken, statusO
         httpClient.patch(path, { accessToken, csrf: true, json })
       );
     } else {
-      const response = await authenticatedFetch(API_BASE + path, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(json),
-      });
-      if (!response.ok) throw new Error('Member update failed (' + response.status + ')');
+      await authenticatedApiRequest('patch', path, { json, csrf: true });
     }
   }
 }

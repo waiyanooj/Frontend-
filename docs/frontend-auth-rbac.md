@@ -37,6 +37,8 @@ const user = await withAccessToken((accessToken, signal) =>
 
 `withAccessToken` retries a request at most once after an eligible `401`. Do not add another refresh or retry loop around it. A `403` is authorization failure, not an authentication-refresh signal.
 
+Feature API modules that need authenticated requests can use `authenticatedApiRequest` from `src/lib/authenticatedApi.js`. Pass API-relative paths such as `/members`; `httpClient` supplies the `/api` prefix and the helper obtains the current session token. Do not concatenate `VITE_API_BASE_URL` with endpoint paths or use the legacy `backendAuth.authenticatedFetch` for protected feature APIs.
+
 ## Permissions and routes
 
 Use operation-level helpers from `src/config/permissions.js`:

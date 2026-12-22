@@ -12,7 +12,7 @@ import {
 } from '../api/paymentsApi';
 import PaymentCategoryTable from '../components/PaymentCategoryTable';
 import PaymentReceiptModal from '../../../components/common/PaymentReceiptModal';
-import { authenticatedFetch } from '../../auth/api/backendAuth';
+import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 import {
   recordSlipPrint as recordDailyPassSlipPrint,
 } from '../../dailyPass/api/dailyPassApi';
@@ -20,11 +20,6 @@ import '../../dailyPass/pages/DailyPass.css';
 import './PaymentListPage.css';
 
 const EM_DASH = '\u2014';
-
-const API_BASE =
-  (typeof import.meta !== 'undefined' &&
-    (import.meta.env?.VITE_API_URL || import.meta.env?.VITE_API_BASE_URL)) ||
-  '/api';
 
 function getTodayISO() {
   const now = new Date();
@@ -201,17 +196,17 @@ export default function PaymentListPage({ onNavigate }) {
     setSyncError('');
     try {
       const endpoints = [
-        ['Payments', `${API_BASE}/payments`, ['payments']],
+        ['Payments', '/payments', ['payments']],
         [
           'Daily Pass payments',
-          `${API_BASE}/payments?payment_type=daily`,
+          '/payments?payment_type=daily',
           ['payments', 'dailyPasses', 'daily_passes', 'records'],
         ],
-        ['Members', `${API_BASE}/members`, ['members']],
-        ['Subscriptions', `${API_BASE}/subscriptions`, ['subscriptions']],
+        ['Members', '/members', ['members']],
+        ['Subscriptions', '/subscriptions', ['subscriptions']],
       ];
       const results = await Promise.allSettled(
-        endpoints.map(([, url]) => authenticatedFetch(url))
+        endpoints.map(([, path]) => authenticatedApiRequest('get', path))
       );
       const errors = [];
       const readSettledList = async (result, [label, , keys]) => {
@@ -221,13 +216,8 @@ export default function PaymentListPage({ onNavigate }) {
           );
           return null;
         }
-        const response = result.value;
-        if (!response.ok) {
-          errors.push(`${label}: request failed (${response.status})`);
-          return null;
-        }
         try {
-          const list = readApiList(await response.json(), keys);
+          const list = readApiList(result.value, keys);
           if (!Array.isArray(list)) {
             errors.push(`${label}: response did not contain a record list`);
             return null;

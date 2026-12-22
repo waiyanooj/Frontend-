@@ -1,12 +1,8 @@
 ﻿const STORAGE_KEY = 'ironpulse_daily_pass_records_v1';
-import { authenticatedFetch } from '../../auth/api/backendAuth';
+import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 
 const PLANS_STORAGE_KEY = 'ironpulse_daily_pass_plans_v1';
 export const SETTLE_TARGET_STORAGE_KEY = 'ironpulse_daily_pass_settle_target_v1';
-
-const API_BASE =
-  (typeof import.meta !== 'undefined' && (import.meta.env?.VITE_API_URL || import.meta.env?.VITE_API_BASE_URL)) ||
-  '/api';
 
 const MM_DIGIT_MAP = {
   '\u1040': '0',
@@ -26,31 +22,17 @@ function toEnglishDigits(str = '') {
 }
 
 async function apiRequest(path, options = {}) {
-  const res = await authenticatedFetch(`${API_BASE}${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
+  return authenticatedApiRequest(
+    String(options.method || 'GET').toLowerCase(),
+    path,
+    {
+      headers: {
+        'Content-Type': 'application/json',
+        ...(options.headers || {}),
+      },
+      ...options,
     },
-    ...options,
-  });
-
-  let data = null;
-  try {
-    data = await res.json();
-  } catch {
-    data = null;
-  }
-
-  if (!res.ok) {
-    const err = new Error(
-      data?.message || data?.error || `Request failed (${res.status})`
-    );
-    err.statusCode = res.status;
-    err.data = data;
-    throw err;
-  }
-
-  return data;
+  );
 }
 
 export function sanitizePhoneInput(rawValue = '') {
@@ -99,14 +81,12 @@ export function savePlans(nextPlans) {
 }
 
 export async function fetchDailyPassPlans() {
-  try {
-    const res = await apiRequest('/daily-pass-plans');
-    const list = Array.isArray(res) ? res : res?.data || res?.plans || [];
-    if (Array.isArray(list)) return savePlans(list);
-  } catch {
-    return [];
+  const res = await apiRequest('/daily-pass-plans');
+  const list = Array.isArray(res) ? res : res?.data || res?.plans;
+  if (!Array.isArray(list)) {
+    throw new Error('Daily pass plans endpoint returned an unrecognized response.');
   }
-  return [];
+  return savePlans(list);
 }
 
 export async function updateDailyPassPlan(planId, payload) {

@@ -1,14 +1,9 @@
 ﻿import money from '../../../utils/formatCurrency.js';
-import { authenticatedFetch } from '../../auth/api/backendAuth.js';
+import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 
 export const PAYMENT_METHODS = ['mobile_banking', 'cash', 'card', 'stripe'];
 
 const EM_DASH = '—';
-
-const API_BASE =
-  (typeof import.meta !== 'undefined' &&
-    (import.meta.env?.VITE_API_URL || import.meta.env?.VITE_API_BASE_URL)) ||
-  '/api';
 
 const MM_DIGIT_MAP = {
   '၀': '0',
@@ -57,20 +52,12 @@ function parsePendingReg(row) {
 }
 
 export async function fetchPaymentsFromApi() {
-  const res = await fetch(`${API_BASE}/payments`);
-  if (!res.ok) {
-    throw new Error(`Failed to fetch payments (${res.status})`);
-  }
-  const json = await res.json();
+  const json = await authenticatedApiRequest('get', '/payments');
   return Array.isArray(json) ? json : json?.data || json?.payments || [];
 }
 
 export async function fetchStripeNotificationsFromApi() {
-  const res = await fetch(`${API_BASE}/stripe/notifications`);
-  if (!res.ok) {
-    throw new Error(`Failed to fetch Stripe notifications (${res.status})`);
-  }
-  const json = await res.json();
+  const json = await authenticatedApiRequest('get', '/stripe/notifications');
   return Array.isArray(json)
     ? json
     : json?.data || json?.notifications || [];
@@ -79,40 +66,22 @@ export async function fetchStripeNotificationsFromApi() {
 export async function settlePaymentViaApi(paymentId, payload = {}) {
   const recordId = paymentId ?? payload.id ?? payload.payment_id;
   if (!recordId) return null;
-  const res = await authenticatedFetch(`${API_BASE}/payments/settle`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+  const body = await authenticatedApiRequest('post', '/payments/settle', {
+    json: {
       ...payload,
       id: payload.id ?? recordId,
       payment_id: payload.payment_id ?? recordId,
-    }),
+    },
   });
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    throw new Error(
-      body?.error?.message ||
-        body?.message ||
-        `Failed to settle payment (${res.status})`
-    );
-  }
   return body?.data ?? body;
 }
 
 export async function recordReceiptPrintViaApi(receiptNo) {
   if (!receiptNo) return null;
-  const res = await authenticatedFetch(
-    `${API_BASE}/receipts/${encodeURIComponent(String(receiptNo))}/print`,
-    { method: 'POST' }
+  const body = await authenticatedApiRequest(
+    'post',
+    `/receipts/${encodeURIComponent(String(receiptNo))}/print`,
   );
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    throw new Error(
-      body?.error?.message ||
-        body?.message ||
-        `Failed to record receipt print (${res.status})`
-    );
-  }
   return body?.data ?? body;
 }
 

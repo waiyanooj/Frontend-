@@ -1,13 +1,8 @@
 import { useEffect, useState } from 'react';
 import PageHeader from '../../../components/common/PageHeader';
 import money from '../../../utils/formatCurrency';
-import { authenticatedFetch } from '../../auth/api/backendAuth';
+import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 import { recordReceiptPrintViaApi } from '../api/paymentsApi';
-
-const API_BASE =
-  (typeof import.meta !== 'undefined' &&
-    (import.meta.env?.VITE_API_URL || import.meta.env?.VITE_API_BASE_URL)) ||
-  '/api';
 
 function getPaymentIdFromLocation() {
   const hashQuery = window.location.hash.includes('?')
@@ -31,22 +26,16 @@ export default function ReceiptPage() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      authenticatedFetch(`${API_BASE}/payments`),
-      authenticatedFetch(`${API_BASE}/members`),
-      authenticatedFetch(`${API_BASE}/subscriptions`),
+      authenticatedApiRequest('get', '/payments'),
+      authenticatedApiRequest('get', '/members'),
+      authenticatedApiRequest('get', '/subscriptions'),
     ])
-      .then(async ([paymentRes, memberRes, subscriptionRes]) => {
-        if (!paymentRes.ok) throw new Error('Failed to load receipt.');
-        const readList = async (res, key) => {
-          if (!res.ok) return [];
-          const json = await res.json();
-          return Array.isArray(json) ? json : json?.data || json?.[key] || [];
-        };
-        const [paymentRows, memberRows, subscriptionRows] = await Promise.all([
-          readList(paymentRes, 'payments'),
-          readList(memberRes, 'members'),
-          readList(subscriptionRes, 'subscriptions'),
-        ]);
+      .then(([paymentData, memberData, subscriptionData]) => {
+        const readList = (data, key) =>
+          Array.isArray(data) ? data : data?.data || data?.[key] || [];
+        const paymentRows = readList(paymentData, 'payments');
+        const memberRows = readList(memberData, 'members');
+        const subscriptionRows = readList(subscriptionData, 'subscriptions');
         if (active) {
           setPayments(paymentRows);
           setMembers(memberRows);

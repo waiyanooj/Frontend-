@@ -1,10 +1,7 @@
 ﻿import money from '../../../utils/formatCurrency.js';
+import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 
 const DAY_MS = 86400000;
-
-const API_BASE =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
-  '/api';
 
 export const RENEWAL_STORAGE_KEY = 'member_register_renewal';
 export const REGISTER_STEP_KEY = 'member_register_step';
@@ -23,30 +20,17 @@ const MM_DIGIT_MAP = {
 };
 
 export async function fetchSubscriptionsFromApi() {
-  const res = await fetch(`${API_BASE}/subscriptions`);
-  if (!res.ok) {
-    throw new Error(`Failed to fetch subscriptions (${res.status})`);
-  }
-  const json = await res.json();
+  const json = await authenticatedApiRequest('get', '/subscriptions');
   return Array.isArray(json) ? json : json?.data || json?.subscriptions || [];
 }
 
 export async function renewSubscriptionViaApi(subscriptionId, payload = {}) {
   if (!subscriptionId) return null;
-  const res = await fetch(
-    `${API_BASE}/subscriptions/${encodeURIComponent(
-      String(subscriptionId)
-    )}/renew`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }
+  return authenticatedApiRequest(
+    'post',
+    `/subscriptions/${encodeURIComponent(String(subscriptionId))}/renew`,
+    { json: payload },
   );
-  if (!res.ok) {
-    throw new Error(`Failed to renew subscription (${res.status})`);
-  }
-  return res.json();
 }
 
 export function toEnglishDigits(str = '') {

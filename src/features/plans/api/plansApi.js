@@ -1,6 +1,4 @@
-import { authenticatedFetch } from '../../auth/api/backendAuth';
-
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 
 function unwrapPayload(data) {
   if (Array.isArray(data)) return data;
@@ -29,28 +27,16 @@ function getErrorMessage(data, fallback) {
   return fallback;
 }
 
-async function request(url, options = {}) {
-  let res;
+async function request(path, { method = 'GET', json } = {}) {
   try {
-    res = await authenticatedFetch(`${API_BASE}${url}`, {
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(options.headers || {})
-      }
-    });
-  } catch (cause) {
-    if (cause?.name === 'TypeError') {
-      throw new Error(`Cannot connect to the API at ${API_BASE}. Start the backend server and check the VITE_API_URL setting (Vite proxy defaults to http://127.0.0.1:3000).`);
+    const data = await authenticatedApiRequest(method.toLowerCase(), path, { json });
+    return unwrapPayload(data);
+  } catch (error) {
+    if (error?.status && error?.data) {
+      throw new Error(getErrorMessage(error.data, error.message), { cause: error });
     }
-    throw cause;
+    throw error;
   }
-
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(getErrorMessage(data, `Request failed (${res.status})`));
-  }
-  return unwrapPayload(data);
 }
 
 export const plansApi = {
@@ -62,7 +48,7 @@ export const plansApi = {
   createMembershipPlan: (payload) =>
     request('/membership-plans', {
       method: 'POST',
-      body: JSON.stringify(payload)
+      json: payload
     }),
   updateMembershipPlan: (id, payload) => {
     if (id === undefined || id === null || id === '') {
@@ -70,13 +56,13 @@ export const plansApi = {
     }
     return request(`/membership-plans/${encodeURIComponent(id)}`, {
       method: 'PATCH',
-      body: JSON.stringify(payload)
+      json: payload
     });
   },
   announceMembershipPlan: (id) =>
     request(`/membership-plans/${encodeURIComponent(id)}/announce`, {
       method: 'PATCH',
-      body: JSON.stringify({ announced: true })
+      json: { announced: true }
     }),
   deleteMembershipPlan: (id) =>
     request(`/membership-plans/${encodeURIComponent(id)}`, {
@@ -91,7 +77,7 @@ export const plansApi = {
   createDailyPassPlan: (payload) =>
     request('/daily-pass-plans', {
       method: 'POST',
-      body: JSON.stringify(payload)
+      json: payload
     }),
   updateDailyPassPlan: (id, payload) => {
     if (id === undefined || id === null || id === '') {
@@ -99,13 +85,13 @@ export const plansApi = {
     }
     return request(`/daily-pass-plans/${encodeURIComponent(id)}`, {
       method: 'PUT',
-      body: JSON.stringify(payload)
+      json: payload
     });
   },
   announceDailyPassPlan: (id) =>
     request(`/daily-pass-plans/${encodeURIComponent(id)}/announce`, {
       method: 'PATCH',
-      body: JSON.stringify({ announced: true })
+      json: { announced: true }
     }),
   deleteDailyPassPlan: (id) =>
     request(`/daily-pass-plans/${encodeURIComponent(id)}`, {

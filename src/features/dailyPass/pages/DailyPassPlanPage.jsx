@@ -3,9 +3,6 @@ import * as dailyPassApi from '../api/dailyPassApi';
 import './DailyPass.css';
 
 const { formatMMK, savePlans } = dailyPassApi;
-const API_BASE =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
-  '/api';
 
 function getPlanId(plan) {
   return plan?.plan_id ?? plan?.id;
@@ -60,25 +57,17 @@ export default function DailyPassPlanPage({ onNavigate }) {
     setLoading(true);
     setError('');
     try {
-      let list = null;
-      if (typeof dailyPassApi.fetchDailyPassPlans === 'function') {
-        const res = await dailyPassApi.fetchDailyPassPlans();
-        list = Array.isArray(res) ? res : res?.data || res?.plans || null;
-      } else {
-        const res = await fetch(`${API_BASE}/daily-pass-plans`);
-        if (res.ok) {
-          const json = await res.json();
-          list = Array.isArray(json) ? json : json?.data || json?.plans || null;
-        }
-      }
+      const res = await dailyPassApi.fetchDailyPassPlans();
+      const list = Array.isArray(res) ? res : res?.data || res?.plans || null;
 
       if (Array.isArray(list)) {
         const normalized = list.map(normalizePlan).filter(Boolean);
         setPlans(normalized);
         savePlans(normalized);
       }
-    } catch {
+    } catch (loadError) {
       setPlans([]);
+      setError(loadError?.message || 'Failed to load daily pass plans.');
     } finally {
       setLoading(false);
     }
@@ -123,23 +112,8 @@ export default function DailyPassPlanPage({ onNavigate }) {
 
     let savedRecord = null;
     try {
-      if (typeof dailyPassApi.updateDailyPassPlan === 'function') {
-        const res = await dailyPassApi.updateDailyPassPlan(targetId, payload);
-        savedRecord = res?.data || res?.plan || res;
-      } else {
-        const res = await fetch(
-          `${API_BASE}/daily-pass-plans/${encodeURIComponent(targetId)}`,
-          {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          }
-        );
-        if (res.ok) {
-          const json = await res.json();
-          savedRecord = json?.data || json?.plan || json;
-        }
-      }
+      const res = await dailyPassApi.updateDailyPassPlan(targetId, payload);
+      savedRecord = res?.data || res?.plan || res;
     } catch {
       // Fallback to local state when offline
     }

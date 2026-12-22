@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useData } from '../../../lib/useData';
-import { authenticatedFetch } from '../../auth/api/backendAuth';
+import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 import Icon from '../../../components/ui/Icon';
 import SubscriptionTable from '../components/SubscriptionTable';
 import SubscriptionDetailModal from '../components/SubscriptionDetailModal';
@@ -18,11 +18,6 @@ import {
   toEnglishDigits,
 } from '../api/subscriptionsApi';
 import './SubscriptionListPage.css';
-
-const API_BASE =
-  (typeof import.meta !== 'undefined' &&
-    (import.meta.env?.VITE_API_URL || import.meta.env?.VITE_API_BASE_URL)) ||
-  '/api';
 
 const PAGE_SIZE = 8;
 const EXPIRY_REMINDER_DAYS = 5;
@@ -53,34 +48,25 @@ export default function SubscriptionListPage({ onNavigate }) {
     setLoadingSync(true);
     try {
       const [subRes, memRes, planRes] = await Promise.all([
-        authenticatedFetch(`${API_BASE}/subscriptions`),
-        authenticatedFetch(`${API_BASE}/members`),
-        authenticatedFetch(`${API_BASE}/plans`),
+        authenticatedApiRequest('get', '/subscriptions'),
+        authenticatedApiRequest('get', '/members'),
+        authenticatedApiRequest('get', '/plans'),
       ]);
 
-      if (subRes.ok) {
-        const subJson = await subRes.json();
-        const list = Array.isArray(subJson)
-          ? subJson
-          : subJson?.data || subJson?.subscriptions || null;
-        if (Array.isArray(list)) setApiSubscriptions(list);
-      }
+      const subList = Array.isArray(subRes)
+        ? subRes
+        : subRes?.data || subRes?.subscriptions || null;
+      if (Array.isArray(subList)) setApiSubscriptions(subList);
 
-      if (memRes.ok) {
-        const memJson = await memRes.json();
-        const list = Array.isArray(memJson)
-          ? memJson
-          : memJson?.data || memJson?.members || null;
-        if (Array.isArray(list)) setApiMembers(list);
-      }
+      const memberList = Array.isArray(memRes)
+        ? memRes
+        : memRes?.data || memRes?.members || null;
+      if (Array.isArray(memberList)) setApiMembers(memberList);
 
-      if (planRes.ok) {
-        const planJson = await planRes.json();
-        const list = Array.isArray(planJson)
-          ? planJson
-          : planJson?.data || planJson?.plans || null;
-        if (Array.isArray(list)) setApiPlans(list);
-      }
+      const planList = Array.isArray(planRes)
+        ? planRes
+        : planRes?.data || planRes?.plans || null;
+      if (Array.isArray(planList)) setApiPlans(planList);
     } catch {
       // Fallback to local context when backend is offline
     } finally {
@@ -367,16 +353,15 @@ export default function SubscriptionListPage({ onNavigate }) {
     };
 
     try {
-      await authenticatedFetch(
-        `${API_BASE}/subscriptions/${encodeURIComponent(String(row.subscription_id))}/status`,
+      await authenticatedApiRequest(
+        'patch',
+        `/subscriptions/${encodeURIComponent(String(row.subscription_id))}/status`,
         {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+          json: {
             status: nextStatus,
             start_date: nextStart,
             end_date: nextEnd,
-          }),
+          },
         }
       );
     } catch {
