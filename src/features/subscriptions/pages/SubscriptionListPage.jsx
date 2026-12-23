@@ -5,8 +5,6 @@ import Icon from '../../../components/ui/Icon';
 import SubscriptionTable from '../components/SubscriptionTable';
 import SubscriptionDetailModal from '../components/SubscriptionDetailModal';
 import {
-  addDaysIso,
-  computeEndDateIso,
   computeNextSubscriptionPeriod,
   formatDateOnly,
   getDaysRemaining,
@@ -16,6 +14,7 @@ import {
   resolveEndDateIso,
   savePendingSubscriptionUpdate,
   toEnglishDigits,
+  updateSubscriptionStatusViaApi,
 } from '../api/subscriptionsApi';
 import './SubscriptionListPage.css';
 
@@ -308,74 +307,13 @@ export default function SubscriptionListPage({ onNavigate }) {
     }
     if (!ALLOWED_STATUSES.includes(nextStatus)) return;
 
-    const now = new Date();
-    const nowIso = now.toISOString();
-    const months = Number(row.duration_months || 1);
-    const cycleDays = Math.max(30, months * 30);
-
-    let nextStart = row.start_date || nowIso;
-    let nextEnd = row.end_date || computeEndDateIso(nextStart, months);
-    let nextHistory = Array.isArray(row.renewal_history)
-      ? row.renewal_history
-      : [];
-
-    if (nextStatus === 'active' && row.status === 'inactive') {
-      const prevEnd = row.end_date ? new Date(row.end_date) : now;
-      const safePrevEnd = Number.isNaN(prevEnd.getTime()) ? now : prevEnd;
-      nextStart = addDaysIso(safePrevEnd, 1);
-      nextEnd = addDaysIso(nextStart, cycleDays - 1);
-
-      nextHistory = [
-        {
-          renewed_at: nowIso,
-          paid_date: today,
-          payment_method: 'status_reactivation',
-          receipt_no: row.last_receipt_no || '',
-          amount: Number(row.final_amount_label || 0),
-          previous_start_date: formatDateOnly(row.start_date),
-          previous_end_date: formatDateOnly(safePrevEnd),
-          new_start_date: formatDateOnly(nextStart),
-          new_end_date: formatDateOnly(nextEnd),
-          duration_months: months,
-        },
-        ...nextHistory,
-      ];
-    }
-
-    const updated = {
-      ...row,
-      status: nextStatus,
-      start_date: nextStart,
-      end_date: nextEnd,
-      renewal_history: nextHistory,
-      canceled_at: nextStatus === 'cancel' ? nowIso : null,
-      updated_at: nowIso,
-    };
-
     try {
-      await authenticatedApiRequest(
-        'patch',
-        `/subscriptions/${encodeURIComponent(String(row.subscription_id))}/status`,
-        {
-          json: {
-            status: nextStatus,
-            start_date: nextStart,
-            end_date: nextEnd,
-          },
-        }
-      );
-    } catch {
-      // Fallback to local state when backend is offline
+      const serverSubscription = await updateSubscriptionStatusViaApi(row.subscription_id, nextStatus);
+      persistSubscription({ ...row, ...serverSubscription });
+      setNotice(`Subscription #${row.subscription_id} status updated to "${nextStatus}".`);
+    } catch (error) {
+      setNotice(error?.message || 'Unable to update subscription status.');
     }
-
-    persistSubscription(updated);
-    setNotice(
-      nextStatus === 'active' && row.status === 'inactive'
-        ? `Subscription #${row.subscription_id} (${row.member_name}) ကို active ပြောင်းပြီး Start Date (${formatDateOnly(
-            nextStart
-          )}) နှင့် End Date (${formatDateOnly(nextEnd)}) ကို သက်တမ်းပြည့် နောက်ရက်မှ စတင်ရေတွက်ထားပါသည်။`
-        : `Subscription #${row.subscription_id} (${row.member_name}) status ကို "${nextStatus}" သို့ ပြောင်းလဲပြီးပါပြီ။`
-    );
   }
 
   function handleUpdateManualPayment(row) {

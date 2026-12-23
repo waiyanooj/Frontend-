@@ -94,6 +94,28 @@
   gap: 10px;
 }
 
+.mrf-success-banner.is-warning {
+  border-color: #7c5a1d;
+  background: #3b2d0f66;
+}
+
+.mrf-success-banner.is-warning .mrf-success-chip {
+  background: #7c5a1d;
+  color: #fef3c7;
+}
+
+.mrf-success-banner.is-warning .mrf-success-code {
+  color: #fde68a;
+}
+
+.mrf-success-banner.is-warning .mrf-success-banner__body h3 {
+  color: #fde68a;
+}
+
+.mrf-success-banner.is-warning .mrf-success-banner__body p {
+  color: #fef3c7;
+}
+
 /* Top bar: Payment title on left, compact Billing Type pill switch on right */
 .mrf-top-bar {
   display: flex;

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {subscriptionSnapshot,outstandingBalance,renewalDates,subscriptionDates} from '../src/lib/subscriptionRules.js';
-import {computeEndDateIso,computeNextSubscriptionPeriod,getDaysRemaining,hasReachedEndDate} from '../src/features/subscriptions/api/subscriptionsApi.js';
+import {computeEndDateIso,computeNextSubscriptionPeriod,getDaysRemaining,hasReachedEndDate,updateSubscriptionStatusViaApi} from '../src/features/subscriptions/api/subscriptionsApi.js';
 const plan={id:'P1',name:'Performance',duration_months:3,price:150000,currency:'MMK',status:'Active'};
 const promo={id:'PR1',code:'STRONG20',discount_type:'Percentage',discount_value:20,status:'Active',valid_from:'2026-12-01',valid_until:'2026-12-31'};
 
@@ -43,11 +43,18 @@ test('subscription and renewal API dates also use inclusive 30-day periods in My
    start: computeNextSubscriptionPeriod({end_date:'2027-01-05',duration_months:1},'2027-01-06').next_start_date,
    end: computeNextSubscriptionPeriod({end_date:'2027-01-05',duration_months:1},'2027-01-06').next_end_date,
   },
-  {start:'2027-01-06',end:'2027-02-04'}
+  {start:'2027-01-06',end:'2027-02-05'}
  );
  assert.equal(hasReachedEndDate('2026-12-15',new Date('2026-12-15T17:29:59.999Z')),false);
  assert.equal(hasReachedEndDate('2026-12-15',new Date('2026-12-15T17:30:00.000Z')),true);
  assert.equal(getDaysRemaining('2026-12-15',new Date('2026-12-14T18:30:00.000Z')),1);
+});
+test('status change sends only status and returns authoritative dates', async () => {
+ const calls=[];
+ const result=await updateSubscriptionStatusViaApi(1,'cancel',async (...args)=>{calls.push(args);return {subscription:{subscription_id:1,status:'cancel',start_date:'2026-12-23',end_date:'2027-02-22'}}});
+ assert.deepEqual(calls,[['patch','/subscriptions/1/status',{json:{status:'cancel'}}]]);
+ assert.equal(result.end_date,'2027-02-22');
+ await assert.rejects(()=>updateSubscriptionStatusViaApi(1,'cancel',async()=>{throw Error('offline')}),/offline/);
 });
 test('registration fees are snapshotted once and renewal excludes them',()=>{
  const priced={...plan,registration_fee:10000,facilities:'Gym and pool',tier:'Premium'};

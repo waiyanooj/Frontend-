@@ -128,9 +128,14 @@ export default function CheckoutPaymentStep({
       return;
     }
     const parsed = Number(raw);
-    if (Number.isNaN(parsed)) return;
-    const clamped = Math.min(maxPayable, Math.max(0, parsed));
-    emitFieldChange('paid_amount_input', String(clamped));
+    if (
+      !Number.isFinite(parsed) ||
+      parsed < 0 ||
+      parsed > maxPayable
+    ) {
+      return;
+    }
+    emitFieldChange('paid_amount_input', String(parsed));
   }
 
   function handleFileChange(e) {

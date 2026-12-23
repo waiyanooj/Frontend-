@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createServer } from 'vite';
 import {
   buildDailyPassPlanPayload,
   buildMembershipPlanPayload,
@@ -17,6 +20,26 @@ import {
 } from '../src/features/dailyPass/utils/dailyPassPlanUpdate.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+
+test('membership cards display the configured fee and never treat an unavailable fee as free', async () => {
+  const server = await createServer({ configFile: false, server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  try {
+    const { default: PlanCard } = await server.ssrLoadModule('/src/features/plans/components/PlanCard.jsx');
+    const plan = { id: 1, name: 'Standard', price: 50000, registrationFee: 0 };
+    const render = (registrationFee) => renderToStaticMarkup(React.createElement(PlanCard, { plan, registrationFee }));
+    assert.match(render(30000), /Registration fee:.*30,000 MMK/);
+    assert.match(render(0), /Registration fee:.*Free/);
+    assert.doesNotMatch(render(null), /Registration fee:.*Free/);
+  } finally {
+    await server.close();
+  }
+});
+
+test('membership plan page loads the authenticated setting and supplies it to cards', () => {
+  const source = read('../src/features/plans/pages/MembershipPlansPage.jsx');
+  assert.match(source, /fetchMembershipSettings\(\)/);
+  assert.match(source, /registrationFee=\{registrationFee\}/);
+});
 
 test('membership edit form preserves stored decimal prices and rejects invalid amounts', () => {
   const values = toMembershipPlanFormValues({

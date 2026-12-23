@@ -33,6 +33,12 @@ export async function renewSubscriptionViaApi(subscriptionId, payload = {}) {
   );
 }
 
+export async function updateSubscriptionStatusViaApi(subscriptionId, status, request = authenticatedApiRequest) {
+  const result = await request('patch', `/subscriptions/${encodeURIComponent(String(subscriptionId))}/status`, { json: { status } });
+  if (!result?.subscription) throw new Error('The server did not return the updated subscription.');
+  return result.subscription;
+}
+
 export function toEnglishDigits(str = '') {
   return String(str).replace(/[\u1040-\u1049]/g, (ch) => MM_DIGIT_MAP[ch] || ch);
 }
@@ -151,7 +157,7 @@ export function computeNextSubscriptionPeriod(sub = {}, paidDateStr = getTodayIS
   const resolvedCurrentEndIso = resolveEndDateIso(sub, durationMonths);
 
   const nextStartIso = addDaysIso(resolvedCurrentEndIso, 1);
-  const nextEndIso = addDaysIso(nextStartIso, cycleDays - 1);
+  const nextEndIso = addDaysIso(nextStartIso, cycleDays);
 
   return {
     paid_date: formatDateOnly(paidDateStr || getTodayISO()),

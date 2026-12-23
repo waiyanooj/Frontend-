@@ -28,6 +28,7 @@ function normalizeItemList(raw) {
 
 export default function PlanCard({
   plan,
+  registrationFee = null,
   unitLabel = 'Months',
   isDailyPass = false,
   canManage = false,
@@ -48,8 +49,7 @@ export default function PlanCard({
 
   const safePrice = Number(plan.price ?? 0);
   const formattedPrice = Number.isNaN(safePrice) ? '0' : safePrice.toLocaleString();
-  const safeFee = Number(plan.registrationFee ?? 0);
-  const formattedFee = Number.isNaN(safeFee) ? '0' : safeFee.toLocaleString();
+  const formattedFee = registrationFee === null ? null : registrationFee.toLocaleString();
   const cardId = plan.id ?? plan.dailyPassId ?? 'plan';
 
   return (
@@ -87,7 +87,7 @@ export default function PlanCard({
       {!isDailyPass && (
         <p className="pl-card__fee">
           Registration fee:{' '}
-          {safeFee > 0 ? `${formattedFee} ${plan.currency || 'MMK'}` : 'Free'}
+          {formattedFee === null ? 'Unavailable' : registrationFee === 0 ? 'Free' : `${formattedFee} MMK`}
         </p>
       )}
 
