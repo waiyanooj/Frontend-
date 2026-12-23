@@ -2,62 +2,57 @@ import { canAccess } from './permissions.js';
 
 export const navigation = [
   {
-    label: 'PLANS & OFFERS',
+    label: 'Workspace',
     items: [
-      ['plans', 'Membership Plan'],
-      ['daily-passes', 'Daily Pass Plan'],
-      ['daily-package', 'Daily Package'],
-      ['promotions', 'Promotions'],
+      ['dashboard', 'Dashboard'],
+      ['notifications', 'Notifications'],
     ],
   },
   {
-    label: 'MEMBER REGISTRATION',
+    label: 'Membership',
     items: [
-      ['member-register', 'New Member Registration'],
-      ['pending-registrations', 'Pending Registrations'],
       ['members', 'Members'],
-    ],
-  },
-  {
-    label: 'SUBSCRIPTIONS & BILLING',
-    items: [
+      ['member-register', 'New registration'],
+      ['pending-registrations', 'Pending registrations'],
+      ['plans', 'Membership plans'],
+      ['daily-passes', 'Daily pass plans'],
+      ['daily-package', 'Daily packages'],
+      ['promotions', 'Promotions'],
       ['subscriptions', 'Subscriptions'],
-      ['payments', 'Payments'],
     ],
   },
   {
-    label: 'WORKSPACE',
+    label: 'Gym operations',
     items: [
-      ['dashboard', 'Overview'],
-      ['attendance', 'Check-in & attendance'],
+      ['attendance', 'Member check-in'],
       ['classes', 'Class schedule'],
       ['bookings', 'Bookings'],
       ['class-attendance', 'Class attendance'],
-      ['pass-sales', 'Sell Daily Pass'],
-      ['pass-records', 'Daily Pass Records'],
+      ['pass-sales', 'Sell daily pass'],
+      ['pass-records', 'Daily pass records'],
     ],
   },
   {
-    label: 'BUSINESS',
+    label: 'Finance',
     items: [
+      ['payments', 'Payments'],
       ['expenses', 'Expenses'],
       ['categories', 'Expense categories'],
-      ['reports', 'Financial reports'],
       ['payment-report', 'Payment reports'],
+      ['reports', 'Financial reports'],
       ['history-analytics', 'History & analytics'],
     ],
   },
   {
-    label: 'MANAGEMENT',
+    label: 'Management',
     items: [
       ['trainers', 'Trainers'],
       ['staff', 'Staff'],
       ['staff-attendance', 'Staff attendance'],
       ['staff-reports', 'Staff reports'],
-      ['announcements', 'Announcements'],
       ['equipment', 'Equipment'],
       ['users', 'User access'],
-      ['notifications', 'Notifications'],
+      ['announcements', 'Announcements'],
     ],
   },
 ];
