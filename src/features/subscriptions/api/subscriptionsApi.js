@@ -1,10 +1,7 @@
 ﻿import money from '../../../utils/formatCurrency.js';
+import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 
 const DAY_MS = 86400000;
-
-const API_BASE =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
-  '/api';
 
 export const RENEWAL_STORAGE_KEY = 'member_register_renewal';
 export const REGISTER_STEP_KEY = 'member_register_step';
@@ -23,30 +20,23 @@ const MM_DIGIT_MAP = {
 };
 
 export async function fetchSubscriptionsFromApi() {
-  const res = await fetch(`${API_BASE}/subscriptions`);
-  if (!res.ok) {
-    throw new Error(`Failed to fetch subscriptions (${res.status})`);
-  }
-  const json = await res.json();
+  const json = await authenticatedApiRequest('get', '/subscriptions');
   return Array.isArray(json) ? json : json?.data || json?.subscriptions || [];
 }
 
 export async function renewSubscriptionViaApi(subscriptionId, payload = {}) {
   if (!subscriptionId) return null;
-  const res = await fetch(
-    `${API_BASE}/subscriptions/${encodeURIComponent(
-      String(subscriptionId)
-    )}/renew`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }
+  return authenticatedApiRequest(
+    'post',
+    `/subscriptions/${encodeURIComponent(String(subscriptionId))}/renew`,
+    { json: payload },
   );
-  if (!res.ok) {
-    throw new Error(`Failed to renew subscription (${res.status})`);
-  }
-  return res.json();
+}
+
+export async function updateSubscriptionStatusViaApi(subscriptionId, status, request = authenticatedApiRequest) {
+  const result = await request('patch', `/subscriptions/${encodeURIComponent(String(subscriptionId))}/status`, { json: { status } });
+  if (!result?.subscription) throw new Error('The server did not return the updated subscription.');
+  return result.subscription;
 }
 
 export function toEnglishDigits(str = '') {
@@ -96,7 +86,7 @@ export function addDaysIso(dateInput, daysToAdd) {
 export function computeEndDateIso(startDateVal, durationMonths = 1) {
   const months = Number(durationMonths || 1);
   const cycleDays = Math.max(30, months * 30);
-  return addDaysIso(startDateVal, cycleDays - 1);
+  return addDaysIso(startDateVal, cycleDays);
 }
 
 export function resolveEndDateIso(sub, durationMonths = 1) {
@@ -130,7 +120,12 @@ export function hasReachedEndDate(endDateVal, now = new Date()) {
 
 export function normalizeSubscriptionStatus(sub, resolvedEndDateIso) {
   const raw = String(sub?.status || 'active').toLowerCase();
-  if (raw === 'cancel' || raw === 'canceled' || raw === 'cancelled') {
+  if (
+    raw === 'cancel' ||
+    raw === 'canceled' ||
+    raw === 'cancelled' ||
+    raw === 'switched'
+  ) {
     return 'cancel';
   }
   if (
@@ -167,7 +162,7 @@ export function computeNextSubscriptionPeriod(sub = {}, paidDateStr = getTodayIS
   const resolvedCurrentEndIso = resolveEndDateIso(sub, durationMonths);
 
   const nextStartIso = addDaysIso(resolvedCurrentEndIso, 1);
-  const nextEndIso = addDaysIso(nextStartIso, cycleDays - 1);
+  const nextEndIso = addDaysIso(nextStartIso, cycleDays);
 
   return {
     paid_date: formatDateOnly(paidDateStr || getTodayISO()),

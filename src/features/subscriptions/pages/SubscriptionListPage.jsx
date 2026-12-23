@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useData } from '../../../lib/useData';
-import { authenticatedFetch } from '../../auth/api/backendAuth';
+import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 import Icon from '../../../components/ui/Icon';
 import SubscriptionTable from '../components/SubscriptionTable';
 import SubscriptionDetailModal from '../components/SubscriptionDetailModal';
 import {
-  addDaysIso,
-  computeEndDateIso,
   computeNextSubscriptionPeriod,
   formatDateOnly,
   getDaysRemaining,
@@ -16,13 +14,9 @@ import {
   resolveEndDateIso,
   savePendingSubscriptionUpdate,
   toEnglishDigits,
+  updateSubscriptionStatusViaApi,
 } from '../api/subscriptionsApi';
 import './SubscriptionListPage.css';
-
-const API_BASE =
-  (typeof import.meta !== 'undefined' &&
-    (import.meta.env?.VITE_API_URL || import.meta.env?.VITE_API_BASE_URL)) ||
-  '/api';
 
 const PAGE_SIZE = 8;
 const EXPIRY_REMINDER_DAYS = 5;
@@ -53,34 +47,25 @@ export default function SubscriptionListPage({ onNavigate }) {
     setLoadingSync(true);
     try {
       const [subRes, memRes, planRes] = await Promise.all([
-        authenticatedFetch(`${API_BASE}/subscriptions`),
-        authenticatedFetch(`${API_BASE}/members`),
-        authenticatedFetch(`${API_BASE}/plans`),
+        authenticatedApiRequest('get', '/subscriptions'),
+        authenticatedApiRequest('get', '/members'),
+        authenticatedApiRequest('get', '/plans'),
       ]);
 
-      if (subRes.ok) {
-        const subJson = await subRes.json();
-        const list = Array.isArray(subJson)
-          ? subJson
-          : subJson?.data || subJson?.subscriptions || null;
-        if (Array.isArray(list)) setApiSubscriptions(list);
-      }
+      const subList = Array.isArray(subRes)
+        ? subRes
+        : subRes?.data || subRes?.subscriptions || null;
+      if (Array.isArray(subList)) setApiSubscriptions(subList);
 
-      if (memRes.ok) {
-        const memJson = await memRes.json();
-        const list = Array.isArray(memJson)
-          ? memJson
-          : memJson?.data || memJson?.members || null;
-        if (Array.isArray(list)) setApiMembers(list);
-      }
+      const memberList = Array.isArray(memRes)
+        ? memRes
+        : memRes?.data || memRes?.members || null;
+      if (Array.isArray(memberList)) setApiMembers(memberList);
 
-      if (planRes.ok) {
-        const planJson = await planRes.json();
-        const list = Array.isArray(planJson)
-          ? planJson
-          : planJson?.data || planJson?.plans || null;
-        if (Array.isArray(list)) setApiPlans(list);
-      }
+      const planList = Array.isArray(planRes)
+        ? planRes
+        : planRes?.data || planRes?.plans || null;
+      if (Array.isArray(planList)) setApiPlans(planList);
     } catch {
       // Fallback to local context when backend is offline
     } finally {
@@ -322,75 +307,13 @@ export default function SubscriptionListPage({ onNavigate }) {
     }
     if (!ALLOWED_STATUSES.includes(nextStatus)) return;
 
-    const now = new Date();
-    const nowIso = now.toISOString();
-    const months = Number(row.duration_months || 1);
-    const cycleDays = Math.max(30, months * 30);
-
-    let nextStart = row.start_date || nowIso;
-    let nextEnd = row.end_date || computeEndDateIso(nextStart, months);
-    let nextHistory = Array.isArray(row.renewal_history)
-      ? row.renewal_history
-      : [];
-
-    if (nextStatus === 'active' && row.status === 'inactive') {
-      const prevEnd = row.end_date ? new Date(row.end_date) : now;
-      const safePrevEnd = Number.isNaN(prevEnd.getTime()) ? now : prevEnd;
-      nextStart = addDaysIso(safePrevEnd, 1);
-      nextEnd = addDaysIso(nextStart, cycleDays - 1);
-
-      nextHistory = [
-        {
-          renewed_at: nowIso,
-          paid_date: today,
-          payment_method: 'status_reactivation',
-          receipt_no: row.last_receipt_no || '',
-          amount: Number(row.final_amount_label || 0),
-          previous_start_date: formatDateOnly(row.start_date),
-          previous_end_date: formatDateOnly(safePrevEnd),
-          new_start_date: formatDateOnly(nextStart),
-          new_end_date: formatDateOnly(nextEnd),
-          duration_months: months,
-        },
-        ...nextHistory,
-      ];
-    }
-
-    const updated = {
-      ...row,
-      status: nextStatus,
-      start_date: nextStart,
-      end_date: nextEnd,
-      renewal_history: nextHistory,
-      canceled_at: nextStatus === 'cancel' ? nowIso : null,
-      updated_at: nowIso,
-    };
-
     try {
-      await authenticatedFetch(
-        `${API_BASE}/subscriptions/${encodeURIComponent(String(row.subscription_id))}/status`,
-        {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            status: nextStatus,
-            start_date: nextStart,
-            end_date: nextEnd,
-          }),
-        }
-      );
-    } catch {
-      // Fallback to local state when backend is offline
+      const serverSubscription = await updateSubscriptionStatusViaApi(row.subscription_id, nextStatus);
+      persistSubscription({ ...row, ...serverSubscription });
+      setNotice(`Subscription #${row.subscription_id} status updated to "${nextStatus}".`);
+    } catch (error) {
+      setNotice(error?.message || 'Unable to update subscription status.');
     }
-
-    persistSubscription(updated);
-    setNotice(
-      nextStatus === 'active' && row.status === 'inactive'
-        ? `Subscription #${row.subscription_id} (${row.member_name}) ကို active ပြောင်းပြီး Start Date (${formatDateOnly(
-            nextStart
-          )}) နှင့် End Date (${formatDateOnly(nextEnd)}) ကို သက်တမ်းပြည့် နောက်ရက်မှ စတင်ရေတွက်ထားပါသည်။`
-        : `Subscription #${row.subscription_id} (${row.member_name}) status ကို "${nextStatus}" သို့ ပြောင်းလဲပြီးပါပြီ။`
-    );
   }
 
   function handleUpdateManualPayment(row) {

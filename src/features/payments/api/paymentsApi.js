@@ -1,14 +1,9 @@
 ﻿import money from '../../../utils/formatCurrency.js';
-import { authenticatedFetch } from '../../auth/api/backendAuth.js';
+import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 
 export const PAYMENT_METHODS = ['mobile_banking', 'cash', 'card', 'stripe'];
 
 const EM_DASH = '—';
-
-const API_BASE =
-  (typeof import.meta !== 'undefined' &&
-    (import.meta.env?.VITE_API_URL || import.meta.env?.VITE_API_BASE_URL)) ||
-  '/api';
 
 const MM_DIGIT_MAP = {
   '၀': '0',
@@ -57,20 +52,12 @@ function parsePendingReg(row) {
 }
 
 export async function fetchPaymentsFromApi() {
-  const res = await fetch(`${API_BASE}/payments`);
-  if (!res.ok) {
-    throw new Error(`Failed to fetch payments (${res.status})`);
-  }
-  const json = await res.json();
+  const json = await authenticatedApiRequest('get', '/payments');
   return Array.isArray(json) ? json : json?.data || json?.payments || [];
 }
 
 export async function fetchStripeNotificationsFromApi() {
-  const res = await fetch(`${API_BASE}/stripe/notifications`);
-  if (!res.ok) {
-    throw new Error(`Failed to fetch Stripe notifications (${res.status})`);
-  }
-  const json = await res.json();
+  const json = await authenticatedApiRequest('get', '/stripe/notifications');
   return Array.isArray(json)
     ? json
     : json?.data || json?.notifications || [];
@@ -79,40 +66,233 @@ export async function fetchStripeNotificationsFromApi() {
 export async function settlePaymentViaApi(paymentId, payload = {}) {
   const recordId = paymentId ?? payload.id ?? payload.payment_id;
   if (!recordId) return null;
-  const res = await authenticatedFetch(`${API_BASE}/payments/settle`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+  const body = await authenticatedApiRequest('post', '/payments/settle', {
+    json: {
       ...payload,
       id: payload.id ?? recordId,
       payment_id: payload.payment_id ?? recordId,
-    }),
+    },
+    csrf: true,
   });
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    throw new Error(
-      body?.error?.message ||
-        body?.message ||
-        `Failed to settle payment (${res.status})`
-    );
-  }
   return body?.data ?? body;
+}
+
+function asPlainSettlementObject(value) {
+  if (!value || typeof value !== 'object') return null;
+  return typeof value.toJSON === 'function' ? value.toJSON() : value;
+}
+
+function readSettlementAmount(...values) {
+  for (const value of values) {
+    if (value === undefined || value === null || value === '') continue;
+    if (typeof value === 'boolean' || typeof value === 'object') return null;
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return null;
+    return numeric;
+  }
+  return null;
+}
+
+export function normalizeSettlementResponse(apiRes) {
+  const body =
+    apiRes?.data &&
+    typeof apiRes.data === 'object' &&
+    (apiRes.data.settlement_payment ||
+      apiRes.data.original_payment ||
+      apiRes.data.payment)
+      ? apiRes.data
+      : apiRes;
+  const settlementPayment = asPlainSettlementObject(
+    body?.settlement_payment ?? body?.payment ?? null
+  );
+  const originalPayment = asPlainSettlementObject(
+    body?.original_payment ?? body?.source_payment ?? null
+  );
+  const member = asPlainSettlementObject(body?.member ?? null);
+  const subscription = asPlainSettlementObject(body?.subscription ?? null);
+
+  if (!settlementPayment) {
+    return {
+      ok: false,
+      isUnconfirmed: true,
+      reason: 'The backend did not return the new settlement payment record.',
+      settlementPayment: null,
+      originalPayment,
+      member,
+      subscription,
+    };
+  }
+
+  const receiptNo =
+    settlementPayment.receipt_no ||
+    settlementPayment.receiptNo ||
+    (settlementPayment.payment_id != null
+      ? String(settlementPayment.payment_id)
+      : '') ||
+    (settlementPayment.id != null ? String(settlementPayment.id) : '');
+  if (!receiptNo) {
+    return {
+      ok: false,
+      isUnconfirmed: true,
+      reason:
+        'The backend returned a settlement without a payment ID or receipt number.',
+      settlementPayment,
+      originalPayment,
+      member,
+      subscription,
+    };
+  }
+
+  const settledNow = readSettlementAmount(
+    settlementPayment.paid_amount_snapshot,
+    settlementPayment.paid_amount,
+    settlementPayment.amount
+  );
+  if (settledNow === null || settledNow <= 0) {
+    return {
+      ok: false,
+      isUnconfirmed: true,
+      reason:
+        'The backend did not return a valid amount for the new settlement payment.',
+      receiptNo,
+      settlementPayment,
+      originalPayment,
+      member,
+      subscription,
+    };
+  }
+
+  const remainingCandidates = [];
+  for (const raw of [body?.remaining_amount, originalPayment?.remaining_amount]) {
+    if (raw === undefined || raw === null || raw === '') continue;
+    if (typeof raw === 'boolean' || typeof raw === 'object') {
+      return {
+        ok: false,
+        isUnconfirmed: true,
+        reason: 'The backend returned an invalid original remaining balance.',
+        receiptNo,
+        settlementPayment,
+        originalPayment,
+        member,
+        subscription,
+      };
+    }
+    const numeric = Number(raw);
+    if (!Number.isFinite(numeric) || numeric < 0) {
+      return {
+        ok: false,
+        isUnconfirmed: true,
+        reason: 'The backend returned an invalid original remaining balance.',
+        receiptNo,
+        settlementPayment,
+        originalPayment,
+        member,
+        subscription,
+      };
+    }
+    remainingCandidates.push(numeric);
+  }
+
+  if (remainingCandidates.length === 0) {
+    return {
+      ok: false,
+      isUnconfirmed: true,
+      reason:
+        'The backend did not report the original payment remaining balance.',
+      receiptNo,
+      settlementPayment,
+      originalPayment,
+      member,
+      subscription,
+    };
+  }
+
+  if (
+    remainingCandidates.some(
+      (candidate) =>
+        Math.abs(candidate - remainingCandidates[0]) > 0.01
+    )
+  ) {
+    return {
+      ok: false,
+      isUnconfirmed: true,
+      reason:
+        'The backend returned inconsistent original payment remaining balances.',
+      receiptNo,
+      settlementPayment,
+      originalPayment,
+      member,
+      subscription,
+    };
+  }
+
+  const originalRemaining = Math.max(
+    0,
+    Math.round(remainingCandidates[0] * 100) / 100
+  );
+  const originalStatus = String(originalPayment?.status || '')
+    .trim()
+    .toLowerCase();
+  if (originalRemaining > 0 && originalStatus === 'paid') {
+    return {
+      ok: false,
+      isUnconfirmed: true,
+      reason:
+        'The backend reported the original payment as paid while it still has an outstanding balance.',
+      receiptNo,
+      settlementPayment,
+      originalPayment,
+      member,
+      subscription,
+    };
+  }
+  if (originalRemaining === 0 && originalStatus === 'partial') {
+    return {
+      ok: false,
+      isUnconfirmed: true,
+      reason:
+        'The backend reported the original payment as partial after a zero remaining balance.',
+      receiptNo,
+      settlementPayment,
+      originalPayment,
+      member,
+      subscription,
+    };
+  }
+
+  const settlementRemaining = readSettlementAmount(
+    settlementPayment.remaining_amount,
+    settlementPayment.balance_due,
+    settlementPayment.remaining
+  );
+  const paidTotalSoFar = readSettlementAmount(body?.paid_total_so_far);
+
+  return {
+    ok: true,
+    isUnconfirmed: false,
+    isFullySettled: originalRemaining <= 0,
+    status: originalRemaining <= 0 ? 'paid' : 'partial',
+    originalRemaining,
+    settlementRemaining:
+      settlementRemaining !== null && settlementRemaining >= 0
+        ? settlementRemaining
+        : null,
+    settledNow,
+    paidTotalSoFar,
+    receiptNo,
+    settlementPayment,
+    originalPayment,
+    member,
+    subscription,
+  };
 }
 
 export async function recordReceiptPrintViaApi(receiptNo) {
   if (!receiptNo) return null;
-  const res = await authenticatedFetch(
-    `${API_BASE}/receipts/${encodeURIComponent(String(receiptNo))}/print`,
-    { method: 'POST' }
+  const body = await authenticatedApiRequest(
+    'post',
+    `/receipts/${encodeURIComponent(String(receiptNo))}/print`,
   );
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    throw new Error(
-      body?.error?.message ||
-        body?.message ||
-        `Failed to record receipt print (${res.status})`
-    );
-  }
   return body?.data ?? body;
 }
 

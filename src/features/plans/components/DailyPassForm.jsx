@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
 import Button from '../../../components/ui/Button';
-
-const DAILY_PASS_TIERS = ['express', 'standard', 'premium'];
+import {
+  DAILY_PASS_TIERS,
+  buildDailyPassPlanPayload,
+  isDailyPassTier,
+  sanitizeMoneyInput,
+  toMoneyInput,
+  validateMoneyInput
+} from '../../../lib/planInput.js';
 
 function toSafePrimitiveText(val) {
   if (val === null || val === undefined) return '';
@@ -14,11 +20,6 @@ function splitFacilitiesText(value) {
     .split(/[,،，၊\n]+/)
     .map((item) => item.trim())
     .filter(Boolean);
-}
-
-// ရှေ့ဆုံး (leading) 0 တွေကိုပဲ ဖြုတ်ပြီး နောက်ပိုင်း 0 တွေကို ရိုက်လို့ရအောင် ထားမယ်
-function sanitizePositiveNumber(value) {
-  return toSafePrimitiveText(value).replace(/[^0-9]/g, '').replace(/^0+/, '');
 }
 
 function parseFacilitiesToText(source) {
@@ -62,7 +63,6 @@ function parseFacilitiesToText(source) {
 const EMPTY_DAILY_PASS = {
   tier: '',
   price: '',
-  currency: 'MMK',
   facilitiesText: '',
   status: 'active'
 };
@@ -85,13 +85,7 @@ export default function DailyPassForm({
         tier: toSafePrimitiveText(editingPass.tier || editingPass.name || '')
           .trim()
           .toLowerCase(),
-        price:
-          editingPass.price !== undefined &&
-          editingPass.price !== null &&
-          typeof editingPass.price !== 'object'
-            ? sanitizePositiveNumber(String(editingPass.price))
-            : '',
-        currency: toSafePrimitiveText(editingPass.currency || 'MMK').toUpperCase(),
+        price: toMoneyInput(editingPass.price),
         facilitiesText: parseFacilitiesToText(rawFacilities),
         status: editingPass.status === 'inactive' ? 'inactive' : 'active'
       });
@@ -100,31 +94,12 @@ export default function DailyPassForm({
     }
   }, [editingPass]);
 
-  // ရှေ့ဆုံးမှာ 0 နဲ့ spacebar ပဲ ပိတ်ပြီး နောက်နေရာတွေမှာ 0 ရိုက်လို့ရမယ်
-  function handleStrictPriceKeyDown(e) {
-    const isAtStartWithNoValue =
-      e.key === '0' &&
-      e.currentTarget.selectionStart === 0 &&
-      e.currentTarget.selectionEnd === 0;
-
-    if (
-      e.key === ' ' ||
-      isAtStartWithNoValue ||
-      e.key === '-' ||
-      e.key === '+' ||
-      e.key === 'e' ||
-      e.key === 'E'
-    ) {
-      e.preventDefault();
-    }
-  }
-
   function handleChange(e) {
     const { name, value } = e.target;
 
     let nextValue = toSafePrimitiveText(value);
     if (name === 'price') {
-      nextValue = sanitizePositiveNumber(nextValue);
+      nextValue = sanitizeMoneyInput(nextValue);
     }
 
     setForm((prev) => ({ ...prev, [name]: nextValue }));
@@ -143,21 +118,16 @@ export default function DailyPassForm({
   function validateForm() {
     const nextErrors = {};
     const cleanTier = toSafePrimitiveText(form.tier).trim().toLowerCase();
-    const cleanPrice = sanitizePositiveNumber(form.price);
-    const cleanCurrency = toSafePrimitiveText(form.currency).trim();
+    const priceResult = validateMoneyInput(form.price, { allowZero: false });
     const trimmedFacilities = toSafePrimitiveText(form.facilitiesText).trim();
     const facilityItems = splitFacilitiesText(trimmedFacilities);
 
-    if (!DAILY_PASS_TIERS.includes(cleanTier)) {
+    if (!isDailyPassTier(cleanTier)) {
       nextErrors.tier = 'Please select Express, Standard, or Premium.';
     }
 
-    if (!cleanPrice || Number.isNaN(Number(cleanPrice)) || Number(cleanPrice) < 1) {
-      nextErrors.price = 'Price cannot be empty, space, or start with 0.';
-    }
-
-    if (!cleanCurrency) {
-      nextErrors.currency = 'Currency is required.';
+    if (!priceResult.ok) {
+      nextErrors.price = priceResult.error;
     }
 
     if (facilityItems.length === 0) {
@@ -177,20 +147,15 @@ export default function DailyPassForm({
 
     const cleanTier = toSafePrimitiveText(form.tier).trim().toLowerCase();
     const facilities = splitFacilitiesText(form.facilitiesText);
+    const priceResult = validateMoneyInput(form.price, { allowZero: false });
 
-    const payload = {
+    const payload = buildDailyPassPlanPayload({
       tier: cleanTier,
-      price: sanitizePositiveNumber(form.price),
-      currency: toSafePrimitiveText(form.currency || 'MMK').trim().toUpperCase(),
-      facilities
-    };
-
-    if (isEdit) {
-      payload.status = form.status;
-    } else {
-      payload.status = 'active';
-      payload.announced = false;
-    }
+      price: priceResult.value,
+      facilities,
+      status: isEdit ? form.status : 'active',
+      ...(isEdit ? {} : { announced: false })
+    });
 
     try {
       await onSubmit(payload);
@@ -237,29 +202,18 @@ export default function DailyPassForm({
           <span>Price *</span>
           <input
             type="text"
-            inputMode="numeric"
+            inputMode="decimal"
             name="price"
             value={toSafePrimitiveText(form.price)}
-            onKeyDown={handleStrictPriceKeyDown}
             onChange={handleChange}
-            placeholder="8000"
+            placeholder="8000.00"
           />
           {errors.price && <small className="pl-error">{toSafePrimitiveText(errors.price)}</small>}
         </label>
 
-        <label>
-          <span>Currency *</span>
-          <input
-            type="text"
-            name="currency"
-            value={toSafePrimitiveText(form.currency)}
-            onChange={handleChange}
-            placeholder="MMK"
-            maxLength={3}
-            required
-          />
-          {errors.currency && <small className="pl-error">{toSafePrimitiveText(errors.currency)}</small>}
-        </label>
+        <p className="muted pl-field--full">
+          Daily pass prices are stored in MMK; currency is not stored per plan.
+        </p>
 
         {isEdit && (
           <div className="pl-field-inline">

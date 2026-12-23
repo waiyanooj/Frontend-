@@ -1,10 +1,6 @@
-import { authenticatedFetch } from '../../auth/api/backendAuth';
+import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 
 const VALID_APPLICABLE_TO = new Set(['membership', 'daily_pass', 'both']);
-const API_BASE =
-  (typeof import.meta !== 'undefined' &&
-    (import.meta.env?.VITE_API_URL || import.meta.env?.VITE_API_BASE_URL)) ||
-  '/api';
 
 function toSafeString(val) {
   if (val === undefined || val === null) return '';
@@ -138,36 +134,24 @@ function buildPromotionPayload(data = {}) {
   };
 }
 
-async function request(url, options = {}) {
-  const res = await authenticatedFetch(url, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
-  });
-
-  let payload = null;
-  const contentType = res.headers.get('content-type') || '';
-  if (contentType.includes('application/json')) {
-    payload = await res.json();
-  }
-
-  if (!res.ok) {
-    const message = extractErrorMessage(payload, res.status);
-    const err = new Error(message);
-    err.status = res.status;
-    err.code =
+async function request(path, { method = 'GET', json } = {}) {
+  try {
+    return await authenticatedApiRequest(method.toLowerCase(), path, { json });
+  } catch (error) {
+    const payload = error?.data;
+    if (!error?.status) throw error;
+    const message = extractErrorMessage(payload, error.status);
+    const normalized = new Error(message, { cause: error });
+    normalized.status = error.status;
+    normalized.code =
       typeof payload?.error === 'object' && payload.error?.code
         ? payload.error.code
         : typeof payload?.code === 'string'
         ? payload.code
-        : undefined;
-    err.payload = payload;
-    throw err;
+        : error.code;
+    normalized.payload = payload;
+    throw normalized;
   }
-
-  return payload;
 }
 
 function extractList(payload) {
@@ -208,16 +192,14 @@ export const promotionsApi = {
     }
 
     const qs = searchParams.toString();
-    const url = qs
-      ? `${API_BASE}/promotions?${qs}`
-      : `${API_BASE}/promotions`;
+    const url = qs ? `/promotions?${qs}` : '/promotions';
     const payload = await request(url, { method: 'GET' });
     return extractList(payload);
   },
 
   async getPromotionById(id) {
     const encodedId = resolveId(id);
-    const payload = await request(`${API_BASE}/promotions/${encodedId}`, {
+    const payload = await request(`/promotions/${encodedId}`, {
       method: 'GET',
     });
     return extractItem(payload);
@@ -225,9 +207,9 @@ export const promotionsApi = {
 
   async createPromotion(data) {
     const bodyData = buildPromotionPayload(data);
-    const payload = await request(`${API_BASE}/promotions`, {
+    const payload = await request('/promotions', {
       method: 'POST',
-      body: JSON.stringify(bodyData),
+      json: bodyData,
     });
     return extractItem(payload);
   },
@@ -235,16 +217,16 @@ export const promotionsApi = {
   async updatePromotion(id, data) {
     const encodedId = resolveId(id);
     const bodyData = buildPromotionPayload(data);
-    const payload = await request(`${API_BASE}/promotions/${encodedId}`, {
+    const payload = await request(`/promotions/${encodedId}`, {
       method: 'PUT',
-      body: JSON.stringify(bodyData),
+      json: bodyData,
     });
     return extractItem(payload);
   },
 
   async announcePromotion(id) {
     const encodedId = resolveId(id);
-    const payload = await request(`${API_BASE}/promotions/${encodedId}/announce`, {
+    const payload = await request(`/promotions/${encodedId}/announce`, {
       method: 'PATCH',
     });
     return extractItem(payload);

@@ -5,6 +5,7 @@ import Button from '../../../components/ui/Button';
 import PlanCard from '../components/PlanCard';
 import PlanForm from '../components/PlanForm';
 import { plansApi } from '../api/plansApi';
+import { fetchMembershipSettings } from '../../members/api/memberRegisterApi';
 import './PlansView.css';
 
 const FILTER_TIERS = ['All', 'Express', 'Standard', 'Premium'];
@@ -14,6 +15,7 @@ export default function MembershipPlansPage({ onNavigate }) {
   const canManage = canWrite(user?.role, 'plans');
 
   const [plans, setPlans] = useState([]);
+  const [registrationFee, setRegistrationFee] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -37,6 +39,18 @@ export default function MembershipPlansPage({ onNavigate }) {
   useEffect(() => {
     loadPlans();
   }, [loadPlans]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchMembershipSettings()
+      .then((settings) => {
+        if (!cancelled) setRegistrationFee(settings.registrationFee);
+      })
+      .catch(() => {
+        if (!cancelled) setRegistrationFee(null);
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   const visiblePlans = useMemo(() => {
     return plans.filter((plan) => {
@@ -191,6 +205,7 @@ export default function MembershipPlansPage({ onNavigate }) {
             <PlanCard
               key={plan.id}
               plan={plan}
+              registrationFee={registrationFee}
               unitLabel="Months"
               canManage={canManage}
               onEdit={handleEdit}

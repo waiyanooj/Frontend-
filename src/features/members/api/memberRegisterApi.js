@@ -1,17 +1,8 @@
-import {
-  subscriptionDates,
-  subscriptionSnapshot,
-} from '../../../lib/subscriptionRules';
-import money from '../../../utils/formatCurrency';
-import { authenticatedFetch } from '../../auth/api/backendAuth';
+import { subscriptionDates } from '../../../lib/subscriptionRules.js';
+import money from '../../../utils/formatCurrency.js';
+import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 
-export const DEFAULT_REGISTER_FEE = 10000;
 export const MM_PHONE_09_REGEX = /^09\d{9}$/;
-
-const API_BASE =
-  (typeof import.meta !== 'undefined' &&
-    (import.meta.env?.VITE_API_URL || import.meta.env?.VITE_API_BASE_URL)) ||
-  '/api';
 
 export const BILLING_MODES = [
   {
@@ -76,30 +67,585 @@ function getPromoId(promo) {
   return promo?.promotion_id ?? promo?.id ?? null;
 }
 
-async function postBackend(path, payload) {
-  const res = await authenticatedFetch(`${API_BASE}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  let json = null;
-  try {
-    json = await res.json();
-  } catch {
-    json = null;
-  }
-  if (!res.ok) {
-    const err = new Error(
-      json?.error?.message ||
-        json?.message ||
-        json?.error ||
-        `API request failed (${res.status})`
+export async function fetchMembershipSettings(
+  authenticatedRequest = authenticatedApiRequest
+) {
+  const payload = await authenticatedRequest('get', '/membership-settings');
+  const rawFee =
+    payload?.registration_fee ??
+    payload?.registrationFee ??
+    payload?.data?.registration_fee ??
+    payload?.data?.registrationFee;
+  const validType = typeof rawFee === 'number' ||
+    (typeof rawFee === 'string' && /^\d+(?:\.\d{1,2})?$/.test(rawFee.trim()));
+  const registrationFee = validType ? Number(rawFee) : NaN;
+
+  if (
+    rawFee === undefined ||
+    rawFee === null ||
+    rawFee === '' ||
+    !Number.isFinite(registrationFee) ||
+    registrationFee < 0
+  ) {
+    throw new Error(
+      'The server did not return a valid configured registration fee.'
     );
-    err.statusCode = res.status;
-    err.data = json;
-    throw err;
   }
-  return json?.data ?? json;
+
+  return { registrationFee, registration_fee: registrationFee };
+}
+
+function roundMoney(value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return 0;
+  return Math.round(numeric * 100) / 100;
+}
+
+function parsePendingRegistration(raw) {
+  if (!raw) return null;
+  if (typeof raw === 'object') return raw;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+const KNOWN_PAYMENT_STATUSES = ['paid', 'partial', 'pending', 'failed', 'refunded'];
+
+function isValidServerAmount(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+function readServerAmount(...values) {
+  for (const value of values) {
+    if (value === undefined || value === null || value === '') continue;
+    if (typeof value === 'boolean' || typeof value === 'object') return null;
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return null;
+    return numeric;
+  }
+  return null;
+}
+
+export function normalizeRegistrationPaymentStatus(
+  rawStatus,
+  paidAmount,
+  remainingAmount,
+  context = {}
+) {
+  const status = String(rawStatus || '').trim().toLowerCase();
+  if (!KNOWN_PAYMENT_STATUSES.includes(status)) return 'unconfirmed';
+  if (!isValidServerAmount(paidAmount) || !isValidServerAmount(remainingAmount)) {
+    return 'unconfirmed';
+  }
+  if (status === 'failed' || status === 'refunded') return status;
+  if (status === 'paid') {
+    if (remainingAmount !== 0) return 'unconfirmed';
+    if (context.netTotal !== undefined && context.netTotal !== null) {
+      if (
+        !isValidServerAmount(context.netTotal) ||
+        Math.abs(paidAmount - context.netTotal) > 0.01
+      ) {
+        return 'unconfirmed';
+      }
+    }
+    if (context.hasMember === false || context.hasSubscription === false) {
+      return 'unconfirmed';
+    }
+    return 'paid';
+  }
+  if (status === 'partial') {
+    if (paidAmount <= 0 || remainingAmount <= 0) return 'unconfirmed';
+    if (context.netTotal !== undefined && context.netTotal !== null) {
+      if (
+        !isValidServerAmount(context.netTotal) ||
+        Math.abs(paidAmount + remainingAmount - context.netTotal) > 0.01
+      ) {
+        return 'unconfirmed';
+      }
+    }
+    return 'partial';
+  }
+  if (status === 'pending') {
+    if (paidAmount !== 0 || remainingAmount <= 0) return 'unconfirmed';
+    if (context.netTotal !== undefined && context.netTotal !== null) {
+      if (
+        !isValidServerAmount(context.netTotal) ||
+        Math.abs(remainingAmount - context.netTotal) > 0.01
+      ) {
+        return 'unconfirmed';
+      }
+    }
+    return 'pending';
+  }
+  return 'unconfirmed';
+}
+
+function asPlainObject(value) {
+  if (!value || typeof value !== 'object') return null;
+  return typeof value.toJSON === 'function' ? value.toJSON() : value;
+}
+
+function resolveTimestamp(raw) {
+  if (raw) {
+    const parsed = new Date(raw);
+    if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
+  }
+  return new Date().toISOString();
+}
+
+function unwrapRegistrationResponse(apiData) {
+  const candidate =
+    apiData?.data &&
+    typeof apiData.data === 'object' &&
+    (apiData.data.payment ||
+      apiData.data.member ||
+      apiData.data.subscription)
+      ? apiData.data
+      : apiData;
+  return {
+    member: asPlainObject(candidate?.member),
+    subscription: asPlainObject(candidate?.subscription),
+    payment: asPlainObject(candidate?.payment),
+    previousSubscription: asPlainObject(
+      candidate?.previous_subscription ?? candidate?.previousSubscription
+    ),
+    candidate,
+  };
+}
+
+function extractReceiptIdentifier(apiData, payment) {
+  const candidate =
+    apiData?.data &&
+    typeof apiData.data === 'object' &&
+    (apiData.data.payment ||
+      apiData.data.member ||
+      apiData.data.subscription ||
+      apiData.data.receipt)
+      ? apiData.data
+      : apiData;
+  const raw =
+    payment?.receipt_no ||
+    payment?.receiptNo ||
+    (payment?.payment_id != null ? String(payment.payment_id) : '') ||
+    (payment?.id != null ? String(payment.id) : '') ||
+    candidate?.receipt_no ||
+    candidate?.receiptNo ||
+    (candidate?.payment_id != null ? String(candidate.payment_id) : '') ||
+    (candidate?.id != null ? String(candidate.id) : '');
+  return raw ? String(raw) : '';
+}
+
+export function normalizeRegistrationResponse(
+  apiData,
+  { selectedPlan, selectedPromo, form } = {}
+) {
+  const { member, subscription, payment, previousSubscription, candidate } =
+    unwrapRegistrationResponse(apiData);
+
+  const rawCredit = candidate?.credit?.applied_credit;
+  const appliedCredit = candidate?.credit == null ? 0 : readServerAmount(rawCredit);
+
+  const pendingRegistration = payment
+    ? parsePendingRegistration(
+        payment.pending_registration_data ??
+          payment.pendingRegistrationData ??
+          payment.pending_registration ??
+          payment.pendingRegistration
+      )
+    : null;
+  const paidAmount = payment
+    ? readServerAmount(
+        payment.paid_amount_snapshot,
+        payment.paid_amount,
+        payment.amount
+      )
+    : null;
+  const baseAmount = payment
+    ? readServerAmount(payment.base_amount_snapshot, payment.base_amount)
+    : null;
+  const discountAmount = payment
+    ? readServerAmount(
+        payment.discount_amount_snapshot,
+        payment.discount_amount
+      )
+    : null;
+  const remainingAmount = payment
+    ? readServerAmount(
+        payment.remaining_amount,
+        payment.balance_due,
+        payment.remaining
+      )
+    : null;
+
+  let paymentStatus = 'unconfirmed';
+  let incompleteReason = '';
+  if (!payment) {
+    incompleteReason = 'The server did not return a registration payment record.';
+  } else if (!isValidServerAmount(paidAmount)) {
+    incompleteReason = 'The server did not return a valid paid amount.';
+  } else if (!isValidServerAmount(baseAmount)) {
+    incompleteReason = 'The server did not return a valid base amount.';
+  } else if (!isValidServerAmount(discountAmount)) {
+    incompleteReason = 'The server did not return a valid discount amount.';
+  } else if (!isValidServerAmount(remainingAmount)) {
+    incompleteReason = 'The server did not return a valid remaining balance.';
+  } else if (!isValidServerAmount(appliedCredit)) {
+    incompleteReason = 'The server did not return a valid applied credit.';
+  } else {
+    const rawNetTotal = roundMoney(baseAmount - discountAmount - appliedCredit);
+    const netTotal = candidate?.credit && rawNetTotal >= 0
+      ? Math.ceil(rawNetTotal / 100) * 100
+      : rawNetTotal;
+    if (rawNetTotal < 0) {
+      incompleteReason =
+        'The server returned a discount larger than the base amount.';
+    } else if (
+      Math.abs(roundMoney(paidAmount + remainingAmount) - netTotal) > 0.01
+    ) {
+      incompleteReason =
+        'The server returned paid and remaining amounts that do not match the total.';
+    } else {
+      const rawStatus =
+        payment.status ?? payment.payment_status ?? payment.paymentStatus;
+      paymentStatus = normalizeRegistrationPaymentStatus(
+        rawStatus,
+        paidAmount,
+        remainingAmount,
+        {
+          netTotal,
+          hasMember: Boolean(member),
+          hasSubscription: Boolean(subscription),
+        }
+      );
+      if (paymentStatus === 'unconfirmed') {
+        incompleteReason = rawStatus
+          ? `The server returned an unconfirmed or inconsistent payment status ("${rawStatus}").`
+          : 'The server did not return a payment status.';
+      }
+    }
+  }
+
+  const receiptNo = extractReceiptIdentifier(apiData, payment);
+  const isUnconfirmed = paymentStatus === 'unconfirmed';
+  const memberId =
+    member?.member_id ?? member?.memberId ?? member?.id ?? null;
+  const memberCode =
+    member?.member_code ?? member?.memberCode ?? null;
+  const subscriptionId =
+    subscription?.subscription_id ??
+    subscription?.subscriptionId ??
+    subscription?.id ??
+    null;
+  const subscriptionCode =
+    subscription?.subscription_code ?? subscription?.subscriptionCode ?? null;
+  const paidAtLabel = resolveTimestamp(
+    payment?.paid_at ?? payment?.paidAt ?? payment?.created_at
+  );
+  const paidDate = getTodayIso(new Date(paidAtLabel));
+  const planName =
+    subscription?.plan_name_snapshot ||
+    subscription?.plan_name ||
+    pendingRegistration?.plan_name_snapshot ||
+    pendingRegistration?.plan_name ||
+    selectedPlan?.name ||
+    'Membership Plan';
+  const itemName =
+    payment?.item_name_snapshot ||
+    payment?.item_name ||
+    planName;
+  const promoCode =
+    payment?.promo_code_snapshot ||
+    payment?.promo_code ||
+    pendingRegistration?.promo_code_snapshot ||
+    selectedPromo?.code ||
+    null;
+  const memberName =
+    member?.full_name ||
+    member?.fullName ||
+    pendingRegistration?.full_name ||
+    pendingRegistration?.member_name ||
+    form?.full_name?.trim() ||
+    'Member';
+  const memberPhone =
+    member?.phone ||
+    pendingRegistration?.phone ||
+    pendingRegistration?.member_phone ||
+    form?.phone?.trim() ||
+    null;
+  const isRegistrationComplete = Boolean(
+    paymentStatus === 'paid' &&
+      remainingAmount === 0 &&
+      member &&
+      subscription
+  );
+
+  return {
+    member,
+    subscription,
+    payment,
+    previousSubscription,
+    pendingRegistration,
+    paymentStatus,
+    isUnconfirmed,
+    incompleteReason,
+    paidAmount: isValidServerAmount(paidAmount) ? paidAmount : null,
+    remainingAmount: isValidServerAmount(remainingAmount)
+      ? remainingAmount
+      : null,
+    baseAmount: isValidServerAmount(baseAmount) ? baseAmount : null,
+    discountAmount: isValidServerAmount(discountAmount)
+      ? discountAmount
+      : null,
+    receiptNo: receiptNo || null,
+    paymentId: receiptNo || null,
+    paymentRecordId: payment?.payment_id ?? payment?.id ?? null,
+    paymentType: payment?.payment_type || 'registration',
+    paymentMethod: payment?.payment_method || form?.payment_method || 'cash',
+    referenceId: payment?.reference_id || form?.reference_id?.trim() || null,
+    memberId,
+    memberCode,
+    memberName,
+    memberPhone,
+    subscriptionId,
+    subscriptionCode,
+    planName,
+    itemName,
+    promoCode,
+    durationMonths:
+      subscription?.duration_months_snapshot ??
+      pendingRegistration?.duration_months_snapshot ??
+      selectedPlan?.duration_months ??
+      null,
+    paidDate,
+    paidAtLabel,
+    isRegistrationComplete,
+  };
+}
+
+const RECEIPT_PAYMENT_METHODS = {
+  cash: 'cash',
+  mobile_banking: 'mobile_banking',
+  stripe_onetime: 'stripe',
+  card: 'card',
+  visa: 'card',
+};
+
+export function buildRegistrationReceiptItem({
+  result,
+  selectedPlan,
+  selectedPromo,
+  form,
+  activeReceipt,
+} = {}) {
+  if (!result || (result.type !== 'success' && result.type !== 'warning')) {
+    return null;
+  }
+  if (
+    result.isUnconfirmed ||
+    String(result.paymentStatus || result.statusBadge || '').toLowerCase() ===
+      'unconfirmed'
+  ) {
+    return null;
+  }
+
+  const paidNow = readServerAmount(result.paidAmount);
+  const dueNow = readServerAmount(result.remainingAmount);
+  const baseAmt = readServerAmount(result.baseAmount);
+  const discAmt = readServerAmount(result.discountAmount);
+  const methodKey =
+    RECEIPT_PAYMENT_METHODS[result.paymentMethod || form?.payment_method] ||
+    result.paymentMethod ||
+    form?.payment_method ||
+    'cash';
+  const promoCode = result.promoCode ?? selectedPromo?.code ?? null;
+  const referenceText =
+    result.referenceId ||
+    String(form?.reference_id || '').trim() ||
+    '';
+
+  return {
+    payment_type: result.paymentType || 'registration',
+    receipt_no: result.receiptNo || result.paymentId,
+    subscription_id: result.subscriptionId || '—',
+    subscription_code: result.subscriptionCode || result.subscriptionId || null,
+    paid_date: result.paidDate,
+    paid_at: result.paidAtLabel,
+    status: String(
+      result.paymentStatus || result.statusBadge || 'unconfirmed'
+    ).toLowerCase(),
+    payer_name: result.memberName || '—',
+    payer_code: result.memberCode || '—',
+    payer_phone: result.memberPhone || result.phone || '—',
+    item_name: result.itemName || result.planName || 'Membership Plan',
+    duration_months_snapshot:
+      result.durationMonths ?? selectedPlan?.duration_months,
+    payment_method: methodKey,
+    is_stripe: methodKey === 'stripe' || methodKey === 'card',
+    reference_id:
+      form?.payment_method === 'mobile_banking'
+        ? `${form?.mobile_wallet || ''} · ${referenceText}`
+        : referenceText || null,
+    base_amount: baseAmt,
+    base_amount_snapshot: baseAmt,
+    discount_amount: discAmt,
+    discount_amount_snapshot: discAmt,
+    promo_code: promoCode,
+    promo_code_snapshot: promoCode,
+    paid_amount: paidNow,
+    paid_amount_snapshot: paidNow,
+    amount: paidNow,
+    remaining_amount: dueNow,
+    balance_due: dueNow,
+    print_count: activeReceipt?.print_count ?? 0,
+  };
+}
+
+export function calculateMemberPricing({
+  selectedPlan,
+  selectedPromo,
+  startDate,
+  registrationFee,
+  defaultRegisterFee,
+  waiveRegisterFee = false,
+}) {
+  const effectiveStart = startDate || getTodayIso();
+  const configuredFee =
+    registrationFee !== undefined && registrationFee !== null
+      ? registrationFee
+      : defaultRegisterFee !== undefined && defaultRegisterFee !== null
+        ? defaultRegisterFee
+        : selectedPlan?.registration_fee ??
+          selectedPlan?.register_fee ??
+          0;
+  const parsedFee = Number(configuredFee);
+  const registerFee = waiveRegisterFee
+    ? 0
+    : Number.isFinite(parsedFee) && parsedFee >= 0
+      ? parsedFee
+      : 0;
+
+  if (!selectedPlan) {
+    return {
+      planPrice: 0,
+      registerFee,
+      planDiscount: 0,
+      feeDiscount: 0,
+      bonusDays: 0,
+      endDate: effectiveStart,
+      finalPrice: Math.max(0, registerFee),
+    };
+  }
+
+  const planPrice = roundMoney(
+    Number(selectedPlan.price ?? selectedPlan.base_price ?? 0)
+  );
+  let planDiscount = 0;
+  let feeDiscount = 0;
+  let bonusDays = 0;
+
+  if (selectedPromo) {
+    const benefitType =
+      selectedPromo.benefit_type ||
+      selectedPromo.benefitType ||
+      (selectedPromo.discount_type === 'Percentage'
+        ? 'discount_percent'
+        : 'discount_amount');
+
+    if (benefitType === 'discount_percent') {
+      const pct = Number(
+        selectedPromo.discount_percent ??
+          selectedPromo.discountPercent ??
+          selectedPromo.discount_value ??
+          0
+      );
+      planDiscount = roundMoney((planPrice * pct) / 100);
+    } else if (benefitType === 'discount_amount') {
+      const rawAmount = Number(
+        selectedPromo.discount_amount ??
+          selectedPromo.discountAmount ??
+          selectedPromo.discount_value ??
+          0
+      );
+      planDiscount = roundMoney(Math.max(0, rawAmount));
+    } else if (benefitType === 'bonus_days') {
+      bonusDays = Number(
+        selectedPromo.bonus_days ?? selectedPromo.bonusDays ?? 0
+      );
+    } else if (benefitType === 'fee_discount') {
+      const rawFeeOff = Number(
+        selectedPromo.fee_discount ??
+          selectedPromo.discount_amount ??
+          selectedPromo.discount_value ??
+          registerFee
+      );
+      feeDiscount = Math.min(
+        registerFee,
+        Math.max(0, roundMoney(rawFeeOff))
+      );
+    }
+
+    if (benefitType !== 'fee_discount' && registerFee > 0) {
+      const extraFeeOff = Number(
+        selectedPromo.fee_discount ??
+          selectedPromo.registration_fee_discount ??
+          0
+      );
+      if (extraFeeOff > 0) {
+        feeDiscount = Math.min(
+          registerFee,
+          Math.max(0, roundMoney(extraFeeOff))
+        );
+      }
+    }
+
+    const extraBonus = Number(
+      selectedPromo.bonus_days ?? selectedPromo.bonusDays ?? 0
+    );
+    if (benefitType !== 'bonus_days' && extraBonus > 0) {
+      bonusDays = extraBonus;
+    }
+  }
+
+  planDiscount = Math.min(planPrice, Math.max(0, planDiscount));
+
+  let endDate = effectiveStart;
+  try {
+    const dates = subscriptionDates(
+      effectiveStart,
+      selectedPlan.duration_months || 1
+    );
+    endDate = dates.end_date || endDate;
+
+    if (bonusDays > 0 && endDate) {
+      const dt = new Date(`${endDate}T00:00:00Z`);
+      dt.setUTCDate(dt.getUTCDate() + bonusDays);
+      endDate = dt.toISOString().slice(0, 10);
+    }
+  } catch {
+    // keep fallback date
+  }
+
+  const netPlanPrice = Math.max(0, planPrice - planDiscount);
+  const netRegisterFee = Math.max(0, registerFee - feeDiscount);
+  const finalPrice = roundMoney(
+    Math.max(0, netPlanPrice + netRegisterFee)
+  );
+
+  return {
+    planPrice,
+    registerFee,
+    planDiscount,
+    feeDiscount,
+    bonusDays,
+    endDate,
+    finalPrice,
+  };
 }
 
 export function toEnglishDigits(str = '') {
@@ -253,126 +799,151 @@ export function validateMemberFormInput({ full_name, phone, email }) {
   };
 }
 
-export function calculateMemberPricing({
+function parseCollectedPaidAmount(rawValue) {
+  if (typeof rawValue === 'number') {
+    if (!Number.isFinite(rawValue) || rawValue < 0) return null;
+    return rawValue;
+  }
+  if (typeof rawValue === 'string' && rawValue.trim() !== '') {
+    const numeric = Number(rawValue);
+    if (!Number.isFinite(numeric) || numeric < 0) return null;
+    return numeric;
+  }
+  return null;
+}
+
+async function reconcileRegistrationResponse({
+  apiResponse,
+  normalized,
+  authenticatedRequest,
   selectedPlan,
   selectedPromo,
-  startDate,
-  defaultRegisterFee = DEFAULT_REGISTER_FEE,
-  waiveRegisterFee = false,
+  form,
 }) {
-  const effectiveStart = startDate || getTodayIso();
-  const registerFee = waiveRegisterFee
-    ? 0
-    : Number(
-        selectedPlan?.registration_fee ??
-          selectedPlan?.register_fee ??
-          defaultRegisterFee
-      );
+  const identifier =
+    normalized.receiptNo ||
+    (normalized.paymentRecordId != null
+      ? String(normalized.paymentRecordId)
+      : '');
+  let readPayload = null;
 
-  if (!selectedPlan) {
-    return {
-      planPrice: 0,
-      registerFee,
-      planDiscount: 0,
-      feeDiscount: 0,
-      bonusDays: 0,
-      endDate: effectiveStart,
-      finalPrice: Math.max(0, registerFee),
-    };
-  }
-
-  const planPrice = Number(selectedPlan.price ?? selectedPlan.base_price ?? 0);
-  let planDiscount = 0;
-  let feeDiscount = 0;
-  let bonusDays = 0;
-
-  if (selectedPromo) {
-    const benefitType =
-      selectedPromo.benefit_type ||
-      selectedPromo.benefitType ||
-      (selectedPromo.discount_type === 'Percentage'
-        ? 'discount_percent'
-        : 'discount_amount');
-
-    if (benefitType === 'discount_percent') {
-      const pct = Number(
-        selectedPromo.discount_percent ??
-          selectedPromo.discountPercent ??
-          selectedPromo.discount_value ??
-          0
+  if (identifier) {
+    try {
+      const receiptData = await authenticatedRequest(
+        'get',
+        `/receipts/${encodeURIComponent(identifier)}`
       );
-      planDiscount = Math.round((planPrice * pct) / 100);
-    } else if (benefitType === 'discount_amount') {
-      const rawAmount = Number(
-        selectedPromo.discount_amount ??
-          selectedPromo.discountAmount ??
-          selectedPromo.discount_value ??
-          0
-      );
-      planDiscount = Math.min(planPrice, Math.max(0, rawAmount));
-    } else if (benefitType === 'bonus_days') {
-      bonusDays = Number(
-        selectedPromo.bonus_days ?? selectedPromo.bonusDays ?? 0
-      );
-    } else if (benefitType === 'fee_discount') {
-      const rawFeeOff = Number(
-        selectedPromo.fee_discount ??
-          selectedPromo.discount_amount ??
-          selectedPromo.discount_value ??
-          registerFee
-      );
-      feeDiscount = Math.min(registerFee, Math.max(0, rawFeeOff));
-    }
-
-    if (benefitType !== 'fee_discount' && registerFee > 0) {
-      const extraFeeOff = Number(
-        selectedPromo.fee_discount ??
-          selectedPromo.registration_fee_discount ??
-          0
-      );
-      if (extraFeeOff > 0) {
-        feeDiscount = Math.min(registerFee, Math.max(0, extraFeeOff));
+      const body =
+        receiptData?.data &&
+        typeof receiptData.data === 'object' &&
+        (receiptData.data.receipt ||
+          receiptData.data.payment ||
+          receiptData.data.member ||
+          receiptData.data.subscription)
+          ? receiptData.data
+          : receiptData;
+      const payment = asPlainObject(body?.receipt ?? body?.payment ?? null);
+      if (payment) {
+        const originalCandidate = apiResponse?.data ?? apiResponse;
+        readPayload = {
+          member:
+            asPlainObject(body?.member ?? payment?.member ?? null) ??
+            asPlainObject(originalCandidate?.member ?? null),
+          subscription:
+            asPlainObject(body?.subscription ?? payment?.subscription ?? null) ??
+            asPlainObject(originalCandidate?.subscription ?? null),
+          payment,
+          previous_subscription: asPlainObject(
+            originalCandidate?.previous_subscription ??
+              originalCandidate?.previousSubscription ??
+              null
+          ),
+        };
       }
-    }
-
-    const extraBonus = Number(
-      selectedPromo.bonus_days ?? selectedPromo.bonusDays ?? 0
-    );
-    if (benefitType !== 'bonus_days' && extraBonus > 0) {
-      bonusDays = extraBonus;
+    } catch {
+      // Fall back to the authoritative payments list read below.
     }
   }
 
-  let endDate = effectiveStart;
-  try {
-    const dates = subscriptionDates(
-      effectiveStart,
-      selectedPlan.duration_months || 1
-    );
-    endDate = dates.end_date || endDate;
-
-    if (bonusDays > 0 && endDate) {
-      const dt = new Date(`${endDate}T00:00:00Z`);
-      dt.setUTCDate(dt.getUTCDate() + bonusDays);
-      endDate = dt.toISOString().slice(0, 10);
+  if (!readPayload) {
+    try {
+      const paymentsData = await authenticatedRequest('get', '/payments');
+      const rows = Array.isArray(paymentsData)
+        ? paymentsData
+        : paymentsData?.data || paymentsData?.payments || [];
+      if (Array.isArray(rows) && rows.length > 0) {
+        const targetReceipt = normalized.receiptNo
+          ? String(normalized.receiptNo)
+          : '';
+        const targetPaymentId =
+          normalized.paymentRecordId != null
+            ? String(normalized.paymentRecordId)
+            : '';
+        const targetPhone = String(form?.phone || '').replace(/\D/g, '');
+        const targetName = String(form?.full_name || '')
+          .trim()
+          .toLowerCase();
+        const matched =
+          rows.find((row) => {
+            const receipt = String(
+              row?.receipt_no ?? row?.receiptNo ?? ''
+            );
+            const paymentId = String(
+              row?.payment_id ?? row?.paymentId ?? row?.id ?? ''
+            );
+            return (
+              (targetReceipt && receipt === targetReceipt) ||
+              (targetPaymentId && paymentId === targetPaymentId)
+            );
+          }) ||
+          rows.find((row) => {
+            const rowPhone = String(
+              row?.phone ||
+                row?.member_phone ||
+                row?.payer_phone ||
+                row?.member?.phone ||
+                ''
+            ).replace(/\D/g, '');
+            const rowName = String(
+              row?.full_name ||
+                row?.member_name ||
+                row?.payer_name ||
+                row?.member?.full_name ||
+                ''
+            )
+              .trim()
+              .toLowerCase();
+            return (
+              (targetPhone && rowPhone && rowPhone === targetPhone) ||
+              (targetName && rowName && rowName === targetName)
+            );
+          }) ||
+          rows[0];
+        const plainRow = asPlainObject(matched);
+        if (plainRow) {
+          readPayload = {
+            member: asPlainObject(plainRow.member ?? null),
+            subscription: asPlainObject(plainRow.subscription ?? null),
+            payment: plainRow,
+            previous_subscription: asPlainObject(
+              apiResponse?.previous_subscription ??
+                apiResponse?.previousSubscription ??
+                null
+            ),
+          };
+        }
+      }
+    } catch {
+      return null;
     }
-  } catch {
-    // keep fallback date
   }
 
-  const netPlanPrice = Math.max(0, planPrice - planDiscount);
-  const netRegisterFee = Math.max(0, registerFee - feeDiscount);
-  const finalPrice = Math.max(0, netPlanPrice + netRegisterFee);
-
-  return {
-    planPrice,
-    registerFee,
-    planDiscount,
-    feeDiscount,
-    bonusDays,
-    endDate,
-    finalPrice,
-  };
+  if (!readPayload) return null;
+  return normalizeRegistrationResponse(readPayload, {
+    selectedPlan,
+    selectedPromo,
+    form,
+  });
 }
 
 export async function submitMemberRegistration({
@@ -385,6 +956,7 @@ export async function submitMemberRegistration({
   existingSubscriptions = [],
   existingMember = null,
   save,
+  authenticatedRequest = authenticatedApiRequest,
 }) {
   const isAutoMode = form.billing_mode === 'auto_recurring';
   const paidAtIso = new Date().toISOString();
@@ -412,29 +984,20 @@ export async function submitMemberRegistration({
       addDaysToIso(pendingRenewal.previous_end_date || paidDateIso, 1)
     : null;
 
-  const effectiveStartDate = isManualRenewalUpdate
-    ? renewalStartDate
-    : paidDateIso;
+  const selectedStartDate = String(form.start_date || '').trim();
+  const effectiveStartDate =
+    selectedStartDate ||
+    (isManualRenewalUpdate ? renewalStartDate : paidDateIso);
 
   const effectivePricing = calculateMemberPricing({
     selectedPlan,
     selectedPromo,
     startDate: effectiveStartDate,
-    defaultRegisterFee: pricing?.registerFee ?? DEFAULT_REGISTER_FEE,
+    registrationFee: waiveRegisterFee ? 0 : pricing?.registerFee,
     waiveRegisterFee,
   });
 
   const paymentSuccess = !form.simulate_payment_fail;
-  const isFullSettlement =
-    paymentSuccess && (isAutoMode || !form.allow_partial || remainingBalance <= 0);
-
-  const amountSettled = isFullSettlement
-    ? effectivePricing.finalPrice
-    : Math.min(effectivePricing.finalPrice, effectivePaidAmount);
-
-  const netRegisterFee = waiveRegisterFee
-    ? 0
-    : Math.max(0, effectivePricing.registerFee - effectivePricing.feeDiscount);
 
   const usesStripe =
     form.payment_method === 'card' || form.payment_method === 'stripe_onetime';
@@ -449,6 +1012,10 @@ export async function submitMemberRegistration({
           : form.payment_method === 'visa'
             ? 'Visa'
             : 'Cash';
+  const apiPaymentMethod =
+    RECEIPT_PAYMENT_METHODS[form.payment_method] ||
+    form.payment_method ||
+    'cash';
 
   const planId = getPlanId(selectedPlan);
   const promoId = getPromoId(selectedPromo);
@@ -477,335 +1044,399 @@ export async function submitMemberRegistration({
     };
   }
 
-  if (!isFullSettlement) {
-    const dueAfterPartial = Math.max(
-      0,
-      effectivePricing.finalPrice - amountSettled
+  if (planId === null || planId === undefined || planId === '') {
+    throw new Error('Selected membership plan is missing.');
+  }
+
+  const rawCollectedAmount =
+    effectivePaidAmount === undefined
+      ? effectivePricing.finalPrice
+      : effectivePaidAmount;
+  const requestedPaidAmount = parseCollectedPaidAmount(rawCollectedAmount);
+  if (requestedPaidAmount === null) {
+    throw new Error(
+      'Paid amount must be a valid non-negative number before submitting.'
     );
-    const totalDiscount =
-      effectivePricing.planDiscount + effectivePricing.feeDiscount;
-    const grossPrice = effectivePricing.finalPrice + totalDiscount;
-    const pendingRegistration =
-      !isManualRenewalUpdate && !isPlanSwitchMode
-        ? {
-            full_name: effectiveName,
-            phone: effectivePhone,
-            email: form.email.trim() || null,
-            image: form.image || null,
-            plan_id: planId,
-            plan_name: selectedPlan?.name || '',
-            promotion_id: promoId,
-            promo_code: selectedPromo?.code || null,
-            start_date: effectiveStartDate,
-            end_date: effectivePricing.endDate,
-            register_fee: netRegisterFee,
-            final_price: effectivePricing.finalPrice,
-            discount_amount: totalDiscount,
-          }
-        : null;
+  }
 
-    const paymentPayload = {
-      payment_type: isManualRenewalUpdate || isPlanSwitchMode ? 'membership' : 'registration',
-      member_id: isPlanSwitchMode
-        ? existingMember?.member_id ?? existingMember?.id ?? planSwitch.member_id ?? null
-        : isManualRenewalUpdate
-          ? existingMember?.member_id ?? existingMember?.id ?? pendingRenewal.member_id ?? null
-          : null,
-      member_code: isPlanSwitchMode
-        ? existingMember?.member_code || planSwitch.member_code || null
-        : isManualRenewalUpdate
-          ? existingMember?.member_code || pendingRenewal.member_code || null
-          : null,
-      switch_from_subscription_id: isPlanSwitchMode
-        ? planSwitch.switch_from_subscription_id || null
-        : null,
-      full_name: effectiveName,
-      member_name: effectiveName,
-      phone: effectivePhone,
-      email: form.email.trim() || null,
-      image: form.image || null,
-      plan_id: planId,
-      plan_name: selectedPlan?.name || '',
-      item_name: selectedPlan?.name || '',
-      item_name_snapshot: selectedPlan?.name || '',
-      promotion_id: promoId,
-      promo_code: selectedPromo?.code || null,
-      promo_code_snapshot: selectedPromo?.code || null,
-      pending_registration: pendingRegistration,
-      pending_registration_data: pendingRegistration,
-      registration_pending: Boolean(pendingRegistration),
-      billing_mode: 'one_time',
-      auto_renew: false,
-      next_billing_date: null,
-      register_fee: netRegisterFee,
-      payment_method: form.payment_method,
-      mobile_provider:
-        form.payment_method === 'mobile_banking' ? form.mobile_wallet : null,
-      method: paymentMethodLabel,
-      provider: usesStripe ? 'Stripe' : paymentMethodLabel,
-      reference_id: form.reference_id.trim() || null,
-      amount: amountSettled,
-      paid_amount: amountSettled,
-      paid_amount_snapshot: amountSettled,
-      base_amount: grossPrice,
-      base_amount_snapshot: grossPrice,
-      final_price: effectivePricing.finalPrice,
-      discount_amount: totalDiscount,
-      remaining_amount: dueAfterPartial,
-      currency: selectedPlan?.currency || 'MMK',
-      status: 'partial',
-      refund: false,
-      paid_date: paidDateIso,
-      paid_at: paidAtIso,
-    };
+  const commonPayload = {
+    full_name: effectiveName,
+    phone: effectivePhone,
+    email: String(form.email || '').trim() || null,
+    image: form.image || null,
+    plan_id: planId,
+    promotion_id: promoId,
+    promo_code: selectedPromo?.code || null,
+    start_date: effectiveStartDate,
+    billing_mode: form.billing_mode,
+    billing_provider: isAutoMode ? 'stripe' : 'manual',
+    payment_method: apiPaymentMethod,
+    mobile_provider:
+      form.payment_method === 'mobile_banking' ? form.mobile_wallet : null,
+    reference_id: String(form.reference_id || '').trim() || null,
+    payment_proof_url: form.slip_image_preview || null,
+    paid_amount: requestedPaidAmount,
+  };
 
-    const paymentResponse = await postBackend('/payments', paymentPayload);
-    const apiPayment =
-      paymentResponse?.payment && typeof paymentResponse.payment === 'object'
-        ? paymentResponse.payment
-        : paymentResponse?.data?.payment &&
-            typeof paymentResponse.data.payment === 'object'
-          ? paymentResponse.data.payment
-          : paymentResponse && typeof paymentResponse === 'object'
-            ? paymentResponse
-            : {};
+  let requestPath = '/members/register';
+  let requestPayload = commonPayload;
 
-    const savedPaymentId =
-      apiPayment.payment_id ?? apiPayment.paymentId ?? apiPayment.id;
-    const savedReceiptNo =
-      apiPayment.receipt_no || apiPayment.receiptNo || '';
-
-    if (!savedReceiptNo && (savedPaymentId == null || savedPaymentId === '')) {
-      throw new Error(
-        'The backend did not return the saved payment ID or receipt number.'
-      );
+  if (isManualRenewalUpdate) {
+    const renewMemberId =
+      existingMember?.member_id ??
+      existingMember?.id ??
+      pendingRenewal.member_id ??
+      null;
+    if (renewMemberId === null || renewMemberId === undefined || renewMemberId === '') {
+      throw new Error('The member for this renewal could not be identified.');
     }
-
-    const rowKey = savedReceiptNo || String(savedPaymentId);
-    const partialPaymentRow = {
-      ...paymentPayload,
-      ...apiPayment,
-      id: apiPayment.id ?? savedPaymentId ?? rowKey,
-      payment_id: apiPayment.payment_id ?? apiPayment.paymentId ?? savedPaymentId ?? rowKey,
-      receipt_no: rowKey,
-      payment_type: apiPayment.payment_type || paymentPayload.payment_type,
-      full_name: effectiveName,
-      member_name: effectiveName,
-      payer_name: effectiveName,
-      phone: effectivePhone,
-      payer_phone: effectivePhone,
-      amount: amountSettled,
-      paid_amount: amountSettled,
-      paid_amount_snapshot: amountSettled,
-      remaining_amount: dueAfterPartial,
-      status: 'partial',
-      pending_registration: pendingRegistration,
-      registration_pending: Boolean(pendingRegistration),
+    requestPath = `/members/${encodeURIComponent(renewMemberId)}/renew`;
+    requestPayload = {
+      ...commonPayload,
+      subscription_id: pendingRenewal.subscription_id ?? null,
+      start_date: effectiveStartDate,
     };
-
-    if (typeof save === 'function') {
-      save('payments', partialPaymentRow);
+  } else if (isPlanSwitchMode) {
+    const switchMemberId =
+      existingMember?.member_id ??
+      existingMember?.id ??
+      planSwitch.member_id ??
+      null;
+    if (switchMemberId === null || switchMemberId === undefined || switchMemberId === '') {
+      throw new Error('The member for this plan change could not be identified.');
     }
+    requestPath = `/members/${encodeURIComponent(switchMemberId)}/switch-plan`;
+    requestPayload = {
+      ...commonPayload,
+      from_subscription_id: planSwitch.switch_from_subscription_id || null,
+      start_date: effectiveStartDate,
+    };
+  }
 
+  const apiResponse = await authenticatedRequest('post', requestPath, {
+    json: requestPayload,
+    csrf: true,
+  });
+
+  let normalized = normalizeRegistrationResponse(apiResponse, {
+    selectedPlan,
+    selectedPromo,
+    form,
+  });
+  let reconciliationAttempted = false;
+  if (normalized.isUnconfirmed) {
+    reconciliationAttempted = true;
+    const reconciled = await reconcileRegistrationResponse({
+      apiResponse,
+      normalized,
+      authenticatedRequest,
+      selectedPlan,
+      selectedPromo,
+      form,
+    });
+    if (reconciled && !reconciled.isUnconfirmed) {
+      normalized = reconciled;
+    } else if (reconciled && !normalized.payment && reconciled.payment) {
+      normalized = reconciled;
+    }
+  }
+
+  const {
+    member: apiMemberObj,
+    subscription: apiSubObj,
+    payment: apiPayObj,
+    previousSubscription: apiPrevSubObj,
+    pendingRegistration,
+    paymentStatus,
+    paidAmount,
+    remainingAmount,
+    baseAmount,
+    discountAmount,
+    receiptNo,
+    memberId: resolvedMemberId,
+    memberCode: resolvedMemberCode,
+    memberName: resolvedMemberName,
+    memberPhone: resolvedMemberPhone,
+    subscriptionId: resolvedSubscriptionId,
+    subscriptionCode: resolvedSubscriptionCode,
+    planName: resolvedPlanName,
+    itemName: resolvedItemName,
+    promoCode: resolvedPromoCode,
+    durationMonths: resolvedDurationMonths,
+    paidDate,
+    paidAtLabel,
+    incompleteReason,
+  } = normalized;
+
+  if (paymentStatus === 'failed' || paymentStatus === 'refunded') {
     return {
-      type: 'warning',
-      title: 'Partial Payment Saved (Balance Due)',
-      detail: `Paid ${money(amountSettled)} · Remaining ${money(dueAfterPartial)}။ ငွေအပြည့် ရှင်းပြီးမှသာ subscription ထုတ်ပေးပါမည်။ ငွေအပြည့် မရှင်းနိုင်ပါက ငွေပြန်မအမ်းပါ (refund: false)။`,
-      paymentId: rowKey,
+      type: 'error',
+      title: 'Registration payment was not completed',
+      detail: `The server reported payment status "${paymentStatus}". No member or subscription was created.`,
+      paymentId: receiptNo,
+      paymentStatus,
+      statusBadge: paymentStatus,
+      paidAmount,
+      remainingAmount,
+      baseAmount,
+      discountAmount,
       memberCode: isPlanSwitchMode ? planSwitch.member_code || null : null,
       stripeCustomerId: null,
     };
   }
 
-  let memberId = isManualRenewalUpdate
-    ? existingMember?.member_id ?? existingMember?.id ?? pendingRenewal.member_id ?? null
-    : isPlanSwitchMode
-      ? existingMember?.member_id ?? existingMember?.id ?? planSwitch.member_id ?? null
-      : null;
-  let memberCode = isManualRenewalUpdate
-    ? existingMember?.member_code || pendingRenewal.member_code || null
-    : isPlanSwitchMode
-      ? existingMember?.member_code || planSwitch.member_code || null
-      : null;
-  let subscriptionId = isManualRenewalUpdate
-    ? pendingRenewal.subscription_id
-    : null;
-  let subscriptionCode = null;
-  let resolvedReceiptNo = null;
-  let apiMemberObj = null;
-  let apiSubObj = null;
-  let apiPayObj = null;
-
-  if (!isManualRenewalUpdate && !isPlanSwitchMode) {
-    const apiData = await postBackend('/members/register', {
-      fullName: effectiveName,
-      full_name: effectiveName,
-      phone: effectivePhone,
-      email: form.email.trim() || null,
-      image: form.image || null,
-      plan_id: planId,
-      promotion_id: promoId,
-      promo_code: selectedPromo?.code || null,
-      start_date: effectiveStartDate,
-      end_date: effectivePricing.endDate,
-      billing_mode: form.billing_mode,
-      billing_provider: isAutoMode ? 'stripe' : 'manual',
-      register_fee: effectivePricing.registerFee,
-      paid_amount: amountSettled,
-      remaining_amount: Math.max(0, effectivePricing.finalPrice - amountSettled),
-      payment_method: form.payment_method,
-      mobile_provider:
-        form.payment_method === 'mobile_banking' ? form.mobile_wallet : null,
-      reference_id: form.reference_id.trim() || null,
-      payment_proof_url: form.slip_image_preview || null,
-    });
-
-    apiMemberObj = apiData?.member || null;
-    apiSubObj = apiData?.subscription || null;
-    apiPayObj = apiData?.payment || null;
-
-    if (apiMemberObj) {
-      memberId =
-        apiMemberObj.member_id ?? apiMemberObj.memberId ?? apiMemberObj.id ?? null;
-      memberCode =
-        apiMemberObj.member_code || apiMemberObj.memberCode || null;
-    }
-    if (apiSubObj) {
-      subscriptionId =
-        apiSubObj.subscription_id ?? apiSubObj.subscriptionId ?? apiSubObj.id ?? null;
-      subscriptionCode =
-        apiSubObj.subscription_code || apiSubObj.subscriptionCode || null;
-    }
-    if (apiPayObj) {
-      resolvedReceiptNo =
-        apiPayObj.receipt_no || apiPayObj.receiptNo || apiPayObj.payment_id || null;
-    }
-  }
-
-  const stripeCustomerId = usesStripe
-    ? apiMemberObj?.stripe_customer_id || null
-    : null;
-
-  let snap = {};
-  try {
-    snap = subscriptionSnapshot(
-      selectedPlan,
-      selectedPromo,
-      effectiveStartDate,
-      {
-        usedCount: existingSubscriptions.filter(
-          (s) => String(s.promotion_id) === String(promoId)
-        ).length,
-      }
-    );
-  } catch {
-    snap = {
-      start_date: effectiveStartDate,
-      end_date: effectivePricing.endDate,
-      final_price: effectivePricing.finalPrice,
+  if (normalized.isUnconfirmed) {
+    return {
+      type: 'unconfirmed',
+      title: 'Payment Status Unconfirmed',
+      detail: `The server accepted the request but did not return a complete, consistent payment confirmation${
+        incompleteReason ? ` (${incompleteReason})` : ''
+      }. Check the Payments list or receipt before trying again.`,
+      isRegistrationComplete: false,
+      isUnconfirmed: true,
+      reconciliationAttempted,
+      paymentStatus: 'unconfirmed',
+      statusBadge: 'unconfirmed',
+      paymentId: receiptNo,
+      receiptNo,
+      paymentRecordId: normalized.paymentRecordId,
+      memberId: resolvedMemberId,
+      memberCode: resolvedMemberCode,
+      memberName: resolvedMemberName,
+      memberPhone: resolvedMemberPhone,
+      phone: resolvedMemberPhone,
+      subscriptionId: resolvedSubscriptionId,
+      subscriptionCode: resolvedSubscriptionCode,
+      planName: resolvedPlanName,
+      itemName: resolvedItemName,
+      durationMonths: resolvedDurationMonths,
+      promoCode: resolvedPromoCode,
+      paymentType: normalized.paymentType,
+      paymentMethod: normalized.paymentMethod,
+      referenceId: normalized.referenceId,
+      paidAmount,
+      remainingAmount,
+      baseAmount,
+      discountAmount,
+      paidDate,
+      paidAtLabel,
+      pendingRegistration,
+      member: apiMemberObj,
+      subscription: apiSubObj,
+      payment: apiPayObj,
+      stripeCustomerId: usesStripe
+        ? apiMemberObj?.stripe_customer_id || null
+        : null,
     };
   }
 
-  const existingSubMatch = isManualRenewalUpdate
-    ? existingSubscriptions.find(
-        (s) => String(s.subscription_id ?? s.id) === String(subscriptionId)
-      ) || {}
-    : {};
+  const isRegistrationComplete = normalized.isRegistrationComplete;
 
   if (typeof save === 'function') {
-    if (!isManualRenewalUpdate && !isPlanSwitchMode && apiMemberObj && memberId != null) {
+    if (apiMemberObj && resolvedMemberId != null) {
       save('members', {
         ...apiMemberObj,
-        id: memberId,
-        member_id: memberId,
-        member_code: memberCode,
-        full_name: apiMemberObj.full_name || effectiveName,
+        id: resolvedMemberId,
+        member_id: resolvedMemberId,
+        member_code: resolvedMemberCode,
+        full_name: resolvedMemberName,
         image: apiMemberObj.image || form.image || null,
-        email: apiMemberObj.email || form.email.trim() || null,
-        phone: apiMemberObj.phone || effectivePhone,
-        promo_code: selectedPromo?.code || null,
+        email: apiMemberObj.email || String(form.email || '').trim() || null,
+        phone: resolvedMemberPhone,
+        promo_code: resolvedPromoCode,
         billing_mode: form.billing_mode,
         auto_renew: isAutoMode,
-        next_billing_date: isAutoMode ? effectivePricing.endDate : null,
-        stripe_customer_id: stripeCustomerId,
+        next_billing_date: isAutoMode
+          ? apiSubObj?.end_date || effectivePricing.endDate
+          : null,
+        stripe_customer_id: apiMemberObj.stripe_customer_id || null,
         status: apiMemberObj.status || 'active',
         created_at: apiMemberObj.created_at || paidAtIso,
       });
     }
 
-    if (apiSubObj && subscriptionId != null) {
+    if (apiSubObj && resolvedSubscriptionId != null) {
+      const existingSubMatch =
+        existingSubscriptions.find(
+          (s) =>
+            String(s.subscription_id ?? s.id ?? '') ===
+            String(resolvedSubscriptionId)
+        ) || {};
       save('subscriptions', {
         ...existingSubMatch,
         ...apiSubObj,
-        ...snap,
-        id: subscriptionId,
-        subscription_id: subscriptionId,
-        subscription_code: subscriptionCode || String(subscriptionId),
-        member_id: memberId,
-        member_code: memberCode,
-        member_name: effectiveName,
-        plan_id: planId,
-        plan_name: selectedPlan?.name || '',
-        plan_name_snapshot: selectedPlan?.name || '',
-        duration_months_snapshot: selectedPlan?.duration_months || 1,
-        promotion_id: promoId,
+        id: resolvedSubscriptionId,
+        subscription_id: resolvedSubscriptionId,
+        subscription_code:
+          resolvedSubscriptionCode ||
+          existingSubMatch.subscription_code ||
+          String(resolvedSubscriptionId),
+        member_id:
+          resolvedMemberId ??
+          apiSubObj.member_id ??
+          existingSubMatch.member_id ??
+          null,
+        member_code: resolvedMemberCode ?? existingSubMatch.member_code ?? null,
+        member_name: resolvedMemberName,
+        plan_id: apiSubObj.plan_id ?? planId,
+        plan_name: resolvedPlanName,
+        plan_name_snapshot: apiSubObj.plan_name_snapshot || resolvedPlanName,
+        duration_months_snapshot:
+          apiSubObj.duration_months_snapshot ??
+          resolvedDurationMonths ??
+          selectedPlan?.duration_months ??
+          1,
+        promotion_id: apiSubObj.promotion_id ?? promoId,
+        promo_code_snapshot: apiSubObj.promo_code_snapshot ?? resolvedPromoCode,
         switched_from_subscription_id: isPlanSwitchMode
           ? planSwitch.switch_from_subscription_id || null
           : existingSubMatch.switched_from_subscription_id || null,
         start_date: apiSubObj.start_date || effectiveStartDate,
         end_date: apiSubObj.end_date || effectivePricing.endDate,
-        last_paid_date: paidDateIso,
-        next_billing_date: isAutoMode ? effectivePricing.endDate : null,
-        billing_provider: isAutoMode ? 'stripe' : 'manual',
+        last_paid_date: apiSubObj.last_paid_date || paidDateIso,
+        next_billing_date: isAutoMode
+          ? apiSubObj.end_date || effectivePricing.endDate
+          : null,
+        billing_provider:
+          apiSubObj.billing_provider || (isAutoMode ? 'stripe' : 'manual'),
         billing_mode: form.billing_mode,
         auto_renew: isAutoMode,
-        register_fee: netRegisterFee,
-        final_price: effectivePricing.finalPrice,
-        paid_amount: effectivePricing.finalPrice,
-        remaining_amount: 0,
+        register_fee:
+          apiSubObj.registration_fee_snapshot ??
+          pendingRegistration?.registration_fee_snapshot ??
+          null,
+        final_price:
+          apiSubObj.final_amount_snapshot ??
+          (baseAmount != null
+            ? Math.max(0, baseAmount - (discountAmount || 0))
+            : null),
+        paid_amount: paidAmount,
+        remaining_amount: remainingAmount,
         payment_method: paymentMethodLabel,
         status: apiSubObj.status || 'active',
       });
     }
 
-    if (apiPayObj && resolvedReceiptNo) {
+    if (apiPrevSubObj) {
+      const prevId =
+        apiPrevSubObj.subscription_id ?? apiPrevSubObj.id ?? null;
+      if (
+        prevId != null &&
+        String(prevId) !== String(resolvedSubscriptionId)
+      ) {
+        const existingPrev =
+          existingSubscriptions.find(
+            (s) => String(s.subscription_id ?? s.id ?? '') === String(prevId)
+          ) || {};
+        save('subscriptions', {
+          ...existingPrev,
+          ...apiPrevSubObj,
+          id: prevId,
+          subscription_id: prevId,
+          subscription_code:
+            apiPrevSubObj.subscription_code ||
+            existingPrev.subscription_code ||
+            String(prevId),
+          member_id:
+            apiPrevSubObj.member_id ??
+            resolvedMemberId ??
+            existingPrev.member_id ??
+            null,
+          member_code:
+            existingPrev.member_code ?? resolvedMemberCode ?? null,
+          member_name: existingPrev.member_name ?? resolvedMemberName,
+          plan_name:
+            apiPrevSubObj.plan_name_snapshot ||
+            existingPrev.plan_name ||
+            'Membership Plan',
+        });
+      }
+    }
+
+    if (apiPayObj) {
       save('payments', {
         ...apiPayObj,
-        id: apiPayObj.payment_id ?? apiPayObj.id ?? resolvedReceiptNo,
-        payment_id: apiPayObj.payment_id ?? apiPayObj.id ?? resolvedReceiptNo,
-        receipt_no: resolvedReceiptNo,
-        member_id: memberId,
-        member_code: memberCode,
-        subscription_id: subscriptionId,
-        subscription_code: subscriptionCode,
-        member_name: effectiveName,
-        payer_name: effectiveName,
-        phone: effectivePhone,
-        payer_phone: effectivePhone,
-        plan_id: planId,
-        plan_name: selectedPlan?.name || '',
-        item_name: apiPayObj.item_name_snapshot || selectedPlan?.name || '',
-        item_name_snapshot:
-          apiPayObj.item_name_snapshot || selectedPlan?.name || '',
-        promotion_id: promoId,
-        promo_code: selectedPromo?.code || null,
-        promo_code_snapshot: selectedPromo?.code || null,
+        id: apiPayObj.payment_id ?? apiPayObj.id ?? receiptNo,
+        payment_id: apiPayObj.payment_id ?? apiPayObj.id ?? receiptNo,
+        receipt_no: receiptNo,
+        payment_type:
+          apiPayObj.payment_type ||
+          (isManualRenewalUpdate || isPlanSwitchMode
+            ? 'membership'
+            : 'registration'),
+        member_id: resolvedMemberId ?? apiPayObj.member_id ?? null,
+        member_code: resolvedMemberCode ?? apiPayObj.member_code ?? null,
+        subscription_id:
+          resolvedSubscriptionId ?? apiPayObj.subscription_id ?? null,
+        subscription_code:
+          resolvedSubscriptionCode ?? apiPayObj.subscription_code ?? null,
+        member_name: resolvedMemberName,
+        payer_name: resolvedMemberName,
+        payer_code: resolvedMemberCode,
+        full_name: resolvedMemberName,
+        phone: resolvedMemberPhone,
+        member_phone: resolvedMemberPhone,
+        payer_phone: resolvedMemberPhone,
+        plan_id: apiSubObj?.plan_id ?? planId,
+        plan_name: resolvedPlanName,
+        item_name: resolvedItemName,
+        item_name_snapshot: resolvedItemName,
+        promotion_id: apiSubObj?.promotion_id ?? promoId,
+        promo_code: resolvedPromoCode,
+        promo_code_snapshot: resolvedPromoCode,
         billing_mode: form.billing_mode,
         auto_renew: isAutoMode,
-        next_billing_date: isAutoMode ? effectivePricing.endDate : null,
-        register_fee: netRegisterFee,
+        next_billing_date: isAutoMode
+          ? apiSubObj?.end_date || effectivePricing.endDate
+          : null,
+        register_fee:
+          apiSubObj?.registration_fee_snapshot ??
+          pendingRegistration?.registration_fee_snapshot ??
+          null,
         method: paymentMethodLabel,
         provider: usesStripe ? 'Stripe' : paymentMethodLabel,
-        reference_id: form.reference_id.trim() || null,
-        amount: effectivePricing.finalPrice,
-        paid_amount: effectivePricing.finalPrice,
-        paid_amount_snapshot: effectivePricing.finalPrice,
-        remaining_amount: 0,
+        payment_method: apiPayObj.payment_method || apiPaymentMethod,
+        mobile_provider:
+          apiPayObj.mobile_provider ??
+          (form.payment_method === 'mobile_banking'
+            ? form.mobile_wallet
+            : null),
+        reference_id:
+          apiPayObj.reference_id ?? (String(form.reference_id || '').trim() || null),
+        amount: paidAmount,
+        paid_amount: paidAmount,
+        paid_amount_snapshot: paidAmount,
+        ...(baseAmount != null
+          ? { base_amount: baseAmount, base_amount_snapshot: baseAmount }
+          : {}),
+        ...(discountAmount != null
+          ? {
+              discount_amount: discountAmount,
+              discount_amount_snapshot: discountAmount,
+            }
+          : {}),
+        remaining_amount: remainingAmount,
+        balance_due: remainingAmount,
+        final_price:
+          baseAmount != null
+            ? Math.max(0, baseAmount - (discountAmount || 0))
+            : null,
         currency: selectedPlan?.currency || 'MMK',
-        status: 'paid',
+        status: paymentStatus,
         refund: false,
-        paid_date: paidDateIso,
-        paid_at: apiPayObj.paid_at || paidAtIso,
+        paid_date: paidDate,
+        paid_at: paidAtLabel,
+        pending_registration_data:
+          apiPayObj.pending_registration_data ?? (pendingRegistration || null),
+        pending_registration: pendingRegistration || null,
+        registration_pending:
+          Boolean(pendingRegistration) ||
+          (paymentStatus !== 'paid' && remainingAmount > 0),
+        is_settled: paymentStatus === 'paid' && remainingAmount <= 0,
+        settled_at:
+          paymentStatus === 'paid' && remainingAmount <= 0
+            ? paidAtLabel
+            : null,
       });
     }
   }
@@ -817,25 +1448,85 @@ export async function submitMemberRegistration({
     clearPlanSwitchFromSession();
   }
 
-  return {
-    type: 'success',
-    title: isPlanSwitchMode
+  let title;
+  let detail;
+
+  if (isRegistrationComplete) {
+    title = isPlanSwitchMode
       ? 'Plan Changed & Paid'
       : isManualRenewalUpdate
         ? 'Subscription Updated & Paid'
-        : 'Payment & Registration Completed',
-    detail: isPlanSwitchMode
-      ? `လက်ရှိ Member (${memberCode}) အတွက် Plan အသစ် (${selectedPlan?.name}) နှင့် Subscription #${subscriptionCode || subscriptionId} ကို Register Fee ထပ်မယူဘဲ ပြောင်းလဲပြီးပါပြီ။`
+        : 'Payment & Registration Completed';
+    detail = isPlanSwitchMode
+      ? `လက်ရှိ Member (${resolvedMemberCode}) အတွက် Plan အသစ် (${resolvedPlanName}) နှင့် Subscription #${resolvedSubscriptionCode || resolvedSubscriptionId} ကို Register Fee ထပ်မယူဘဲ ပြောင်းလဲပြီးပါပြီ။`
       : isManualRenewalUpdate
-        ? `ငွေပေးချေသည့်ရက် (${paidDateIso}) နှင့် သက်တမ်းစတင်ရက် (${effectiveStartDate} → ${effectivePricing.endDate}) ကို သီးခြားစီ သတ်မှတ်ပြီး Subscription update ပြီးပါပြီ။`
+        ? `ငွေပေးချေသည့်ရက် (${paidDate}) နှင့် သက်တမ်းစတင်ရက် (${effectiveStartDate} → ${apiSubObj?.end_date || effectivePricing.endDate}) ကို သီးခြားစီ သတ်မှတ်ပြီး Subscription update ပြီးပါပြီ။`
         : isAutoMode
           ? `ငွေပေးချေမှု အောင်မြင်ပြီး Start Date (${effectiveStartDate}) မှစ၍ Auto Subscription စတင်လည်ပတ်နေပါပြီ · member_code ထုတ်ပေးပြီးပါပြီ။`
-          : `ငွေပေးချေမှု အောင်မြင်ပြီး Start Date (${effectiveStartDate}) မှစ၍ member_code၊ payment နှင့် subscription record များ ထည့်သွင်းပြီးပါပြီ။`,
-    memberId,
-    memberCode,
-    stripeCustomerId,
-    subscriptionId: subscriptionCode || subscriptionId,
-    paymentId: resolvedReceiptNo,
+          : `ငွေပေးချေမှု အောင်မြင်ပြီး Start Date (${effectiveStartDate}) မှစ၍ member_code၊ payment နှင့် subscription record များ ထည့်သွင်းပြီးပါပြီ။`;
+  } else if (paymentStatus === 'pending') {
+    title = isPlanSwitchMode
+      ? 'Plan Change Payment Pending'
+      : isManualRenewalUpdate
+        ? 'Renewal Payment Pending'
+        : 'Registration Payment Pending';
+    detail =
+      isManualRenewalUpdate || isPlanSwitchMode
+        ? `Paid ${money(paidAmount)} · Remaining ${money(remainingAmount)}။ ကျန်ရှိငွေကို ဆက်လက်ရှင်းလင်းရန် လိုအပ်ပါသည်။`
+        : `Paid ${money(paidAmount)} · Remaining ${money(remainingAmount)}။ ငွေအပြည့် ရှင်းပြီးမှသာ member နှင့် subscription ထုတ်ပေးပါမည်။ ငွေပြန်မအမ်းပါ (refund: false)။`;
+  } else if (paymentStatus === 'partial') {
+    title = isPlanSwitchMode
+      ? 'Plan Change Partial Payment Saved (Balance Due)'
+      : isManualRenewalUpdate
+        ? 'Renewal Partial Payment Saved (Balance Due)'
+        : 'Partial Payment Saved (Balance Due)';
+    detail =
+      isManualRenewalUpdate || isPlanSwitchMode
+        ? `Paid ${money(paidAmount)} · Remaining ${money(remainingAmount)}။ ကျန်ရှိငွေကို ဆက်လက်ရှင်းလင်းရန် လိုအပ်ပါသည်။`
+        : `Paid ${money(paidAmount)} · Remaining ${money(remainingAmount)}။ ငွေအပြည့် ရှင်းပြီးမှသာ subscription ထုတ်ပေးပါမည်။ ငွေအပြည့် မရှင်းနိုင်ပါက ငွေပြန်မအမ်းပါ (refund: false)။`;
+  } else {
+    title = 'Payment Status Pending Confirmation';
+    detail = `Paid ${money(paidAmount)} · Remaining ${money(remainingAmount)}။`;
+  }
+
+  return {
+    type: isRegistrationComplete ? 'success' : 'warning',
+    title,
+    detail,
+    isRegistrationComplete,
+    paymentStatus,
+    statusBadge: paymentStatus,
+    paymentId: receiptNo,
+    receiptNo,
+    paymentRecordId: normalized.paymentRecordId,
+    memberId: resolvedMemberId,
+    memberCode: resolvedMemberCode,
+    memberName: resolvedMemberName,
+    memberPhone: resolvedMemberPhone,
+    phone: resolvedMemberPhone,
+    subscriptionId: resolvedSubscriptionCode || resolvedSubscriptionId,
+    subscriptionCode: resolvedSubscriptionCode,
+    subscriptionRecordId: resolvedSubscriptionId,
+    planName: resolvedPlanName,
+    itemName: resolvedItemName,
+    durationMonths: resolvedDurationMonths,
+    promoCode: resolvedPromoCode,
+    paymentType: normalized.paymentType,
+    paymentMethod: normalized.paymentMethod,
+    referenceId: normalized.referenceId,
+    paidAmount,
+    remainingAmount,
+    baseAmount,
+    discountAmount,
+    paidDate,
+    paidAtLabel,
+    pendingRegistration,
+    member: apiMemberObj,
+    subscription: apiSubObj,
+    payment: apiPayObj,
+    stripeCustomerId: usesStripe
+      ? apiMemberObj?.stripe_customer_id || null
+      : null,
   };
 }
 

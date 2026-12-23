@@ -5,9 +5,6 @@ import { getDailyPassStatus } from '../utils/dailyPassStatus';
 import './DailyPass.css';
 
 const { getTodayISO } = dailyPassApi;
-const API_BASE =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
-  '/api';
 
 function normalizePhone(rawPhone) {
   const digits = String(rawPhone || '').replace(/\D/g, '');
@@ -179,18 +176,8 @@ export default function DailyPassRecordsPage({ onNavigate }) {
     setLoading(true);
     setError('');
     try {
-      let list = null;
-      if (typeof dailyPassApi.fetchDailyPasses === 'function') {
-        const res = await dailyPassApi.fetchDailyPasses();
-        list = Array.isArray(res) ? res : res?.data || res?.passes || null;
-      } else {
-        const res = await fetch(`${API_BASE}/daily-passes`);
-        if (!res.ok) {
-          throw new Error('Failed to load daily pass records.');
-        }
-        const json = await res.json();
-        list = Array.isArray(json) ? json : json?.data || json?.passes || null;
-      }
+      const res = await dailyPassApi.fetchDailyPasses();
+      const list = Array.isArray(res) ? res : res?.data || res?.passes || null;
 
       if (Array.isArray(list)) {
         const normalized = list.map(normalizeRecord).filter(Boolean);

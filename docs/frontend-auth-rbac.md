@@ -37,6 +37,8 @@ const user = await withAccessToken((accessToken, signal) =>
 
 `withAccessToken` retries a request at most once after an eligible `401`. Do not add another refresh or retry loop around it. A `403` is authorization failure, not an authentication-refresh signal.
 
+Feature API modules that need authenticated requests can use `authenticatedApiRequest` from `src/lib/authenticatedApi.js`. Pass API-relative paths such as `/members`; `httpClient` supplies the `/api` prefix and the helper obtains the current session token. Do not concatenate `VITE_API_BASE_URL` with endpoint paths or use the legacy `backendAuth.authenticatedFetch` for protected feature APIs.
+
 ## Permissions and routes
 
 Use operation-level helpers from `src/config/permissions.js`:
@@ -56,6 +58,26 @@ Protect page content with the existing guard:
 ```
 
 Frontend permissions are for UX only. The backend remains responsible for every authorization and record-level Limited-access check.
+
+## Permission configuration vs backend route access
+
+`src/config/permissions.js` is the local UI policy and does not fully match the backend's mounted role filters. Backend RBAC in `backend-gym/src/constants/rbac/permissions.js` and route-level filters are authoritative; when the frontend permits a control the backend rejects it, the user receives `403` and the UI should show the access-denied state.
+
+| Feature / backend route | Frontend local policy | Backend route behavior |
+|---|---|---|
+| `daily-package` vs `/api/daily-pass-plans` read | Admin only | Admin, Receptionist, Accountant (`DAILY_PASS_READ`); writes Admin |
+| `members` vs `/api/members` read | All roles, Trainer marked limited | Member routes filter Trainer out: Admin, Receptionist, Accountant only |
+| `attendance` vs `/api/gym-attendance` | Read Admin/Receptionist/Trainer | Read and manage Admin/Receptionist only; Trainer receives `403` |
+| `staff-attendance` vs `/api/staff-attendance` | Read/create/update Admin/Receptionist | `STAFF_ATTENDANCE_READ` / `MANAGE` Admin only |
+| `classes` vs `/api/class-schedules` read | Admin/Receptionist/Trainer | Route filters Trainer out of `CLASS_SCHEDULE_READ`: Admin/Receptionist only |
+| `trainers` vs `/api/trainers` | Read Admin/Receptionist/Trainer, writes Admin | Matches role matrix; Trainer reads are scoped to the profile linked through their Staff account (`404` otherwise) |
+| `class-attendance` vs `/api/class-attendance` | Read Admin/Receptionist/Trainer; write Admin/Receptionist | Matches; Trainer reads are scoped to own classes |
+| `bookings` vs `/api/class-bookings` | Read Admin/Receptionist/Trainer; create/cancel Admin/Receptionist | Matches; Trainer reads are scoped to own classes |
+| `payments` update/settlement | `update` permits Admin and Accountant | Settlement routes require `PAYMENT_CREATE` and `SUBSCRIPTION_CREATE` (Admin/Receptionist); Accountant cannot settle |
+| `subscriptions` delete | Admin | No subscription `DELETE` route is mounted |
+| `dashboard`, `notifications` | Role-based local permissions | No backend routes are mounted; flows remain frontend sample/local behavior |
+
+The backend `PAYMENT_READ`/`PAYMENT_CREATE` roles are Admin, Receptionist and Accountant, matching the frontend payment read/create entries. Report/expense/promotion/staff/user/role/equipment route roles otherwise match the local table; where a route narrows access or applies Trainer record scope, treat the backend name in the table as the source of truth.
 
 ## Error handling
 

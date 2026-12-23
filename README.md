@@ -19,12 +19,13 @@ Choose a role on the demo welcome screen. Sign out from the sidebar to preview a
 
 - Dashboard with derived sample-data metrics, revenue chart, classes, and expiring subscriptions.
 - Search, status filters, pagination, details, add/edit forms, and CSV export for management records.
-- Members, plans, immutable subscription purchase snapshots, optional promotions, balances, and linked renewals. New subscriptions start on the registration date in Myanmar time; each plan month is 30 days.
-- Manual payments with outstanding-balance validation. Payments are append-only in the interface.
-- Member check-in, check-out, visit history, paid membership eligibility, and Admin-authorized exception entry with a required reason.
-- Classes, capacity-limited bookings, duplicate booking prevention, cancellation, and attendance marking.
-- Trainers, staff, equipment, expenses, expense categories, promotions, and demo user records.
-- Financial and payment reports with date filters; recipient-scoped notifications and read state.
+- Members, plans, immutable subscription purchase snapshots, optional promotions, balances, and linked renewals. New subscriptions start on the registration date in Myanmar time; each plan month is 30 days. Renewal history is displayed when returned by the server and persisted only when the backend response includes it.
+- Manual payments with outstanding-balance validation, append-only payment records, and backend settlement.
+- Member check-in, check-out, visit history, paid membership eligibility, and Admin-authorized exception entry with a required reason (the exception flow remains a frontend/demo policy; no backend exception route is mounted).
+- Classes, capacity-limited bookings, duplicate booking prevention, cancellation, and both member and guest class attendance.
+- Trainers with Staff-backed identity selection, staff, equipment, expenses, expense categories, promotions, and demo user records.
+- Daily-pass plan management with create, edit, announce, and enable/disable actions (pending uncommitted work).
+- Financial and payment reports with date filters; recipient-scoped notifications and read state (notification/dashboard backend routes are not mounted).
 - Responsive navigation, native accessible modal dialogs, keyboard focus styles, and reduced-motion support.
 
 ## Role access
@@ -38,7 +39,7 @@ The ERD names the four roles but does not specify a permission matrix. This impl
 | Trainer | Draft timetable creation/editing, report submission, read-only bookings/class attendance and trainer directory, notifications |
 | Accountant | Payments, pass sales, read-only pass catalog, expenses/categories, financial/payment reports, staff report submission, notifications |
 
-All roles can access their own notifications. Trainer access is role-wide for classes, not limited to personally assigned classes. Change `src/config/permissions.js` to refine the policy.
+All roles can access their own notifications. Trainer access is role-wide for classes in the local permission table, while the backend limits Trainer schedule/attendance/trainer reads to the linked Staff profile/own classes and currently filters Trainer out of member and class-schedule read routes. Change `src/config/permissions.js` to refine the local policy, but treat backend RBAC as authoritative; see [frontend auth and RBAC](docs/frontend-auth-rbac.md) for known route-access differences (including gym attendance and staff attendance).
 
 `RequireAuth` checks the demo session. `permissionMiddleware.js` fails closed for unknown roles and is used by `RequirePermission` to protect direct routes. Sidebar visibility uses the same permission configuration. Write controls respect `canWrite`.
 
@@ -56,21 +57,21 @@ All roles can access their own notifications. Trainer access is role-wide for cl
 
 ## Demo boundary and backend integration
 
-This repository contains a frontend, not a backend. Data is persisted in browser localStorage; the demo session reference is held in sessionStorage. Do not enter real sensitive data. The demo role picker and guards are UI previews, not a security boundary. Login selects the first active persisted user for the chosen role. User records control demo status and roles but do not provision credentials. Local sessions are revocable and expire after eight hours; they do not implement production refresh tokens or password authentication.
+This repository is the React frontend; the Express/MySQL backend is maintained separately. Shared helpers in `src/lib/httpClient.js` and `src/lib/authenticatedApi.js` (`authenticatedApiRequest`) call backend APIs with the session manager's access token, and the `/api` prefix is supplied centrally. Feature adapters now cover authenticated flows including membership registration/renewal/switch/settlement, membership plans/settings, daily-pass plans/transactions, trainers, gym attendance, class attendance, bookings, payments/receipts and promotions (some changes remain uncommitted).
 
-For production, replace the demo AuthProvider and data store with backend endpoints. The server must independently authenticate and authorize every read/write, enforce record ownership, validate foreign keys and business invariants atomically, and implement the ERD's password hashes, sessions, token revocation, and auth_version checks. Do not trust a browser-supplied role or actor ID.
+When no backend origin is configured in development, the app retains its demo mode: data is persisted in browser localStorage and the demo session reference in sessionStorage. Do not enter real sensitive data. The demo role picker and guards are UI previews, not a security boundary. Login selects the first active persisted user for the chosen role. Local sessions are revocable and expire after eight hours; they do not implement production refresh tokens or password authentication.
 
-Full membership registration submits the member, subscription, and payment together to `POST /api/members/register`; this repository does not include that API or a database. Registration requires a separately running backend configured at `VITE_API_URL` or `VITE_API_BASE_URL` (or the Vite `/api` proxy). If a required request fails, the UI reports the error instead of treating browser-local data as a completed database transaction.
+Full membership registration submits the member, subscription, and payment together to `POST /api/members/register` against the separately running backend configured at `VITE_API_URL`, `VITE_API_BASE_URL` or the Vite `/api` proxy. If a required request fails, the UI reports the error instead of treating browser-local data as a completed database transaction.
 
-For membership partial payments, the backend must accept the pending payment at `POST /api/payments` without creating a member or subscription. `POST /api/payments/settle` must add a separate settlement payment, update the original balance, and accept `finalize_registration` plus `pending_registration`. It must create and return the member and subscription atomically only when the balance reaches zero. The frontend displays the Settle action while a balance remains; settlement errors are shown instead of being reported as successful.
+For membership partial payments, the backend retains the pending payment at `POST /api/payments` without creating a member or subscription, and the frontend settlement flow calls `POST /api/payments/settle` / `POST /api/members/:memberId/settle-balance` to create a separate settlement payment and complete the pending record. The frontend displays the Settle action while a balance remains and requires the full remaining amount in the UI; the backend can accept an intermediate partial settlement through its service/API, a policy mismatch listed in [deferred decisions](docs/baka-deferred-decisions.md). Settlement errors are shown instead of being reported as successful.
 
-Stripe checkout, payment-attempt processing, webhook verification/idempotency, notifications delivery, and refresh-token rotation require that backend and are not simulated as successful transactions. Payment records here are manual demo entries only. Existing empty API/component scaffold files are reserved for integration; only wired pages are implemented.
+The backend must independently authenticate and authorize every read/write, enforce record ownership, validate foreign keys and business invariants atomically, and implement the ERD's password hashes, sessions, token revocation, and auth_version checks. Do not trust a browser-supplied role or actor ID. Stripe checkout, payment-attempt processing, webhook verification/idempotency, notifications delivery, and refresh-token rotation are not simulated as successful transactions. Existing empty API/component scaffold files are reserved for future integration.
 
 Currency defaults to MMK, dates to Asia/Rangoon, with a December 2026 sample dataset. Revenue chart covers July–December 2026; report date ranges are editable. The gym name and branding are placeholder product design choices.
 
 ## Validation
 
-Run `node --test tests/*.test.mjs`, `npm run lint`, and `npm run build`. `artifacts/check-operations.mjs` checks routes, pass sales/receipts, announcements, timetable approval and mobile overflow in an isolated Chrome context (CDP port 9333, Vite port 5173), without modifying the user's browser data.
+Run `node --test tests/*.test.mjs`, `npm run lint`, and `npm run build`. The offline `node --test tests/*.test.mjs` suite reported 247 passing tests with zero failures or skips at the 23 December 2026 documentation checkpoint; no browser or live-backend end-to-end run was performed for that checkpoint. `artifacts/check-operations.mjs` checks routes, pass sales/receipts, announcements, timetable approval and mobile overflow in an isolated Chrome context (CDP port 9333, Vite port 5173), without modifying the user's browser data.
 
 ## OverviewERD alignment (model v2)
 

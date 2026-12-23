@@ -6,6 +6,7 @@ import Icon from '../../../components/ui/Icon';
 import Badge from '../../../components/ui/Badge';
 import MemberLookup from '../components/MemberLookup';
 import { attendanceApi } from '../api/attendanceApi';
+import './checkIn.css';
 
 export default function CheckInPage() {
   const { withAccessToken } = useAuth();
@@ -82,8 +83,9 @@ export default function CheckInPage() {
 
       await loadAttendances();
     } catch (err) {
-      setError(err.message || 'Check-in failed.');
+      const failureMessage = err.message || 'Check-in failed.';
       await loadAttendances();
+      setError(failureMessage);
     } finally {
       setProcessing(false);
     }
@@ -107,8 +109,9 @@ export default function CheckInPage() {
 
       await loadAttendances();
     } catch (err) {
-      setError(err.message || 'Check-out failed.');
+      const failureMessage = err.message || 'Check-out failed.';
       await loadAttendances();
+      setError(failureMessage);
     } finally {
       setProcessing(false);
     }
@@ -206,7 +209,7 @@ export default function CheckInPage() {
           )}
 
           {error && (
-            <div className="member-lookup__error" role="alert">
+            <div className="member-lookup-error" role="alert">
               {error}
             </div>
           )}

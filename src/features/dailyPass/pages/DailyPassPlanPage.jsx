@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useAuth } from '../../auth/hooks/useAuth';
+import { canCreate, canUpdate } from '../../../config/permissions.js';
+import DailyPassForm from '../../plans/components/DailyPassForm';
+import { plansApi } from '../../plans/api/plansApi';
 import * as dailyPassApi from '../api/dailyPassApi';
+import { isDailyPassTier, toMoneyInput, validateMoneyInput } from '../../../lib/planInput.js';
+import {
+  isDailyPassPlanActive,
+  mergeDailyPassPlanUpdate,
+  persistDailyPassPlanUpdate,
+} from '../utils/dailyPassPlanUpdate.js';
+import '../../plans/pages/PlansView.css';
 import './DailyPass.css';
 
 const { formatMMK, savePlans } = dailyPassApi;
-const API_BASE =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
-  '/api';
 
 function getPlanId(plan) {
   return plan?.plan_id ?? plan?.id;
@@ -15,27 +23,21 @@ function getDurationDays(plan) {
   return Math.max(1, Number(plan?.duration_days ?? plan?.durationDays ?? 1) || 1);
 }
 
-function isPlanActive(plan) {
-  if (plan?.active !== undefined) return Boolean(plan.active);
-  if (plan?.is_active !== undefined) return Boolean(plan.is_active);
-  if (plan?.status !== undefined) return String(plan.status).toLowerCase() === 'active';
-  return true;
-}
-
 function normalizePlan(raw) {
   if (!raw) return null;
   const id = getPlanId(raw);
-  const active = isPlanActive(raw);
+  const active = isDailyPassPlanActive(raw);
   const durationDays = getDurationDays(raw);
 
   return {
     ...raw,
     id,
     plan_id: id,
-    name: raw.name || raw.plan_name || '',
+    name: raw.name || raw.tier || raw.plan_name || '',
+    tier: raw.tier || raw.name || '',
     code: raw.code || raw.plan_code || 'PASS',
     subtitle: raw.subtitle || raw.description || '',
-    price: Number(raw.price ?? raw.base_price ?? 0),
+    price: raw.price ?? raw.base_price ?? 0,
     durationDays,
     duration_days: durationDays,
     active,
@@ -44,41 +46,41 @@ function normalizePlan(raw) {
 }
 
 export default function DailyPassPlanPage({ onNavigate }) {
+  const { user } = useAuth();
+  const role = user?.role?.name || user?.role;
+  const canCreatePlan = canCreate(role, 'daily-package');
+  const canAnnouncePlan = canUpdate(role, 'daily-package');
+
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState('');
-  const [subtitle, setSubtitle] = useState('');
   const [price, setPrice] = useState('');
-  const [durationDays, setDurationDays] = useState('1');
 
   const loadPlansFromApi = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      let list = null;
-      if (typeof dailyPassApi.fetchDailyPassPlans === 'function') {
-        const res = await dailyPassApi.fetchDailyPassPlans();
-        list = Array.isArray(res) ? res : res?.data || res?.plans || null;
-      } else {
-        const res = await fetch(`${API_BASE}/daily-pass-plans`);
-        if (res.ok) {
-          const json = await res.json();
-          list = Array.isArray(json) ? json : json?.data || json?.plans || null;
-        }
-      }
+      const res = await dailyPassApi.fetchDailyPassPlans();
+      const list = Array.isArray(res) ? res : res?.data || res?.plans || null;
 
       if (Array.isArray(list)) {
         const normalized = list.map(normalizePlan).filter(Boolean);
         setPlans(normalized);
         savePlans(normalized);
+        return true;
       }
-    } catch {
+      return false;
+    } catch (loadError) {
       setPlans([]);
+      setError(loadError?.message || 'Failed to load daily pass plans.');
+      return false;
     } finally {
       setLoading(false);
     }
@@ -91,63 +93,76 @@ export default function DailyPassPlanPage({ onNavigate }) {
   function startEdit(plan) {
     setError('');
     setNotice('');
+    setShowCreateForm(false);
     setEditingId(getPlanId(plan));
-    setName(plan.name || '');
-    setSubtitle(plan.subtitle || '');
-    setPrice(String(plan.price ?? 0));
-    setDurationDays(String(getDurationDays(plan)));
+    setName(plan.tier || plan.name || '');
+    setPrice(toMoneyInput(plan.price) || '0');
+  }
+
+  function toggleCreateForm() {
+    if (!canCreatePlan || creating) return;
+    setError('');
+    setNotice('');
+    setEditingId(null);
+    setShowCreateForm((open) => !open);
+  }
+
+  function closeCreateForm() {
+    if (creating) return;
+    setShowCreateForm(false);
+  }
+
+  async function handleCreate(payload) {
+    if (!canCreatePlan || creating) return;
+
+    setCreating(true);
+    setError('');
+    setNotice('');
+    try {
+      await plansApi.createDailyPassPlan(payload);
+      const reloaded = await loadPlansFromApi();
+      setShowCreateForm(false);
+      if (reloaded) {
+        setNotice('Created daily pass plan.');
+      }
+    } catch (createError) {
+      setError(createError?.message || 'Failed to create daily pass plan.');
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleAnnounce(plan) {
+    if (!canAnnouncePlan || saving) return;
+    const targetId = getPlanId(plan);
+    if (targetId === undefined || targetId === null || targetId === '') return;
+
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      await plansApi.announceDailyPassPlan(targetId);
+      const reloaded = await loadPlansFromApi();
+      if (reloaded) {
+        setNotice(`Announced plan "${plan.name || plan.tier || 'Daily Pass'}".`);
+      }
+    } catch (announceError) {
+      setError(announceError?.message || 'Failed to announce daily pass plan.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function persistPlanUpdate(targetPlan, patchFields) {
     const targetId = getPlanId(targetPlan);
-    const nextDuration = Math.max(
-      1,
-      Number(patchFields.durationDays ?? getDurationDays(targetPlan)) || 1
-    );
-    const nextActive =
-      patchFields.active !== undefined
-        ? Boolean(patchFields.active)
-        : isPlanActive(targetPlan);
-
-    const payload = {
-      name: (patchFields.name ?? targetPlan.name ?? '').trim(),
-      subtitle: (patchFields.subtitle ?? targetPlan.subtitle ?? '').trim(),
-      description: (patchFields.subtitle ?? targetPlan.subtitle ?? '').trim(),
-      price: Number(patchFields.price ?? targetPlan.price ?? 0),
-      duration_days: nextDuration,
-      durationDays: nextDuration,
-      active: nextActive,
-      is_active: nextActive,
-      status: nextActive ? 'active' : 'inactive',
-    };
-
-    let savedRecord = null;
-    try {
-      if (typeof dailyPassApi.updateDailyPassPlan === 'function') {
-        const res = await dailyPassApi.updateDailyPassPlan(targetId, payload);
-        savedRecord = res?.data || res?.plan || res;
-      } else {
-        const res = await fetch(
-          `${API_BASE}/daily-pass-plans/${encodeURIComponent(targetId)}`,
-          {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          }
-        );
-        if (res.ok) {
-          const json = await res.json();
-          savedRecord = json?.data || json?.plan || json;
-        }
-      }
-    } catch {
-      // Fallback to local state when offline
-    }
+    const { payload, savedRecord } = await persistDailyPassPlanUpdate({
+      targetPlan,
+      patchFields,
+      updatePlan: dailyPassApi.updateDailyPassPlan,
+    });
 
     const mergedPlan = normalizePlan({
-      ...targetPlan,
-      ...payload,
-      ...(savedRecord && typeof savedRecord === 'object' ? savedRecord : {}),
+      ...mergeDailyPassPlanUpdate(targetPlan, payload, savedRecord),
       id: targetId,
       plan_id: targetId,
     });
@@ -166,13 +181,14 @@ export default function DailyPassPlanPage({ onNavigate }) {
     if (!editingId || saving) return;
 
     const cleanName = name.trim();
-    const numericPrice = Number(price);
-    if (!cleanName) {
-      setError('Plan name is required.');
+    const cleanTier = cleanName.toLowerCase();
+    const priceResult = validateMoneyInput(price, { allowZero: true });
+    if (!isDailyPassTier(cleanTier)) {
+      setError('Plan name must be Express, Standard, or Premium.');
       return;
     }
-    if (Number.isNaN(numericPrice) || numericPrice < 0) {
-      setError('Price must be 0 or greater.');
+    if (!priceResult.ok) {
+      setError(priceResult.error);
       return;
     }
 
@@ -186,10 +202,8 @@ export default function DailyPassPlanPage({ onNavigate }) {
     setNotice('');
     try {
       await persistPlanUpdate(currentPlan, {
-        name: cleanName,
-        subtitle: subtitle.trim(),
-        price: numericPrice,
-        durationDays: Math.max(1, Number(durationDays) || 1),
+        tier: cleanTier,
+        price: priceResult.value,
       });
       setEditingId(null);
       setNotice(`Saved plan "${cleanName}".`);
@@ -202,7 +216,7 @@ export default function DailyPassPlanPage({ onNavigate }) {
 
   async function handleToggle(plan) {
     if (saving) return;
-    const nextActive = !isPlanActive(plan);
+    const nextActive = !isDailyPassPlanActive(plan);
     setSaving(true);
     setError('');
     setNotice('');
@@ -229,15 +243,27 @@ export default function DailyPassPlanPage({ onNavigate }) {
             {loading ? ' (Syncing…)' : ''}
           </p>
         </div>
-        {onNavigate && (
+        {(canCreatePlan || onNavigate) && (
           <div className="heading-actions">
-            <button
-              type="button"
-              className="button primary"
-              onClick={() => onNavigate('pass-sales')}
-            >
-              Sell Daily Pass
-            </button>
+            {canCreatePlan && (
+              <button
+                type="button"
+                className={`button ${showCreateForm ? 'secondary' : 'primary'}`}
+                onClick={toggleCreateForm}
+                disabled={creating}
+              >
+                {showCreateForm ? 'Back to Plans' : '+ Add Pass'}
+              </button>
+            )}
+            {onNavigate && (
+              <button
+                type="button"
+                className="button primary"
+                onClick={() => onNavigate('pass-sales')}
+              >
+                Sell Daily Pass
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -250,10 +276,18 @@ export default function DailyPassPlanPage({ onNavigate }) {
 
       {notice && <p className="dp-slip-notice">{notice}</p>}
 
+      {canCreatePlan && showCreateForm && (
+        <DailyPassForm
+          editingPass={null}
+          onSubmit={handleCreate}
+          onCancel={closeCreateForm}
+        />
+      )}
+
       <div className="plan-grid">
         {plans.map((plan, index) => {
           const planId = getPlanId(plan) ?? index;
-          const active = isPlanActive(plan);
+          const active = isDailyPassPlanActive(plan);
           const days = getDurationDays(plan);
 
           return (
@@ -270,8 +304,22 @@ export default function DailyPassPlanPage({ onNavigate }) {
                 <span className={active ? 'positive' : 'negative'}>
                   {active ? 'Active' : 'Inactive'}
                 </span>
+                {' · '}
+                <span className={plan.announced ? 'positive' : 'negative'}>
+                  {plan.announced ? 'Announced' : 'Draft'}
+                </span>
               </small>
               <div className="form-actions">
+                {canAnnouncePlan && !plan.announced && (
+                  <button
+                    type="button"
+                    className="button primary"
+                    disabled={saving}
+                    onClick={() => handleAnnounce(plan)}
+                  >
+                    Announce
+                  </button>
+                )}
                 <button
                   type="button"
                   className="button secondary"
@@ -313,29 +361,10 @@ export default function DailyPassPlanPage({ onNavigate }) {
             <label>
               Price (MMK)
               <input
-                type="number"
-                min="0"
+                type="text"
+                inputMode="decimal"
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
-              />
-            </label>
-          </div>
-          <div className="dp-form-grid">
-            <label>
-              Description
-              <input
-                type="text"
-                value={subtitle}
-                onChange={(e) => setSubtitle(e.target.value)}
-              />
-            </label>
-            <label>
-              Base Days
-              <input
-                type="number"
-                min="1"
-                value={durationDays}
-                onChange={(e) => setDurationDays(e.target.value)}
               />
             </label>
           </div>

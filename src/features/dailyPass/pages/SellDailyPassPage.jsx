@@ -5,7 +5,7 @@ import GuestRegisterStep from '../components/GuestRegisterStep';
 import CheckoutPreviewStep from '../../../components/common/CheckoutPreviewStep';
 import CheckoutPaymentStep from '../../../components/common/CheckoutPaymentStep';
 import PaymentReceiptModal from '../../../components/common/PaymentReceiptModal';
-import { authenticatedFetch } from '../../auth/api/backendAuth';
+import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 import './DailyPass.css';
 
 const {
@@ -23,10 +23,6 @@ const {
 } = dailyPassApi;
 
 const PENDING_STRIPE_KEY = 'ironpulse_pending_daily_pass_stripe_v1';
-const API_BASE =
-  (typeof import.meta !== 'undefined' && (import.meta.env?.VITE_API_URL || import.meta.env?.VITE_API_BASE_URL)) ||
-  '/api';
-
 function getPlanId(plan) {
   return plan?.plan_id ?? plan?.id ?? '';
 }
@@ -348,10 +344,11 @@ export default function SellDailyPassPage({ onNavigate }) {
             // Ignore unavailable session storage.
           }
         }
-      } catch {
+      } catch (loadError) {
         if (active) {
           setPlans([]);
           setSelectedPlanId('');
+          setError(loadError?.message || 'Failed to load daily pass plans.');
         }
       }
     }
@@ -601,16 +598,16 @@ export default function SellDailyPassPage({ onNavigate }) {
     const lookupKey = completedSale.receipt_no || completedSale.payment_id;
     if (lookupKey) {
       try {
-        const res = await fetch(`${API_BASE}/receipts/${encodeURIComponent(lookupKey)}`);
-        if (res.ok) {
-          const data = await res.json();
-          const rec = data?.receipt || data?.payment || data;
-          setCompletedSale((prev) => ({
-            ...prev,
-            ...rec,
-            receipt_no: rec.receipt_no || prev.receipt_no,
-          }));
-        }
+        const data = await authenticatedApiRequest(
+          'get',
+          `/receipts/${encodeURIComponent(lookupKey)}`,
+        );
+        const rec = data?.receipt || data?.payment || data;
+        setCompletedSale((prev) => ({
+          ...prev,
+          ...rec,
+          receipt_no: rec.receipt_no || prev.receipt_no,
+        }));
       } catch {
         // Use current completedSale if receipt endpoint is offline
       }
@@ -782,27 +779,16 @@ export default function SellDailyPassPage({ onNavigate }) {
           // ignore storage errors
         }
 
-        const res = await authenticatedFetch(`${API_BASE}/payments/stripe-checkout`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        const data = await authenticatedApiRequest('post', '/payments/stripe-checkout', {
+          json: {
             amount: enteredAmt,
             currency: 'mmk',
             payment_type: 'daily',
             guest_name: fullName.trim(),
             phone: phone.trim(),
             plan_name: selectedPlan?.name || 'Daily Pass',
-          }),
+          },
         });
-
-        if (!res.ok) {
-          setError(
-            'Stripe checkout failed or connection was interrupted. Data was NOT saved.'
-          );
-          return;
-        }
-
-        const data = await res.json();
 
         if (data?.url) {
           window.location.href = data.url;
@@ -829,9 +815,11 @@ export default function SellDailyPassPage({ onNavigate }) {
             `Stripe payment status: ${data?.status || 'failed'}. Payment was not completed, so data was not saved.`
           );
         }
-      } catch {
+      } catch (error) {
         setError(
-          'Internet/network error while connecting to Stripe. Data was NOT saved.'
+          error?.status
+            ? 'Stripe checkout failed or connection was interrupted. Data was NOT saved.'
+            : 'Internet/network error while connecting to Stripe. Data was NOT saved.'
         );
       } finally {
         setIsSubmitting(false);

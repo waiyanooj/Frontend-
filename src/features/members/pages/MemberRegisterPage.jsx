@@ -6,8 +6,12 @@ import PaymentSuccessBanner from '../../../components/common/PaymentSuccessBanne
 import CheckoutPreviewStep from '../../../components/common/CheckoutPreviewStep';
 import CheckoutPaymentStep from '../../../components/common/CheckoutPaymentStep';
 import * as memberRegisterApi from '../api/memberRegisterApi';
-import { authenticatedFetch } from '../../auth/api/backendAuth';
-import { settlePaymentViaApi } from '../../payments/api/paymentsApi';
+import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
+import { createSwitchPreviewLoader, fetchSwitchPreview } from '../api/switchPreview.js';
+import {
+  normalizeSettlementResponse,
+  settlePaymentViaApi,
+} from '../../payments/api/paymentsApi';
 import MemberPlanStep from '../components/MemberPlanStep';
 import MemberFormStep from '../components/MemberFormStep';
 import './MemberRegisterPage.css';
@@ -15,11 +19,12 @@ import './MemberRegisterPage.css';
 const EM_DASH = '\u2014';
 
 const {
-  DEFAULT_REGISTER_FEE,
+  buildRegistrationReceiptItem,
   calculateMemberPricing,
   clearPendingRenewalFromSession,
   clearPlanSwitchFromSession,
   ensureStartsWith09,
+  fetchMembershipSettings,
   getPreselectedPlan,
   getTodayIso,
   processMemberRegistration,
@@ -30,11 +35,6 @@ const {
   toEnglishOnly,
   validateMemberFormInput,
 } = memberRegisterApi;
-
-const API_BASE =
-  (typeof import.meta !== 'undefined' &&
-    (import.meta.env?.VITE_API_URL || import.meta.env?.VITE_API_BASE_URL)) ||
-  '/api';
 
 const INITIAL_FORM = {
   full_name: '',
@@ -113,39 +113,42 @@ function readInitialStepFromSession() {
 
 async function fetchJsonSafe(path) {
   try {
-    const res = await authenticatedFetch(`${API_BASE}${path}`);
-    if (!res.ok) return null;
-    return await res.json();
+    return await authenticatedApiRequest('get', path);
   } catch {
     return null;
   }
 }
 
-async function postJson(path, body) {
-  const res = await authenticatedFetch(`${API_BASE}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  let data = null;
-  try {
-    data = await res.json();
-  } catch {
-    data = null;
-  }
-  if (!res.ok) {
-    const err = new Error(
-      data?.message || data?.error || `Request failed (${res.status})`
-    );
-    err.statusCode = res.status;
-    err.data = data;
-    throw err;
-  }
-  return data;
-}
-
 export default function MemberRegisterPage({ onNavigate }) {
   const { data, save } = useData();
+  const [registrationFee, setRegistrationFee] = useState(null);
+  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [settingsError, setSettingsError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const settings = await fetchMembershipSettings();
+        if (cancelled) return;
+        setRegistrationFee(settings.registrationFee);
+        setSettingsError('');
+      } catch (err) {
+        if (cancelled) return;
+        setRegistrationFee(null);
+        setSettingsError(
+          `Unable to load the configured registration fee: ${
+            err?.message || 'Unknown error'
+          }`
+        );
+      } finally {
+        if (!cancelled) setSettingsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const [apiCatalog, setApiCatalog] = useState({
     plans: null,
@@ -437,7 +440,7 @@ export default function MemberRegisterPage({ onNavigate }) {
           ),
           email: existingMember?.email || prev.email,
           image: existingMember?.image || prev.image,
-          start_date: getTodayIso(),
+          start_date: prev.start_date || getTodayIso(),
         }));
       }
     } catch {
@@ -492,6 +495,22 @@ export default function MemberRegisterPage({ onNavigate }) {
     [activePromos, form.promotion_id]
   );
 
+  const switchMemberId = planSwitchMeta?.member_id;
+  const switchPlanId = selectedPlan?.plan_id ?? selectedPlan?.id;
+  const switchPromoCode = selectedPromo?.code || '';
+  const switchKey = isPlanSwitchMode && switchMemberId && switchPlanId
+    ? JSON.stringify([String(switchMemberId), String(switchPlanId), form.start_date, switchPromoCode])
+    : '';
+  const [switchPreviewState, setSwitchPreviewState] = useState({ key: '', preview: null, error: '' });
+  const switchLoader = useMemo(() => createSwitchPreviewLoader(fetchSwitchPreview, setSwitchPreviewState), []);
+  useEffect(() => {
+    if (switchKey) {
+      switchLoader.load(switchKey, { memberId: switchMemberId, planId: switchPlanId, startDate: form.start_date, promoCode: switchPromoCode });
+    }
+    return () => switchLoader.invalidate();
+  }, [switchKey, switchLoader, switchMemberId, switchPlanId, form.start_date, switchPromoCode]);
+  const switchPreview = switchKey && switchPreviewState.key === switchKey ? switchPreviewState.preview : null;
+
   const waiveRegisterFee = Boolean(isRenewalMode || isPlanSwitchMode);
 
   const basePricing = useMemo(
@@ -500,19 +519,20 @@ export default function MemberRegisterPage({ onNavigate }) {
         selectedPlan,
         selectedPromo,
         startDate: form.start_date,
-        defaultRegisterFee: data?.registerFee ?? DEFAULT_REGISTER_FEE,
+        registrationFee: registrationFee ?? 0,
         waiveRegisterFee,
       }),
     [
       selectedPlan,
       selectedPromo,
       form.start_date,
-      data?.registerFee,
+      registrationFee,
       waiveRegisterFee,
     ]
   );
 
   const pricing = useMemo(() => {
+    if (isPlanSwitchMode) return { ...basePricing, finalPrice: switchPreview?.payable ?? 0 };
     if (!isSettleMode) return basePricing;
     const dueAmt = Number(settleMeta.remaining_amount || 0);
     return {
@@ -523,7 +543,7 @@ export default function MemberRegisterPage({ onNavigate }) {
       feeDiscount: 0,
       finalPrice: dueAmt,
     };
-  }, [isSettleMode, settleMeta, basePricing]);
+  }, [isPlanSwitchMode, switchPreview, isSettleMode, settleMeta, basePricing]);
 
   useEffect(() => {
     if (stage === 'payment') {
@@ -542,9 +562,11 @@ export default function MemberRegisterPage({ onNavigate }) {
     if (isSettleMode || isAutoMode || !form.allow_partial) {
       return pricing.finalPrice;
     }
-    const raw = Number(form.paid_amount_input);
-    if (Number.isNaN(raw)) return 0;
-    return Math.min(pricing.finalPrice, Math.max(0, raw));
+    const rawText = String(form.paid_amount_input ?? '').trim();
+    if (rawText === '') return null;
+    const raw = Number(rawText);
+    if (!Number.isFinite(raw)) return null;
+    return raw;
   }, [
     isSettleMode,
     isAutoMode,
@@ -564,51 +586,18 @@ export default function MemberRegisterPage({ onNavigate }) {
     effectivePaidAmount,
   ]);
 
-  const receiptItem = useMemo(() => {
-    if (!result || (result.type !== 'success' && result.type !== 'warning')) {
-      return null;
-    }
-
-    const dueNow = Number(result.remainingAmount ?? 0);
-    const paidNow = Number(result.paidAmount ?? 0);
-    const baseAmt = result.isSettleComplete
-      ? paidNow
-      : Number(pricing?.planPrice || 0) + Number(pricing?.registerFee || 0);
-    const discAmt = result.isSettleComplete
-      ? 0
-      : Number(pricing?.planDiscount || 0) + Number(pricing?.feeDiscount || 0);
-    const methodKey =
-      PAYMENT_LABELS[form.payment_method] || form.payment_method || 'cash';
-
-    return {
-      payment_type: 'membership',
-      receipt_no: result.paymentId,
-      subscription_id: result.subscriptionId || EM_DASH,
-      paid_date: result.paidDate,
-      paid_at: result.paidAtLabel,
-      status: result.statusBadge,
-      payer_name: result.memberName,
-      payer_code: result.memberCode || EM_DASH,
-      payer_phone: result.phone,
-      item_name: result.planName,
-      duration_months_snapshot: selectedPlan?.duration_months,
-      payment_method: methodKey,
-      is_stripe: methodKey === 'stripe' || methodKey === 'card',
-      reference_id:
-        form.payment_method === 'mobile_banking'
-          ? `${form.mobile_wallet} · ${form.reference_id.trim()}`
-          : form.reference_id.trim() || null,
-      base_amount: baseAmt,
-      discount_amount: discAmt,
-      promo_code: selectedPromo?.code || null,
-      paid_amount: paidNow,
-      paid_amount_snapshot: paidNow,
-      amount: paidNow,
-      remaining_amount: dueNow,
-      balance_due: dueNow,
-      print_count: activeReceipt?.print_count ?? 0,
-    };
-  }, [result, pricing, selectedPlan, selectedPromo, form, activeReceipt]);
+  const receiptItem = useMemo(
+    () =>
+      buildRegistrationReceiptItem({
+        result,
+        pricing,
+        selectedPlan,
+        selectedPromo,
+        form,
+        activeReceipt,
+      }),
+    [result, pricing, selectedPlan, selectedPromo, form, activeReceipt]
+  );
 
   function clearFeedback() {
     setError('');
@@ -682,9 +671,14 @@ export default function MemberRegisterPage({ onNavigate }) {
         return;
       }
       const parsed = Number(value);
-      if (Number.isNaN(parsed)) return;
-      const clamped = Math.min(pricing.finalPrice, Math.max(0, parsed));
-      setForm((prev) => ({ ...prev, paid_amount_input: String(clamped) }));
+      if (
+        !Number.isFinite(parsed) ||
+        parsed < 0 ||
+        parsed > pricing.finalPrice
+      ) {
+        return;
+      }
+      setForm((prev) => ({ ...prev, paid_amount_input: String(parsed) }));
       return;
     }
 
@@ -737,7 +731,26 @@ export default function MemberRegisterPage({ onNavigate }) {
       return;
     }
 
+    if (
+      !isPlanSwitchMode &&
+      !isRenewalMode &&
+      !waiveRegisterFee &&
+      (settingsLoading || registrationFee === null)
+    ) {
+      setError(
+        settingsError ||
+          (settingsLoading
+            ? 'Loading the configured registration fee...'
+            : 'The configured registration fee could not be loaded. Registration is unavailable until the server settings load.')
+      );
+      return;
+    }
+
     if (isPlanSwitchMode) {
+      if (!switchPreview) {
+        setError(switchPreviewState.key === switchKey && switchPreviewState.error || 'Plan switch pricing is still loading or unavailable.');
+        return;
+      }
       setStage('preview');
       return;
     }
@@ -774,23 +787,21 @@ export default function MemberRegisterPage({ onNavigate }) {
     const idKey = receiptItem.receipt_no;
     if (idKey) {
       try {
-        const res = await authenticatedFetch(
-          `${API_BASE}/receipts/${encodeURIComponent(idKey)}`
+        const dataJson = await authenticatedApiRequest(
+          'get',
+          `/receipts/${encodeURIComponent(idKey)}`
         );
-        if (res.ok) {
-          const dataJson = await res.json();
-          const rec = dataJson?.receipt || dataJson?.payment;
-          if (rec) {
-            setActiveReceipt({
-              ...receiptItem,
-              ...rec,
-              receipt_no: rec.receipt_no || receiptItem.receipt_no,
-            });
-            return;
-          }
+        const rec = dataJson?.receipt || dataJson?.payment;
+        if (rec) {
+          setActiveReceipt({
+            ...receiptItem,
+            ...rec,
+            receipt_no: rec.receipt_no || receiptItem.receipt_no,
+          });
+          return;
         }
       } catch {
-        // Fallback to local receiptItem
+        // Fallback to server-derived receiptItem
       }
     }
     setActiveReceipt(receiptItem);
@@ -807,13 +818,42 @@ export default function MemberRegisterPage({ onNavigate }) {
       return;
     }
 
+    if (isPlanSwitchMode && !switchPreview) {
+      setError(switchPreviewState.key === switchKey && switchPreviewState.error || 'Plan switch pricing is still loading or unavailable.');
+      return;
+    }
+
+    if (
+      !isSettleMode &&
+      !waiveRegisterFee &&
+      (settingsLoading || registrationFee === null)
+    ) {
+      setError(
+        settingsError ||
+          (settingsLoading
+            ? 'Loading the configured registration fee...'
+            : 'The configured registration fee could not be loaded. Registration is unavailable until the server settings load.')
+      );
+      return;
+    }
+
     if (!isSettleMode && !isAutoMode && form.allow_partial) {
-      if (effectivePaidAmount <= 0 || effectivePaidAmount >= pricing.finalPrice) {
+      const rawPartial = String(form.paid_amount_input ?? '').trim();
+      const parsedPartial = rawPartial === '' ? NaN : Number(rawPartial);
+      const validPartial =
+        Number.isFinite(parsedPartial) &&
+        parsedPartial >= 0 &&
+        (pricing.finalPrice > 0
+          ? parsedPartial < pricing.finalPrice
+          : parsedPartial === 0);
+      if (!validPartial || effectivePaidAmount === null) {
         setError(
-          `Partial amount must be between 1 MMK and ${Math.max(
-            0,
-            pricing.finalPrice - 1
-          ).toLocaleString()} MMK.`
+          pricing.finalPrice > 0
+            ? `Partial amount must be between 0 MMK and ${Math.max(
+                0,
+                pricing.finalPrice - 1
+              ).toLocaleString()} MMK.`
+            : 'Partial amount must be 0 MMK when the total is zero.'
         );
         return;
       }
@@ -837,12 +877,24 @@ export default function MemberRegisterPage({ onNavigate }) {
       const settleNow = readPendingSettleFromSession() || settleMeta;
       if (settleNow && Number(settleNow.remaining_amount || 0) > 0) {
         const dueAmt = Number(settleNow.remaining_amount || 0);
-        const settledNow = Math.min(
-          dueAmt,
-          Math.max(0, Number(form.paid_amount_input || dueAmt))
-        );
+        const rawSettleInput = String(form.paid_amount_input ?? '').trim();
+        const parsedSettleAmount =
+          rawSettleInput === '' ? dueAmt : Number(rawSettleInput);
+        if (
+          !Number.isFinite(parsedSettleAmount) ||
+          parsedSettleAmount <= 0 ||
+          parsedSettleAmount > dueAmt
+        ) {
+          setError(
+            `Settlement amount must be greater than 0 and not exceed ${money(
+              dueAmt
+            )}.`
+          );
+          return;
+        }
+        const settledNow = parsedSettleAmount;
         const remainingAfterThis = Math.max(0, dueAmt - settledNow);
-        const isFullySettledNow = remainingAfterThis <= 0;
+        const requestedFullySettled = remainingAfterThis <= 0;
         const paidAtIso = new Date().toISOString();
         const paidDateIso = getTodayIso();
 
@@ -917,7 +969,7 @@ export default function MemberRegisterPage({ onNavigate }) {
           'Member';
 
         const finalizeRegistration = Boolean(
-          isFullySettledNow &&
+          requestedFullySettled &&
             !matchedPayment?.subscription_id &&
             !settleNow.subscription_id &&
             (pendingRegistration || cleanName)
@@ -1017,30 +1069,95 @@ export default function MemberRegisterPage({ onNavigate }) {
           }
         );
 
-        const apiSettlementPayment =
-          apiRes?.settlement_payment || apiRes?.payment || null;
-        if (!apiSettlementPayment || typeof apiSettlementPayment !== 'object') {
-          throw new Error(
-            'The backend did not return the new settlement payment record.'
-          );
+        let settlement = normalizeSettlementResponse(apiRes);
+        if (settlement.isUnconfirmed) {
+          const reconcileIdentifier =
+            targetRcptNo || targetPayId || targetRecordId;
+          if (reconcileIdentifier) {
+            try {
+              const receiptData = await authenticatedApiRequest(
+                'get',
+                `/receipts/${encodeURIComponent(String(reconcileIdentifier))}`
+              );
+              const receiptBody =
+                receiptData?.data &&
+                typeof receiptData.data === 'object' &&
+                (receiptData.data.receipt || receiptData.data.payment)
+                  ? receiptData.data
+                  : receiptData;
+              const receiptPayment =
+                receiptBody?.receipt || receiptBody?.payment || null;
+              if (receiptPayment) {
+                settlement = normalizeSettlementResponse({
+                  ...(apiRes && typeof apiRes === 'object' ? apiRes : {}),
+                  original_payment: receiptPayment,
+                  remaining_amount: receiptPayment.remaining_amount,
+                });
+              }
+            } catch {
+              // Keep the unconfirmed state and let the user reconcile in Payments.
+            }
+          }
         }
 
-        const settleReceiptNo =
-          apiSettlementPayment.receipt_no ||
-          apiSettlementPayment.receiptNo ||
-          apiSettlementPayment.payment_id ||
-          apiSettlementPayment.id ||
-          '';
-        if (!settleReceiptNo) {
-          throw new Error(
-            'The backend returned a settlement without a payment ID or receipt number.'
-          );
+        if (settlement.isUnconfirmed) {
+          setActiveReceipt(null);
+          setStage('receipt');
+          setResult({
+            type: 'unconfirmed',
+            isUnconfirmed: true,
+            isSettleComplete: false,
+            paymentType:
+              matchedPayment?.payment_type ||
+              settleNow.payment_type ||
+              'registration',
+            paymentMethod:
+              PAYMENT_LABELS[form.payment_method] || form.payment_method,
+            paymentStatus: 'unconfirmed',
+            title: 'Settlement Status Unconfirmed',
+            detail: `The server accepted the settlement request but did not return a complete original-payment balance${
+              settlement.reason ? ` (${settlement.reason})` : ''
+            }. Check the Payments list or receipt before trying again.`,
+            paymentId: settlement.receiptNo || null,
+            receiptNo: settlement.receiptNo || null,
+            memberCode: resolvedMemberCode,
+            subscriptionId: resolvedSubId,
+            memberName: cleanName,
+            phone: cleanPhone,
+            paidAmount: settlement.settledNow ?? null,
+            remainingAmount: settlement.originalRemaining ?? null,
+            statusBadge: 'unconfirmed',
+          });
+          return;
         }
+
+        const apiSettlementPayment = settlement.settlementPayment;
+        const apiOriginalPayment = settlement.originalPayment;
+        const settleReceiptNo = settlement.receiptNo;
+        const serverRemaining = settlement.originalRemaining;
+        const serverSettledNow = settlement.settledNow;
+        const settlementRemaining = settlement.settlementRemaining;
+        const isFullySettledNow = settlement.isFullySettled;
+        const settlementPaidAtRaw =
+          apiSettlementPayment.paid_at ||
+          apiSettlementPayment.created_at ||
+          paidAtIso;
+        const settlementPaidAtDate = new Date(settlementPaidAtRaw);
+        const serverPaidAtIso = Number.isNaN(settlementPaidAtDate.getTime())
+          ? paidAtIso
+          : settlementPaidAtDate.toISOString();
+        const serverPaidDateIso = getTodayIso(settlementPaidAtDate);
 
         const apiMember =
-          apiRes?.member || apiRes?.registration?.member || null;
+          settlement.member ||
+          apiRes?.member ||
+          apiRes?.registration?.member ||
+          null;
         const apiSubscription =
-          apiRes?.subscription || apiRes?.registration?.subscription || null;
+          settlement.subscription ||
+          apiRes?.subscription ||
+          apiRes?.registration?.subscription ||
+          null;
 
         let memberRecordToSave = null;
         let subscriptionRecordToSave = null;
@@ -1115,12 +1232,14 @@ export default function MemberRegisterPage({ onNavigate }) {
 
         if (typeof save === 'function') {
           const sourcePayment =
+            apiOriginalPayment ||
             apiRes?.source_payment ||
             apiRes?.original_payment ||
             matchedPayment ||
             settleNow;
           const originalPaidAmount = Number(
-            sourcePayment.original_paid_amount_snapshot ??
+            settlement.paidTotalSoFar ??
+              sourcePayment.original_paid_amount_snapshot ??
               sourcePayment.paid_amount_snapshot ??
               sourcePayment.paid_amount ??
               sourcePayment.amount ??
@@ -1145,11 +1264,11 @@ export default function MemberRegisterPage({ onNavigate }) {
               sourcePayment.subscription_code ??
               null,
             original_paid_amount_snapshot: originalPaidAmount,
-            remaining_amount: remainingAfterThis,
-            balance_due: remainingAfterThis,
+            remaining_amount: serverRemaining,
+            balance_due: serverRemaining,
             status: isFullySettledNow ? 'paid' : 'partial',
             is_settled: isFullySettledNow,
-            settled_at: isFullySettledNow ? paidAtIso : null,
+            settled_at: isFullySettledNow ? serverPaidAtIso : null,
             registration_pending: Boolean(
               pendingRegistration && !isFullySettledNow
             ),
@@ -1212,14 +1331,16 @@ export default function MemberRegisterPage({ onNavigate }) {
               ? 'Stripe'
               : paymentMethodLabel,
           reference_id: form.reference_id.trim() || null,
-          amount: settledNow,
-          paid_amount: settledNow,
-          paid_amount_snapshot: settledNow,
-          remaining_amount: 0,
-          balance_due: 0,
-          status: 'paid',
-          paid_date: paidDateIso,
-          paid_at: paidAtIso,
+          amount: serverSettledNow,
+          paid_amount: serverSettledNow,
+          paid_amount_snapshot: serverSettledNow,
+          remaining_amount:
+            settlementRemaining != null ? settlementRemaining : 0,
+          balance_due:
+            settlementRemaining != null ? settlementRemaining : 0,
+          status: apiSettlementPayment.status || 'paid',
+          paid_date: serverPaidDateIso,
+          paid_at: serverPaidAtIso,
         };
 
         if (typeof save === 'function') {
@@ -1235,23 +1356,38 @@ export default function MemberRegisterPage({ onNavigate }) {
         setResult({
           type: isFullySettledNow ? 'success' : 'warning',
           isSettleComplete: true,
+          paymentType:
+            apiSettlementPayment.payment_type ||
+            matchedPayment?.payment_type ||
+            settleNow.payment_type ||
+            'registration',
+          paymentMethod:
+            apiSettlementPayment.payment_method ||
+            PAYMENT_LABELS[form.payment_method] ||
+            form.payment_method,
+          paymentStatus: isFullySettledNow ? 'paid' : 'partial',
           title: isFullySettledNow
             ? 'Balance Settled & Paid'
             : 'Partial Settlement Saved',
           detail: isFullySettledNow
-            ? `ယခုပေးချေငွေ ${money(settledNow)} (Remaining: 0 MMK) ကို သီးခြား transaction အဖြစ် မှတ်တမ်းတင်ပြီးပါပြီ။`
-            : `ယခုပေးချေငွေ ${money(settledNow)} ကို မှတ်တမ်းတင်ပြီးပါပြီ · ကျန်ရှိငွေ: ${money(remainingAfterThis)}။`,
+            ? `ယခုပေးချေငွေ ${money(serverSettledNow)} (Remaining: 0 MMK) ကို သီးခြား transaction အဖြစ် မှတ်တမ်းတင်ပြီးပါပြီ။`
+            : `ယခုပေးချေငွေ ${money(serverSettledNow)} ကို မှတ်တမ်းတင်ပြီးပါပြီ · ကျန်ရှိငွေ: ${money(serverRemaining)}။`,
           paymentId: settleReceiptNo,
+          receiptNo: settleReceiptNo,
           memberCode: resolvedMemberCode,
           subscriptionId:
             subscriptionRecordToSave?.subscription_code || resolvedSubId,
           memberName: cleanName,
           phone: cleanPhone,
           planName: settledPlanName,
-          paidAmount: settledNow,
-          remainingAmount: remainingAfterThis,
-          paidDate: paidDateIso,
-          paidAtLabel: paidAtIso,
+          paidAmount: serverSettledNow,
+          remainingAmount: serverRemaining,
+          settlementRemainingAmount:
+            settlementRemaining != null ? settlementRemaining : 0,
+          baseAmount: serverSettledNow,
+          discountAmount: 0,
+          paidDate: serverPaidDateIso,
+          paidAtLabel: serverPaidAtIso,
           statusBadge: isFullySettledNow ? 'paid' : 'partial',
         });
         return;
@@ -1301,8 +1437,8 @@ export default function MemberRegisterPage({ onNavigate }) {
                 ? form.phone
                 : ensureStartsWith09(pendingBeforeSubmit.member_phone || '09'),
             start_date:
-              pendingBeforeSubmit.next_start_date ||
               form.start_date ||
+              pendingBeforeSubmit.next_start_date ||
               getTodayIso(),
           }
         : wasPlanSwitch
@@ -1325,11 +1461,11 @@ export default function MemberRegisterPage({ onNavigate }) {
                 switchBeforeSubmit.member_id,
               member_code:
                 preservedMember?.member_code || switchBeforeSubmit.member_code,
-              start_date: getTodayIso(),
+              start_date: form.start_date || getTodayIso(),
               switched_from_subscription_id:
                 switchBeforeSubmit.switch_from_subscription_id,
             }
-          : { ...form, start_date: getTodayIso() };
+          : { ...form, start_date: form.start_date || getTodayIso() };
 
       const runner =
         typeof processMemberRegistration === 'function'
@@ -1350,114 +1486,12 @@ export default function MemberRegisterPage({ onNavigate }) {
         })
       );
 
-      const planIdVal = selectedPlan?.plan_id ?? selectedPlan?.id ?? null;
-      const promoIdVal =
-        selectedPromo?.promotion_id ?? selectedPromo?.id ?? null;
-      const paidNow = isAutoMode ? pricing.finalPrice : effectivePaidAmount;
-      const dueNow = isAutoMode
-        ? 0
-        : Math.max(0, pricing.finalPrice - paidNow);
-      const startIso = wasRenewalUpdate ? effectiveForm.start_date : getTodayIso();
-
-      let apiReceiptNo = summary?.paymentId || null;
-      let apiMemberCode = summary?.memberCode || null;
-      let apiSubId = summary?.subscriptionId || null;
-
-      if (wasRenewalUpdate) {
-        const renewMemberId =
-          preservedMember?.member_id ??
-          preservedMember?.id ??
-          pendingBeforeSubmit?.member_id;
-        if (renewMemberId) {
-          const renewRes = await postJson(
-            `/members/${encodeURIComponent(renewMemberId)}/renew`,
-            {
-              subscription_id: pendingBeforeSubmit.subscription_id,
-              plan_id: planIdVal,
-              promotion_id: promoIdVal,
-              start_date: startIso,
-              paid_amount: paidNow,
-              remaining_amount: dueNow,
-              payment_method:
-                PAYMENT_LABELS[effectiveForm.payment_method] ||
-                effectiveForm.payment_method,
-              mobile_provider:
-                effectiveForm.payment_method === 'mobile_banking'
-                  ? effectiveForm.mobile_wallet
-                  : null,
-              reference_id: effectiveForm.reference_id.trim() || null,
-              payment_proof_url: effectiveForm.slip_image_preview || null,
-            }
-          );
-          apiReceiptNo = renewRes?.payment?.receipt_no || apiReceiptNo;
-          apiSubId =
-            renewRes?.subscription?.subscription_code ||
-            renewRes?.subscription?.subscription_id ||
-            apiSubId;
-        }
-      } else if (wasPlanSwitch) {
-        const swMemberId =
-          preservedMember?.member_id ??
-          preservedMember?.id ??
-          switchBeforeSubmit?.member_id;
-        if (swMemberId) {
-          const swRes = await postJson(
-            `/members/${encodeURIComponent(swMemberId)}/switch-plan`,
-            {
-              from_subscription_id:
-                switchBeforeSubmit.switch_from_subscription_id || null,
-              plan_id: planIdVal,
-              promotion_id: promoIdVal,
-              start_date: startIso,
-              paid_amount: paidNow,
-              remaining_amount: dueNow,
-              payment_method:
-                PAYMENT_LABELS[effectiveForm.payment_method] ||
-                effectiveForm.payment_method,
-              mobile_provider:
-                effectiveForm.payment_method === 'mobile_banking'
-                  ? effectiveForm.mobile_wallet
-                  : null,
-              reference_id: effectiveForm.reference_id.trim() || null,
-              payment_proof_url: effectiveForm.slip_image_preview || null,
-            }
-          );
-          apiReceiptNo = swRes?.payment?.receipt_no || apiReceiptNo;
-          apiSubId =
-            swRes?.subscription?.subscription_code ||
-            swRes?.subscription?.subscription_id ||
-            apiSubId;
-        }
-      }
-
       await syncRegisterCatalog();
 
-      if (
-        wasPlanSwitch &&
-        summary?.type !== 'error' &&
-        switchBeforeSubmit?.switch_from_subscription_id &&
-        typeof save === 'function'
-      ) {
-        const oldSub = subscriptions.find(
-          (s) =>
-            String(s.subscription_id ?? s.id ?? '') ===
-            String(switchBeforeSubmit.switch_from_subscription_id)
-        );
-        if (oldSub) {
-          save('subscriptions', {
-            ...oldSub,
-            status: 'cancel',
-            switched_to_subscription_id:
-              apiSubId || summary?.subscriptionId || null,
-            switched_at: new Date().toISOString(),
-          });
-        }
-      }
-
-      if (wasRenewalUpdate && summary?.type === 'success') {
+      if (wasRenewalUpdate && summary?.type !== 'error') {
         setRenewalMeta(null);
       }
-      if (wasPlanSwitch && summary?.type === 'success') {
+      if (wasPlanSwitch && summary?.type !== 'error') {
         setPlanSwitchMeta(null);
       }
 
@@ -1465,41 +1499,44 @@ export default function MemberRegisterPage({ onNavigate }) {
       setStage('receipt');
       setResult({
         ...summary,
-        paymentId: apiReceiptNo || summary?.paymentId,
-        subscriptionId: apiSubId || summary?.subscriptionId,
+        paymentId: summary?.paymentId || summary?.receiptNo || null,
+        receiptNo: summary?.receiptNo || summary?.paymentId || null,
+        subscriptionId: summary?.subscriptionId || null,
         isRenewalUpdate: wasRenewalUpdate,
         isPlanSwitch: wasPlanSwitch,
         memberCode:
-          apiMemberCode ||
           summary?.memberCode ||
           preservedMember?.member_code ||
           switchBeforeSubmit?.member_code ||
           null,
         memberName:
+          summary?.memberName ||
           effectiveForm.full_name.trim() ||
           preservedMember?.full_name ||
           pendingBeforeSubmit?.member_name ||
           switchBeforeSubmit?.full_name ||
           'Member',
         phone:
+          summary?.memberPhone ||
+          summary?.phone ||
           effectiveForm.phone.trim() ||
           preservedMember?.phone ||
           pendingBeforeSubmit?.member_phone ||
           switchBeforeSubmit?.phone ||
           EM_DASH,
-        planName: selectedPlan?.name || 'Membership Plan',
-        paidAmount: paidNow,
-        remainingAmount: dueNow,
-        paidDate: startIso,
-        paidAtLabel: new Date().toISOString(),
+        planName: summary?.planName || selectedPlan?.name || 'Membership Plan',
+        paidAmount: summary?.paidAmount ?? null,
+        remainingAmount: summary?.remainingAmount ?? null,
+        paidDate: summary?.paidDate || getTodayIso(),
+        paidAtLabel: summary?.paidAtLabel || new Date().toISOString(),
         statusBadge:
-          dueNow > 0
-            ? 'partial'
-            : summary?.type === 'success'
-              ? 'paid'
-              : summary?.type === 'warning'
-                ? 'partial'
-                : 'failed',
+          summary?.statusBadge ||
+          summary?.paymentStatus ||
+          (summary?.type === 'success'
+            ? 'paid'
+            : summary?.type === 'warning'
+              ? 'partial'
+              : 'failed'),
       });
     } catch (submitError) {
       setError(
@@ -1515,7 +1552,9 @@ export default function MemberRegisterPage({ onNavigate }) {
   }
 
   function handleDoneReset() {
-    const returnToPayments = Boolean(result?.isSettleComplete);
+    const returnToPayments = Boolean(
+      result?.isSettleComplete || result?.isUnconfirmed
+    );
     const returnToSubs = Boolean(
       result?.isPlanSwitch || result?.isRenewalUpdate
     );
@@ -1554,7 +1593,10 @@ export default function MemberRegisterPage({ onNavigate }) {
   }
 
   const isReceiptReady =
-    result?.type === 'success' || result?.type === 'warning';
+    result?.type === 'success' ||
+    result?.type === 'warning' ||
+    result?.type === 'unconfirmed';
+  const visibleError = error || (isReceiptReady ? '' : settingsError);
 
   return (
     <section className="mrf-page">
@@ -1615,22 +1657,31 @@ export default function MemberRegisterPage({ onNavigate }) {
         )}
       </div>
 
-      {error && (
+      {visibleError && (
         <div className="mrf-alert" role="alert">
-          {error}
+          {visibleError}
         </div>
       )}
 
       {isReceiptReady ? (
         <>
           <PaymentSuccessBanner
-            badgeText={`${(result.statusBadge || result.type).toUpperCase()} · ${result.paymentId}`}
+            variant={result.type === 'success' ? 'success' : 'warning'}
+            badgeText={`${(result.statusBadge || result.type).toUpperCase()}${
+              result.paymentId ? ` · ${result.paymentId}` : ''
+            }`}
             codeLabel={
               result.memberCode ? `Member Code: ${result.memberCode}` : ''
             }
+            title={
+              result.type === 'success'
+                ? undefined
+                : result.title || 'Payment Pending'
+            }
             summaryText={`${result.memberName} (${result.planName})`}
             paidAmount={result.paidAmount}
-            onViewSlip={handleOpenReceiptModal}
+            remainingAmount={result.remainingAmount}
+            onViewSlip={receiptItem ? handleOpenReceiptModal : undefined}
             onDone={handleDoneReset}
           />
 
@@ -1752,7 +1803,8 @@ export default function MemberRegisterPage({ onNavigate }) {
                     label: 'Promotion',
                     value: selectedPromo ? selectedPromo.code : 'None',
                   },
-                  { label: 'Total Payable', value: money(pricing.finalPrice) },
+                  ...(isPlanSwitchMode ? [{ label: 'Applied Credit', value: switchPreview ? money(switchPreview.appliedCredit) : 'Unavailable' }] : []),
+                  { label: 'Total Payable', value: isPlanSwitchMode && !switchPreview ? 'Unavailable' : money(pricing.finalPrice) },
                 ]}
                 onBack={() => {
                   clearFeedback();
@@ -1760,13 +1812,20 @@ export default function MemberRegisterPage({ onNavigate }) {
                 }}
                 onNext={() => {
                   clearFeedback();
+                  if (isPlanSwitchMode && !switchPreview) {
+                    setError(switchPreviewState.key === switchKey && switchPreviewState.error || 'Plan switch pricing is still loading or unavailable.');
+                    return;
+                  }
                   setStage('payment');
                 }}
               />
             </>
           )}
 
-          {stage === 'payment' && (
+          {stage === 'payment' && isPlanSwitchMode && !switchPreview && (
+            <div role="alert">{switchPreviewState.key === switchKey && switchPreviewState.error || 'Loading authoritative plan switch pricing…'}</div>
+          )}
+          {stage === 'payment' && (!isPlanSwitchMode || switchPreview) && (
             <CheckoutPaymentStep
               title={
                 isSettleMode
