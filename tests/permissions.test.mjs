@@ -29,7 +29,7 @@ test('read access matches backend role policy for all fixed roles', () => {
     'member-register': ['Admin', 'Receptionist'],
     'pass-sales': ['Admin', 'Receptionist', 'Accountant'],
     'pass-records': ['Admin', 'Receptionist', 'Accountant'],
-    'staff-attendance': ['Admin', 'Receptionist'],
+    'staff-attendance': ['Admin'],
     plans: ['Admin', 'Receptionist', 'Accountant'],
     subscriptions: ['Admin', 'Receptionist', 'Accountant'],
     payments: ['Admin', 'Receptionist', 'Accountant'],
@@ -105,4 +105,14 @@ test('permission guard reports 401 for anonymous and 403 for denied actions', ()
   assert.equal(authorize(null, 'staff').status, 401);
   assert.equal(authorize({ role: 'Receptionist' }, 'plans', { action: 'update' }).status, 403);
   assert.equal(authorize({ role: 'Admin' }, 'plans', { action: 'update' }).status, 200);
+});
+
+test('Staff Attendance navigation and route access are Admin-only', () => {
+  for (const role of ['Admin', 'Receptionist', 'Trainer', 'Accountant']) {
+    const visible = getVisibleNavigation(role).flatMap(group => group.items.map(([id]) => id));
+    assert.equal(visible.includes('staff-attendance'), role === 'Admin', `${role} navigation`);
+    for (const action of ['read', 'create', 'update']) {
+      assert.equal(authorize({ role }, 'staff-attendance', { action }).allowed, role === 'Admin', `${role} ${action}`);
+    }
+  }
 });

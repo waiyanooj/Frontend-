@@ -24,9 +24,9 @@ export const permissions = Object.freeze({
   attendance: { read: ADMIN_RECEPTIONIST_TRAINER, create: ADMIN_RECEPTIONIST, update: ADMIN_RECEPTIONIST, delete: ADMIN_ONLY, limited: ['Trainer'] },
   staff: { read: ADMIN_ONLY, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
   'staff-attendance': {
-    read: ADMIN_RECEPTIONIST,
-    create: ADMIN_RECEPTIONIST,
-    update: ADMIN_RECEPTIONIST,
+    read: ADMIN_ONLY,
+    create: ADMIN_ONLY,
+    update: ADMIN_ONLY,
   },
   trainers: { read: ADMIN_RECEPTIONIST_TRAINER, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY, limited: ['Trainer'] },
   classes: { read: ADMIN_RECEPTIONIST_TRAINER, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY, limited: ['Receptionist', 'Trainer'] },

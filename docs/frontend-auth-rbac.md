@@ -68,7 +68,7 @@ Frontend permissions are for UX only. The backend remains responsible for every 
 | `daily-package` vs `/api/daily-pass-plans` read | Admin only | Admin, Receptionist, Accountant (`DAILY_PASS_READ`); writes Admin |
 | `members` vs `/api/members` read | All roles, Trainer marked limited | Member routes filter Trainer out: Admin, Receptionist, Accountant only |
 | `attendance` vs `/api/gym-attendance` | Read Admin/Receptionist/Trainer | Read and manage Admin/Receptionist only; Trainer receives `403` |
-| `staff-attendance` vs `/api/staff-attendance` | Read/create/update Admin/Receptionist | `STAFF_ATTENDANCE_READ` / `MANAGE` Admin only |
+| `staff-attendance` vs `/api/staff-attendance` | Read/create/update Admin only | `STAFF_ATTENDANCE_READ` / `MANAGE` Admin only (temporary policy) |
 | `classes` vs `/api/class-schedules` read | Admin/Receptionist/Trainer | Route filters Trainer out of `CLASS_SCHEDULE_READ`: Admin/Receptionist only |
 | `trainers` vs `/api/trainers` | Read Admin/Receptionist/Trainer, writes Admin | Matches role matrix; Trainer reads are scoped to the profile linked through their Staff account (`404` otherwise) |
 | `class-attendance` vs `/api/class-attendance` | Read Admin/Receptionist/Trainer; write Admin/Receptionist | Matches; Trainer reads are scoped to own classes |

@@ -1,4 +1,5 @@
 import Icon from "../ui/Icon";
+import NotificationBell from "./NotificationBell";
 import { useAuth } from "../../features/auth/hooks/useAuth";
 import LogoutButton from "../../features/auth/components/LogoutButton";
 export default function Header({ title, onMenu }) {
@@ -25,13 +26,7 @@ export default function Header({ title, onMenu }) {
           <Icon name="shield" size={15} />
           {user.role}
         </span>
-        <a
-          className="icon-button"
-          href="#/notifications"
-          aria-label="Notifications"
-        >
-          <Icon name="notifications" />
-        </a>
+        <NotificationBell />
         <span className="avatar small">
           {user.name.slice(0, 2).toUpperCase()}
         </span>
