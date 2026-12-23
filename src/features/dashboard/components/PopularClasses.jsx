@@ -1,16 +1,14 @@
 import {useState} from 'react';
-import {useData} from '../../../lib/useData';
 import {useAuth} from '../../auth/hooks/useAuth';
 import {canAccess} from '../../../config/permissions';
 import './PopularClasses.css';
 
 const colors = ['var(--accent)', '#d8e9ad', '#88ad55', '#b5bcae'];
-export default function PopularClasses(){
- const {data}=useData();const {user}=useAuth();const [selected,setSelected]=useState(null);
- const ranked=data.classes.filter(c=>c.status==='Scheduled').map(c=>({...c,count:data.bookings.filter(b=>b.class_id===c.id&&b.status==='Booked').length})).filter(c=>c.count>0).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name));
- const total=ranked.reduce((sum,c)=>sum+c.count,0);
- const slices=ranked.slice(0,3);
- if(ranked.length>3)slices.push({id:'other',name:'Other classes',count:ranked.slice(3).reduce((sum,c)=>sum+c.count,0)});
+export default function PopularClasses({classes}){
+ const {user}=useAuth();const [selected,setSelected]=useState(null);
+ const total=classes.activeBookings;
+ const slices=classes.popular.map(c=>({id:c.classId,name:c.name,count:c.bookings}));
+ if(classes.otherBookings>0)slices.push({id:'other',name:'Other classes',count:classes.otherBookings});
  const active=slices.find(c=>c.id===selected)||slices[0];
  const percent=count=>new Intl.NumberFormat('en',{maximumFractionDigits:1}).format(count/total*100);
  const segments=slices.map((c,i)=>({...c,color:colors[i],share:c.count/total*100,offset:slices.slice(0,i).reduce((sum,r)=>sum+r.count/total*100,0)}));
