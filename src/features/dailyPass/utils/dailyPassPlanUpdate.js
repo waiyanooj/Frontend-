@@ -1,17 +1,38 @@
 import { buildDailyPassPlanPayload } from '../../../lib/planInput.js';
 
-function isPlanActive(plan) {
+export function isDailyPassPlanActive(plan) {
+  if (
+    plan?.status !== undefined &&
+    plan?.status !== null &&
+    String(plan.status).trim() !== ''
+  ) {
+    return String(plan.status).toLowerCase() === 'active';
+  }
   if (plan?.active !== undefined) return Boolean(plan.active);
   if (plan?.is_active !== undefined) return Boolean(plan.is_active);
-  if (plan?.status !== undefined) return String(plan.status).toLowerCase() === 'active';
   return true;
+}
+
+export function mergeDailyPassPlanUpdate(targetPlan, payload, savedRecord) {
+  const target = targetPlan && typeof targetPlan === 'object' ? targetPlan : {};
+  const nextPayload = payload && typeof payload === 'object' ? payload : {};
+  const saved =
+    savedRecord && typeof savedRecord === 'object' ? savedRecord : {};
+
+  return {
+    ...target,
+    ...nextPayload,
+    ...saved,
+    active: undefined,
+    is_active: undefined,
+  };
 }
 
 export function buildDailyPassPlanUpdatePayload(targetPlan, patchFields = {}) {
   const target = targetPlan && typeof targetPlan === 'object' ? targetPlan : {};
   const patch = patchFields && typeof patchFields === 'object' ? patchFields : {};
   const nextActive =
-    patch.active !== undefined ? Boolean(patch.active) : isPlanActive(target);
+    patch.active !== undefined ? Boolean(patch.active) : isDailyPassPlanActive(target);
   const status =
     patch.status !== undefined ? patch.status : nextActive ? 'active' : 'inactive';
   const tier = patch.tier ?? patch.name ?? target.tier ?? target.name ?? '';

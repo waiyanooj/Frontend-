@@ -20,6 +20,7 @@ import PromotionListPage from "../features/promotions/pages/PromotionListPage";
 import DashboardPage from "../features/dashboard/pages/DashboardPage";
 import CheckInPage from "../features/attendance/pages/CheckInPage";
 import ClassSchedulePage from "../features/classes/pages/ClassSchedulePage";
+import ClassAttendancePage from "../features/classes/pages/ClassAttendancePage.jsx";
 import BookingPage from "../features/classes/pages/BookingPage.jsx";
 import FinancialReportPage from "../features/reports/pages/FinancialReportPage";
 import NotificationListPage from "../features/notifications/pages/NotificationListPage";
@@ -39,7 +40,7 @@ import { resolveAppRoute } from './routeMatcher.js';
 const LocalStaffPage = () => <ResourcePage resource="staff" />;
 const pages = {
   ...Object.fromEntries(
-    ['class-attendance', 'staff-reports', 'announcements'].map(
+    ['staff-reports', 'announcements'].map(
       (feature) => [feature, () => <OperationsPage feature={feature} />]
     )
   ),
@@ -66,6 +67,7 @@ const pages = {
   attendance: CheckInPage,
   classes: ClassSchedulePage,
   bookings: BookingPage,
+  'class-attendance': ClassAttendancePage,
   reports: FinancialReportPage,
   "payment-report": () => <FinancialReportPage paymentsOnly />,
   notifications: NotificationListPage,

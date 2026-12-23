@@ -893,6 +893,7 @@ function makeLifecycleResponse({
   status = 'paid',
   subscriptionId = 7,
   previousSubscriptionId = 7,
+  renewalHistory = null,
 }) {
   const remainingAmount = Math.max(0, 50000 - paidAmount);
   const paymentStatus =
@@ -930,6 +931,9 @@ function makeLifecycleResponse({
             discount_amount_snapshot: 0,
             final_amount_snapshot: 50000,
             status: 'active',
+            ...(Array.isArray(renewalHistory)
+              ? { renewal_history: renewalHistory }
+              : {}),
           }
         : null,
     payment: {
@@ -1003,6 +1007,103 @@ test('renewal submission sends explicit paid_amount, start_date, and exactly one
       assert.equal(calls[0].options.json.start_date, '2027-01-01');
       assert.equal(calls[0].options.json.subscription_id, 7);
       assert.equal(result.type, 'success');
+    }
+  );
+});
+
+test('renewal submission saves server renewal history without fabricating one', async () => {
+  const history = [
+    {
+      renewed_at: '2027-01-01T03:00:00.000Z',
+      paid_date: '2027-01-01',
+      payment_method: 'cash',
+      receipt_no: 'REG-RENEW-0002',
+      amount: 50000,
+      previous_start_date: '2026-12-02',
+      previous_end_date: '2027-01-01',
+      new_start_date: '2027-01-02',
+      new_end_date: '2027-02-01',
+      duration_months: 1,
+    },
+  ];
+  const pricing = calculateMemberPricing({
+    selectedPlan: PLAN,
+    startDate: '2027-01-02',
+    registrationFee: 30000,
+    waiveRegisterFee: true,
+  });
+  const renewalContext = {
+    mode: 'subscription_update',
+    subscription_id: 7,
+    member_id: 5,
+    member_name: 'Test Member',
+    member_phone: '09123456789',
+    next_start_date: '2027-01-02',
+  };
+
+  const existingMember = {
+    member_id: 5,
+    member_code: 'MEM-000005',
+    full_name: 'Test Member',
+    phone: '09123456789',
+  };
+  await withBrowserSession(
+    {
+      member_register_renewal: JSON.stringify(renewalContext),
+    },
+    async () => {
+      const withHistory = makeSaveRecorder();
+      await submitMemberRegistration({
+        form: { ...BASE_FORM, start_date: '2027-01-02' },
+        selectedPlan: PLAN,
+        selectedPromo: null,
+        pricing,
+        effectivePaidAmount: 50000,
+        remainingBalance: 0,
+        existingMember,
+        save: withHistory.save,
+        authenticatedRequest: async () =>
+          makeLifecycleResponse({
+            receiptNo: 'REG-RENEW-0002',
+            paidAmount: 50000,
+            renewalHistory: history,
+          }),
+      });
+      const savedSubscription = withHistory.saved.find(
+        (entry) => entry.key === 'subscriptions'
+      )?.row;
+      assert.deepEqual(savedSubscription.renewal_history, history);
+    }
+  );
+
+  await withBrowserSession(
+    {
+      member_register_renewal: JSON.stringify(renewalContext),
+    },
+    async () => {
+      const withoutHistory = makeSaveRecorder();
+      await submitMemberRegistration({
+        form: { ...BASE_FORM, start_date: '2027-01-02' },
+        selectedPlan: PLAN,
+        selectedPromo: null,
+        pricing,
+        effectivePaidAmount: 50000,
+        remainingBalance: 0,
+        existingMember,
+        save: withoutHistory.save,
+        authenticatedRequest: async () =>
+          makeLifecycleResponse({
+            receiptNo: 'REG-RENEW-0003',
+            paidAmount: 50000,
+          }),
+      });
+      const savedWithoutHistory = withoutHistory.saved.find(
+        (entry) => entry.key === 'subscriptions'
+      )?.row;
+      assert.equal(
+        Object.hasOwn(savedWithoutHistory, 'renewal_history'),
+        false
+      );
     }
   );
 });

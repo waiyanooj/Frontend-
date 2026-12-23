@@ -1,4 +1,21 @@
-# Baka integration: deferred decisions
+# Baka — Deferred Decisions
 
-- **Daily-pass plan creation:** The daily-pass management page has no creation control. Decide whether a browser creation workflow is required; the backend already exposes a creation endpoint.
-- **Intermediate settlement:** The backend accepts an intermediate payment against an outstanding membership balance, while the browser settlement screen requires the full remaining amount. Confirm whether installments beyond the documented two-payment example are supported before changing either behavior.
+## Business Rules
+
+- Confirm whether multiple installment payments are supported.
+- Confirm whether renewal updates an existing subscription or creates a new one.
+- Agree on subscription overlap and promotion discount policies.
+
+## Integration Limitations
+
+- Daily-pass permissions differ between the frontend and backend.
+- Partial-renewal settlement requires further live verification.
+- API response formats differ between modules.
+
+## Pending Features
+
+- Dashboard backend integration.
+- Notifications backend integration.
+- Stripe payment integration.
+
+Do not introduce new business rules without team approval.

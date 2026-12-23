@@ -86,7 +86,7 @@ export function addDaysIso(dateInput, daysToAdd) {
 export function computeEndDateIso(startDateVal, durationMonths = 1) {
   const months = Number(durationMonths || 1);
   const cycleDays = Math.max(30, months * 30);
-  return addDaysIso(startDateVal, cycleDays - 1);
+  return addDaysIso(startDateVal, cycleDays);
 }
 
 export function resolveEndDateIso(sub, durationMonths = 1) {
@@ -120,7 +120,12 @@ export function hasReachedEndDate(endDateVal, now = new Date()) {
 
 export function normalizeSubscriptionStatus(sub, resolvedEndDateIso) {
   const raw = String(sub?.status || 'active').toLowerCase();
-  if (raw === 'cancel' || raw === 'canceled' || raw === 'cancelled') {
+  if (
+    raw === 'cancel' ||
+    raw === 'canceled' ||
+    raw === 'cancelled' ||
+    raw === 'switched'
+  ) {
     return 'cancel';
   }
   if (

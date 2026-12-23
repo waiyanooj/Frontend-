@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/hooks/useAuth';
 import { membersApi } from '../../members/api/membersApi';
 import classScheduleApi from '../api/classScheduleApi';
 import bookingsApi from '../api/bookingsApi';
+import { normalizeMember } from '../../members/utils/memberNormalization';
 
 import './booking.css';
 
@@ -119,7 +120,7 @@ export default function BookingPage() {
   }, [loadData]);
 
   useEffect(() => {
-    const query = memberQuery.trim();
+    const query = String(memberQuery || '').trim();
 
     if (query.length < 2) {
       setMembers([]);
@@ -141,7 +142,8 @@ export default function BookingPage() {
         });
 
         if (!controller.signal.aborted) {
-          setMembers(result.data || []);
+          const rows = Array.isArray(result?.data) ? result.data : [];
+          setMembers(rows.map(normalizeMember));
         }
       } catch (err) {
         if (!controller.signal.aborted) {
@@ -381,7 +383,7 @@ export default function BookingPage() {
                       className="booking-member-option"
                       onClick={() => {
                         setSelectedMember(member);
-                        setMemberQuery(member.fullName);
+                        setMemberQuery(member.fullName || '');
                         setMembers([]);
                       }}
                     >
@@ -414,7 +416,8 @@ export default function BookingPage() {
                   <small>SELECTED MEMBER</small>
                   <strong>{selectedMember.fullName}</strong>
                   <span>
-                    {selectedMember.memberCode} · {selectedMember.phone}
+                    {selectedMember.memberCode || 'No code'} ·{' '}
+                    {selectedMember.phone || 'No phone'}
                   </span>
                 </div>
 

@@ -1,15 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { buildTrainerPayload, loadStaffChoices } from './trainerFormUtils.js';
 
 export default function TrainerForm({
   trainer,
+  withAccessToken,
   onSubmit,
   onCancel,
   pending = false,
 }) {
   const [values, setValues] = useState({
-    fullName: trainer?.fullName || '',
-    phone: trainer?.phone || '',
-    email: trainer?.email || '',
+    staffId: trainer?.staffId ? String(trainer.staffId) : '',
     specialty: trainer?.specialty || '',
     sessionRate: trainer?.sessionRate ?? '',
     bio: trainer?.bio || '',
@@ -17,6 +17,19 @@ export default function TrainerForm({
   });
 
   const [error, setError] = useState('');
+  const [staff, setStaff] = useState([]);
+  const [staffLoading, setStaffLoading] = useState(!trainer);
+  const [staffError, setStaffError] = useState('');
+
+  useEffect(() => {
+    if (trainer) return undefined;
+    const controller = new AbortController();
+    loadStaffChoices(withAccessToken, undefined, controller.signal)
+      .then((items) => { if (!controller.signal.aborted) setStaff(items); })
+      .catch((err) => { if (!controller.signal.aborted) setStaffError(err.message || 'Unable to load staff.'); })
+      .finally(() => { if (!controller.signal.aborted) setStaffLoading(false); });
+    return () => controller.abort();
+  }, [trainer, withAccessToken]);
 
   function change(event) {
     setValues((current) => ({
@@ -30,15 +43,7 @@ export default function TrainerForm({
     setError('');
 
     try {
-      await onSubmit({
-        fullName: values.fullName.trim(),
-        phone: values.phone.trim() || null,
-        email: values.email.trim() || null,
-        specialty: values.specialty.trim() || null,
-        sessionRate: Number(values.sessionRate),
-        bio: values.bio.trim() || null,
-        status: values.status,
-      });
+      await onSubmit(buildTrainerPayload(values, Boolean(trainer)));
     } catch (err) {
       setError(err.message || 'Unable to save trainer.');
     }
@@ -46,44 +51,23 @@ export default function TrainerForm({
 
   return (
     <form className="record-form" onSubmit={submit}>
-      <label>
-        Full Name
-        <input
-          name="fullName"
-          value={values.fullName}
-          onChange={change}
-          maxLength={255}
-          required
-          disabled={pending}
-          placeholder="Enter trainer full name"
-        />
-      </label>
-
-      <label>
-        Phone
-        <input
-          name="phone"
-          type="tel"
-          value={values.phone}
-          onChange={change}
-          maxLength={30}
-          disabled={pending}
-          placeholder="Enter phone number"
-        />
-      </label>
-
-      <label>
-        Email
-        <input
-          name="email"
-          type="email"
-          value={values.email}
-          onChange={change}
-          maxLength={255}
-          disabled={pending}
-          placeholder="Enter email address"
-        />
-      </label>
+      {trainer ? (
+        <div>
+          <p><strong>Staff:</strong> {trainer.fullName}</p>
+          <p><strong>Phone:</strong> {trainer.phone || '—'}</p>
+          <p><strong>Email:</strong> {trainer.email || '—'}</p>
+          <p className="muted">Manage staff identity in Staff Management.</p>
+        </div>
+      ) : (
+        <label>
+          Staff member
+          <select name="staffId" value={values.staffId} onChange={change} required disabled={pending || staffLoading || Boolean(staffError)}>
+            <option value="">{staffLoading ? 'Loading staff…' : 'Select an existing staff member'}</option>
+            {staff.map((item) => <option key={item.staffId} value={item.staffId}>{item.fullName} (#{item.staffId})</option>)}
+          </select>
+        </label>
+      )}
+      {staffError && <p className="alert" role="alert">{staffError}</p>}
 
       <label>
         Specialty
@@ -152,7 +136,7 @@ export default function TrainerForm({
         <button
           type="submit"
           className="button primary"
-          disabled={pending}
+          disabled={pending || (!trainer && (staffLoading || Boolean(staffError)))}
         >
           {pending ? 'Saving...' : trainer ? 'Save changes' : 'Create trainer'}
         </button>

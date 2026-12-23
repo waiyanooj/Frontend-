@@ -1,5 +1,21 @@
 
 import { httpClient } from '../../../lib/httpClient.js';
+import { normalizeMember } from '../../members/utils/memberNormalization.js';
+
+function normalizeAttendance(record) {
+  if (!record || typeof record !== 'object') return record;
+
+  return {
+    ...record,
+    attendanceId: record.attendanceId ?? record.attendance_id,
+    memberId: record.memberId ?? record.member_id,
+    checkedInBy: record.checkedInBy ?? record.checked_in_by,
+    checkedOutBy: record.checkedOutBy ?? record.checked_out_by,
+    checkInAt: record.checkInAt ?? record.check_in_at,
+    checkOutAt: record.checkOutAt ?? record.check_out_at,
+    member: normalizeMember(record.member),
+  };
+}
 
 export function createAttendanceApi(client = httpClient) {
   return {
@@ -25,7 +41,7 @@ export function createAttendanceApi(client = httpClient) {
         params.set('date', date);
       }
 
-      return withAccessToken(
+      const response = await withAccessToken(
         (accessToken, requestSignal) =>
           client.get(
             `/gym-attendance?${params.toString()}`,
@@ -36,6 +52,13 @@ export function createAttendanceApi(client = httpClient) {
           ),
         { signal }
       );
+
+      if (!Array.isArray(response?.data)) return response;
+
+      return {
+        ...response,
+        data: response.data.map(normalizeAttendance),
+      };
     },
 
     // GET /api/members?search=John
@@ -52,7 +75,7 @@ export function createAttendanceApi(client = httpClient) {
         limit: String(limit),
       });
 
-      return withAccessToken(
+      const response = await withAccessToken(
         (accessToken, requestSignal) =>
           client.get(
             `/members?${params.toString()}`,
@@ -63,6 +86,13 @@ export function createAttendanceApi(client = httpClient) {
           ),
         { signal }
       );
+
+      if (!Array.isArray(response?.data)) return response;
+
+      return {
+        ...response,
+        data: response.data.map(normalizeMember),
+      };
     },
 
     // POST /api/gym-attendance/check-in
