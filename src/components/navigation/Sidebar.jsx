@@ -1,4 +1,4 @@
-﻿import Icon from '../ui/Icon';
+import Icon from '../ui/Icon';
 import { getVisibleNavigation } from '../../config/navigation';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import LogoutButton from '../../features/auth/components/LogoutButton';
@@ -37,7 +37,7 @@ export default function Sidebar({ route, open, onClose }) {
                     aria-current={route === id ? 'page' : undefined}
                     title={label}
                   >
-                    <Icon name={id} />
+                    <Icon name={`nav-${id}`} />
                     <span>{label}</span>
                     {route === id && <i />}
                   </a>
