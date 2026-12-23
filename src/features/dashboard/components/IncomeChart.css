@@ -59,3 +59,28 @@
     padding: 20px 12px 12px;
   }
 }
+
+.revenue-empty {
+  min-height: 240px;
+  padding: 32px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.revenue-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 24px;
+}
+
+.revenue-empty h3 { font-size: 16px; margin: 0 0 8px; }
+.revenue-empty p { margin: 0; color: var(--muted); font-size: 12px; }
