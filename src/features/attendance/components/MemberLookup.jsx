@@ -20,7 +20,7 @@ function MemberLookup({ onMemberSelect, withAccessToken }) {
 
     const controller = new AbortController();
 
-    const fetchMembers = async () => {
+    async function fetchMembers() {
       try {
         setLoading(true);
         setError('');
@@ -31,15 +31,13 @@ function MemberLookup({ onMemberSelect, withAccessToken }) {
           signal: controller.signal,
         });
 
-        console.log('MEMBER API RESPONSE:', response);
-
-        setMembers(
-          Array.isArray(response.data) ? response.data : []
-        );
+        if (!controller.signal.aborted) {
+          setMembers(
+            Array.isArray(response.data) ? response.data : [],
+          );
+        }
       } catch (err) {
-        if (err.name !== 'AbortError') {
-          console.error('MEMBER SEARCH ERROR:', err);
-
+        if (err.name !== 'AbortError' && !controller.signal.aborted) {
           setError(err.message || 'Failed to load members.');
           setMembers([]);
         }
@@ -48,7 +46,7 @@ function MemberLookup({ onMemberSelect, withAccessToken }) {
           setLoading(false);
         }
       }
-    };
+    }
 
     fetchMembers();
 
@@ -56,49 +54,83 @@ function MemberLookup({ onMemberSelect, withAccessToken }) {
   }, [query, withAccessToken]);
 
   return (
-    <div className="member-lookup">
-      <div className="member-lookup__header">
-        <h3>Member Lookup</h3>
-        <p>Search by member ID, name or phone number.</p>
+    <div className="member-lookup-modern">
+      <label htmlFor="attendance-member-search">
+        Find a member
+      </label>
+
+      <div className="member-search-box">
+        <span className="member-search-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="10.8" cy="10.8" r="6.5" />
+            <path d="m16 16 4 4" />
+          </svg>
+        </span>
+
+        <input
+          id="attendance-member-search"
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Name, member ID or phone number..."
+          autoComplete="off"
+        />
+
+        {loading && <span className="member-search-loading" />}
       </div>
 
-      <input
-        type="text"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search member..."
-        className="member-lookup__input"
-      />
-
-      {query.trim().length < 2 && (
-        <p>Enter at least 2 characters to search.</p>
-      )}
-
-      {loading && <p>Loading members...</p>}
+      <p className="member-search-hint">
+        Enter at least 2 characters to search.
+      </p>
 
       {error && (
-        <p className="member-lookup__error">{error}</p>
+        <div className="member-lookup-error" role="alert">
+          {error}
+        </div>
       )}
 
       {!loading && !error && query.trim().length >= 2 &&
         members.length === 0 && (
-          <p>No members found.</p>
+          <div className="member-search-empty">
+            No matching members found.
+          </div>
         )}
 
-      {!loading && !error && (
-        <div className="member-lookup__list">
+      {members.length > 0 && (
+        <div className="member-search-results">
           {members.map((member) => (
             <button
               key={member.memberId}
               type="button"
-              className="member-lookup__item"
+              className="member-search-result"
               onClick={() => onMemberSelect?.(member)}
             >
-              <div>
-                <strong>{member.fullName}</strong>
-                <p>{member.memberCode}</p>
-                <small>{member.phone}</small>
+              <div className="member-result-avatar">
+                {(member.fullName || 'MB')
+                  .split(' ')
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((part) => part[0])
+                  .join('')
+                  .toUpperCase()}
               </div>
+
+              <div className="member-result-info">
+                <strong>{member.fullName}</strong>
+                <span>
+                  {member.memberCode || 'No member code'}
+                  {' · '}
+                  {member.phone || 'No phone'}
+                </span>
+              </div>
+
+              <span
+                className={`member-result-status ${
+                  member.status === 'active' ? 'active' : 'inactive'
+                }`}
+              >
+                {member.status || 'Unknown'}
+              </span>
             </button>
           ))}
         </div>

@@ -29,6 +29,8 @@ import MemberSite from "../features/member/MemberSite";
 import { navigation } from "../config/navigation";
 import { useData } from "../lib/useData";
 import { resolveAppRoute } from './routeMatcher.js';
+import BookingPage from '../features/classes/pages/BookingPage.jsx';
+
 const LocalStaffPage = () => <ResourcePage resource="staff" />;
 const pages = {
   ...Object.fromEntries(['daily-passes','pass-sales','class-attendance','staff-reports','announcements'].map(feature=>[feature,()=> <OperationsPage feature={feature}/>])),
@@ -51,6 +53,7 @@ const pages = {
   reports: FinancialReportPage,
   "payment-report": () => <FinancialReportPage paymentsOnly />,
   notifications: NotificationListPage,
+  bookings: BookingPage,
 };
 function subscribe(callback) {
   window.addEventListener("hashchange", callback);

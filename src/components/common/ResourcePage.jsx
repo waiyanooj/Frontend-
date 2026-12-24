@@ -92,13 +92,13 @@ export default function ResourcePage({ resource }) {
       promotions: "code",
       users: "email",
       categories: "name",
-      trainers: "staff_id",
+      trainers: "email",
     }[resource];
     if (
       unique &&
       data[resource].some(
         (r) =>
-          r.id !== editing.id &&
+          (resource === "trainers" ? r.trainerId : r.id) !== (resource === "trainers" ? editing.trainerId : editing.id) &&
           String(r[unique]).toLowerCase() ===
             String(values[unique]).toLowerCase(),
       )

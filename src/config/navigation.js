@@ -1,3 +1,4 @@
+
 import { canAccess } from './permissions.js';
 
 export const navigation = [
@@ -10,6 +11,7 @@ export const navigation = [
       ["plans", "Membership plans"],
       ["attendance", "Check-in & attendance"],
       ["classes", "Class schedule"],
+      ["bookings", "Bookings"],
       ["class-attendance", "Class attendance"],
       ["daily-passes", "Daily passes"],
       ["pass-sales", "Pass sales"],
@@ -43,6 +45,11 @@ export const navigation = [
 
 export function getVisibleNavigation(role) {
   return navigation
-    .map((group) => ({ ...group, items: group.items.filter(([feature]) => canAccess(role, feature)) }))
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(([feature]) =>
+        canAccess(role, feature)
+      ),
+    }))
     .filter((group) => group.items.length > 0);
 }

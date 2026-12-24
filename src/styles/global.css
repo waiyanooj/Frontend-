@@ -1514,6 +1514,8 @@ th,
 .operations-form {
   padding: 24px;
 }
+
+
 @media print {
   body:has(.payment-receipt) * {
     visibility: hidden;
