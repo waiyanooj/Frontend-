@@ -316,6 +316,17 @@
   color: var(--red);
 }
 
+.mrf-renewal-credit-summary {
+  margin-top: 14px;
+}
+
+.mrf-renewal-credit-help {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .mrf-pay-card {
   display: flex;
   flex-direction: column;

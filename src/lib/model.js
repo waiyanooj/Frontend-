@@ -20,7 +20,7 @@ export function migrateData(saved) {
       ];
     })
   );
-  for(const key of ['auth_sessions','staff_work_attendance','daily_passes','class_attendance','staff_reports','notification_recipients']) data[key]=Array.isArray(saved?.[key])?saved[key]:[];
+  for(const key of ['auth_sessions','staff_work_attendance','daily_passes','class_attendance','staff_reports','notification_recipients','announcements']) data[key]=Array.isArray(saved?.[key])?saved[key]:[];
   data.roles=roleRows;
   data.schema_version=2;
   data.users=data.users.map(u=>({...u,role_id:u.role_id||roleRows.find(r=>r.name===u.role)?.id}));
@@ -40,32 +40,48 @@ export function notify(data,{title,message,type='Announcement',target_role,repor
 export function applyWorkflow(data,action,values,actor) {
   const account=data.users.find(u=>u.id===actor?.id&&u.status==='Active');
   if(!account||account.role!==actor.role) throw new Error('An active account is required.');
-  const permitted={submitReport:['Admin','Trainer','Receptionist','Accountant'],reviewReport:['Admin'],announce:['Admin'],sellPass:['Admin','Receptionist','Accountant'],staffAttendance:['Admin','Receptionist'],classAttendance:['Admin','Receptionist'],book:['Admin','Receptionist'],cancelBooking:['Admin','Receptionist']};
+  const permitted={submitReport:['Admin','Trainer','Receptionist','Accountant'],reviewReport:['Admin'],replyReport:['Admin','Trainer','Receptionist','Accountant'],ackAnnouncement:['Trainer','Receptionist','Accountant'],announce:['Admin'],sellPass:['Admin','Receptionist','Accountant'],staffAttendance:['Admin','Receptionist'],classAttendance:['Admin','Receptionist'],book:['Admin','Receptionist'],cancelBooking:['Admin','Receptionist']};
   if(!permitted[action]?.includes(actor.role)) throw new Error('Your role cannot perform this action.');
   const now=new Date().toISOString(); const id=crypto.randomUUID();
   if(action==='submitReport') {
     if(!values.title?.trim()||!values.content?.trim()) throw new Error('Enter a title and report details.');
     if(values.report_type==='ClassTimetable'&&!data.classes.some(c=>c.id===values.related_class_id)) throw new Error('Select a class timetable.');
-    const report={...values,id,status:'Pending',submitted_by_user_id:actor.id,created_at:now,class_revision_snapshot:data.classes.find(c=>c.id===values.related_class_id)?.updated_at||null};
-    return notify({...data,staff_reports:[report,...data.staff_reports]},{title:'Report submitted',message:values.title,target_role:'Admin',report_id:id,type:'StaffReport'},actor);
+    const report={...values,id,status:'Pending',submitted_by_user_id:actor.id,submitted_role:actor.role,created_at:now,replies:[],attachments:Array.isArray(values.attachments)?values.attachments:[],class_revision_snapshot:data.classes.find(c=>c.id===values.related_class_id)?.updated_at||null};
+    return {...data,staff_reports:[report,...data.staff_reports]};
   }
   if(action==='reviewReport') {
     const report=data.staff_reports.find(r=>r.id===values.id);
     if(!report||report.status!=='Pending') throw new Error('This report is no longer pending.');
-    if(!['Approved','Rejected'].includes(values.status)) throw new Error('Invalid review decision.');
+    if(!['Approved','Rejected','Needs Info'].includes(values.status)) throw new Error('Invalid review decision.');
     let next={...data,staff_reports:data.staff_reports.map(r=>r.id===report.id?{...r,status:values.status,reviewed_by_user_id:actor.id,reviewed_at:now}:r)};
     if(values.status==='Approved'&&report.report_type==='ClassTimetable') {
       const cls=data.classes.find(c=>c.id===report.related_class_id);
       if(!cls||cls.status==='Cancelled') throw new Error('The linked class is missing or cancelled.');
       if((cls.updated_at||null)!==report.class_revision_snapshot) throw new Error('This timetable changed after submission. Reject this report and submit the updated timetable.');
       next={...next,classes:next.classes.map(c=>c.id===cls.id?{...c,status:'Scheduled'}:c)};
-      next=notify(next,{title:'Class timetable approved',message:report.title,target_role:'Receptionist',report_id:report.id,related_class_id:cls.id,type:'ClassTimetable'},actor);
     }
     return next;
   }
+  if(action==='replyReport') {
+    const report=data.staff_reports.find(r=>r.id===values.id);
+    if(!report||!values.message?.trim()) throw new Error('Enter a reply for this report.');
+    if(actor.role!=='Admin'&&report.submitted_by_user_id!==actor.id) throw new Error('You can only reply to your own report.');
+    const reply={sender:actor.full_name||actor.name||actor.role,role:actor.role,message:values.message.trim(),at:now};
+    return {...data,staff_reports:data.staff_reports.map(r=>r.id===report.id?{...r,replies:[...(r.replies||[]),reply],status:actor.role==='Admin'&&r.status==='Needs Info'?'Pending':r.status}:r)};
+  }
+  if(action==='ackAnnouncement') {
+    const announcement=(data.announcements||[]).find(item=>item.id===values.id);
+    if(!announcement||!((announcement.audiences||[]).includes('All Staff')||(announcement.audiences||[]).includes(actor.role))) throw new Error('This announcement is not assigned to your role.');
+    const acks={...(announcement.acks||{}),[actor.id]:{at:now,note:values.note||''}};
+    return {...data,announcements:data.announcements.map(item=>item.id===announcement.id?{...item,acks}:item)};
+  }
   if(action==='announce') {
     if(!values.title?.trim()||!values.message?.trim()) throw new Error('Enter announcement title and message.');
-    return notify(data,values,actor);
+    const previous=(data.announcements||[]).find(item=>item.id===values.id);
+    const audiences=Array.isArray(values.audiences)?values.audiences:[values.target_role].filter(Boolean);
+    if(!audiences.length) throw new Error('Choose at least one audience role.');
+    const announcement=previous?{...previous,title:values.title.trim(),category:values.category||previous.category,audiences,effective_from:values.effective_from||previous.effective_from,versions:[...(previous.versions||[{version:1,body:previous.message,createdAt:previous.created_at,effectiveFrom:previous.effective_from}]),{version:(previous.versions?.at(-1)?.version||1)+1,body:values.message.trim(),effectiveFrom:values.effective_from||null,createdAt:now,createdBy:actor.id}],message:values.message.trim(),acks:{}}:{id,title:values.title.trim(),category:values.category||'Notice',audiences,effective_from:values.effective_from||null,versions:[{version:1,body:values.message.trim(),effectiveFrom:values.effective_from||null,createdAt:now,createdBy:actor.id}],message:values.message.trim(),acks:{},created_by_user_id:actor.id,created_at:now};
+    return {...data,announcements:previous?data.announcements.map(item=>item.id===previous.id?announcement:item):[announcement,...(data.announcements||[])]};
   }
   if(action==='sellPass') {
     const pass=data.daily_passes.find(p=>p.id===values.daily_pass_id&&p.status==='Active');

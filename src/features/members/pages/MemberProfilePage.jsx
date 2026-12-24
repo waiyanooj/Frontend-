@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Badge from '../../../components/ui/Badge';
 import MemberEditModal from '../components/MemberEditModal';
 import MemberCardModal from '../components/MemberCardModal';
+import { authenticatedFetch } from '../../auth/api/backendAuth';
 import {
   formatJoinedDate,
   getDaysRemaining,
@@ -10,6 +11,11 @@ import {
 } from '../utils/memberHelpers';
 import { getMemberId, useMemberRecords } from '../hooks/useMemberRecords';
 import './MemberListPage.css';
+
+const API_BASE =
+  (typeof import.meta !== 'undefined' &&
+    (import.meta.env?.VITE_API_URL || import.meta.env?.VITE_API_BASE_URL)) ||
+  '/api';
 
 function parseMemberRoute() {
   const rawHash = typeof window !== 'undefined' ? window.location.hash || '' : '';
@@ -77,6 +83,8 @@ export default function MemberProfilePage({ memberId: propMemberId = '' }) {
   const [cardOpen, setCardOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('history'); // 'history' | 'payments'
   const [editError, setEditError] = useState('');
+  const [livePayments, setLivePayments] = useState(null);
+  const [liveSubscriptions, setLiveSubscriptions] = useState(null);
 
   useEffect(() => {
     const syncRoute = () => {
@@ -92,6 +100,40 @@ export default function MemberProfilePage({ memberId: propMemberId = '' }) {
   const effectiveMemberKey = String(propMemberId || routeState.memberKey || '')
     .trim()
     .toLowerCase();
+
+  useEffect(() => {
+    if (!hasAccess) return undefined;
+    let cancelled = false;
+    setLivePayments(null);
+    setLiveSubscriptions(null);
+    (async () => {
+      try {
+        const [paymentResponse, subscriptionResponse] = await Promise.all([
+          authenticatedFetch(`${API_BASE}/payments`),
+          authenticatedFetch(`${API_BASE}/subscriptions`),
+        ]);
+        if (paymentResponse.ok) {
+          const json = await paymentResponse.json();
+          const rows = Array.isArray(json)
+            ? json
+            : json?.data || json?.payments || [];
+          if (!cancelled && Array.isArray(rows)) setLivePayments(rows);
+        }
+        if (subscriptionResponse.ok) {
+          const json = await subscriptionResponse.json();
+          const rows = Array.isArray(json)
+            ? json
+            : json?.data || json?.subscriptions || [];
+          if (!cancelled && Array.isArray(rows)) setLiveSubscriptions(rows);
+        }
+      } catch {
+        // Keep the locally available payments if the refresh fails.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveMemberKey, hasAccess]);
 
   const member = useMemo(() => {
     if (!effectiveMemberKey) return null;
@@ -121,7 +163,10 @@ export default function MemberProfilePage({ memberId: propMemberId = '' }) {
       });
     });
 
-    (Array.isArray(subscriptions) ? subscriptions : []).forEach((sub, idx) => {
+    const sourceSubscriptions = Array.isArray(liveSubscriptions)
+      ? liveSubscriptions
+      : subscriptions;
+    (Array.isArray(sourceSubscriptions) ? sourceSubscriptions : []).forEach((sub, idx) => {
       const subMemberId = String(sub?.member_id ?? '').trim().toLowerCase();
       const subMemberCode = String(sub?.member_code ?? '').trim().toLowerCase();
       if (
@@ -131,8 +176,7 @@ export default function MemberProfilePage({ memberId: propMemberId = '' }) {
         const subId = sub?.subscription_id ?? sub?.id;
         const plan = planMap.get(String(sub?.plan_id ?? sub?.planId ?? ''));
         const key = String(subId ?? `raw-${idx}`);
-        if (!merged.has(key)) {
-          merged.set(key, {
+        merged.set(key, {
             ...sub,
             id: subId,
             subscription_id: subId,
@@ -143,8 +187,7 @@ export default function MemberProfilePage({ memberId: propMemberId = '' }) {
               sub?.planName ||
               sub?.plan_name_snapshot ||
               '—',
-          });
-        }
+        });
       }
     });
 
@@ -153,11 +196,12 @@ export default function MemberProfilePage({ memberId: propMemberId = '' }) {
       const dateB = String(b?.start_date || b?.created_at || b?.end_date || '');
       return dateB.localeCompare(dateA);
     });
-  }, [member, subscriptions, subscriptionsListByMember, planMap]);
+  }, [member, subscriptions, liveSubscriptions, subscriptionsListByMember, planMap]);
 
   const matchedPayments = useMemo(() => {
     if (!member) return [];
-    const safePayments = Array.isArray(payments) ? payments : [];
+    const sourcePayments = Array.isArray(livePayments) ? livePayments : payments;
+    const safePayments = Array.isArray(sourcePayments) ? sourcePayments : [];
     const memberIdLower = String(member.member_id ?? member.id ?? '')
       .trim()
       .toLowerCase();
@@ -169,7 +213,9 @@ export default function MemberProfilePage({ memberId: propMemberId = '' }) {
     return safePayments
       .filter((p) => {
         const pMemberId = String(p?.member_id ?? '').trim().toLowerCase();
-        const pMemberCode = String(p?.member_code || '').trim().toLowerCase();
+        const pMemberCode = String(
+          p?.member_code || p?.payer_code || ''
+        ).trim().toLowerCase();
         const pPhoneDigits = normalizePhoneSearch(
           p?.phone || p?.payer_phone || ''
         );
@@ -189,7 +235,7 @@ export default function MemberProfilePage({ memberId: propMemberId = '' }) {
         const dateB = String(b?.paid_at || b?.paid_date || b?.created_at || '');
         return dateB.localeCompare(dateA);
       });
-  }, [member, payments]);
+  }, [member, payments, livePayments]);
 
   if (!hasAccess) {
     return (
@@ -241,12 +287,77 @@ export default function MemberProfilePage({ memberId: propMemberId = '' }) {
   const statusLower = String(member.status || 'active').toLowerCase();
   const isBlocked = statusLower === 'blocked';
 
-  const latestPayment = matchedPayments[0] || null;
-  const remainingBalance = Number(
-    latestPayment?.remaining_amount ?? latestPayment?.remainingAmount ?? 0
+  const currentSubscription =
+    matchedSubscriptions.find(
+      (sub) =>
+        String(sub?.subscription_id ?? sub?.id ?? '') ===
+        String(member.subscription_id ?? '')
+    ) || matchedSubscriptions[0] || null;
+  const currentSubscriptionKeys = new Set(
+    [
+      currentSubscription?.subscription_id,
+      currentSubscription?.id,
+      currentSubscription?.subscription_code,
+    ]
+      .filter((value) => value != null && String(value).trim() !== '')
+      .map((value) => String(value))
+  );
+  const currentSubscriptionPayments = currentSubscriptionKeys.size
+    ? matchedPayments.filter(
+        (payment) =>
+          [payment?.subscription_id, payment?.subscription_code]
+            .filter((value) => value != null)
+            .some((value) => currentSubscriptionKeys.has(String(value)))
+      )
+    : [];
+  const openPaymentCandidates = currentSubscriptionPayments.length
+    ? currentSubscriptionPayments
+    : matchedPayments;
+  const openCurrentPayments = openPaymentCandidates
+    .filter((payment) => {
+      const remaining = Number(
+        payment?.remaining_amount ??
+          payment?.remainingAmount ??
+          payment?.balance_due ??
+          payment?.due_amount ??
+          payment?.unpaid_amount ??
+          payment?.pending_amount ??
+          0
+      );
+      const status = String(payment?.status || '').toLowerCase();
+      return remaining > 0 || ['partial', 'pending'].includes(status);
+    })
+    .sort((a, b) => {
+      const dateA = String(a?.paid_at || a?.paid_date || a?.created_at || '');
+      const dateB = String(b?.paid_at || b?.paid_date || b?.created_at || '');
+      return dateB.localeCompare(dateA);
+    });
+  const latestPayment =
+    openCurrentPayments[0] ||
+    currentSubscriptionPayments[0] ||
+    matchedPayments[0] ||
+    null;
+  const subscriptionRemaining = Number(
+    currentSubscription?.remaining_amount ?? currentSubscription?.balance_due ?? 0
+  );
+  const paymentRemaining = Number(
+    latestPayment?.remaining_amount ??
+      latestPayment?.remainingAmount ??
+      latestPayment?.balance_due ??
+      latestPayment?.due_amount ??
+      latestPayment?.unpaid_amount ??
+      latestPayment?.pending_amount ??
+      0
+  );
+  const remainingBalance = Math.max(
+    0,
+    Number.isFinite(subscriptionRemaining) ? subscriptionRemaining : 0,
+    Number.isFinite(paymentRemaining) ? paymentRemaining : 0
   );
   const paymentStatusLabel =
-    latestPayment?.status || (matchedPayments.length ? 'paid' : '—');
+    remainingBalance > 0
+      ? 'partial'
+      : latestPayment?.status || (matchedPayments.length ? 'paid' : '—');
 
   function goToPayments(receiptOrCode = '') {
     const filterKey = String(
@@ -415,7 +526,9 @@ export default function MemberProfilePage({ memberId: propMemberId = '' }) {
             <div>
               <dt>Subscription status</dt>
               <dd>
-                <Badge>{member.subscription_status || 'active'}</Badge>
+                <Badge>
+                  {currentSubscription?.status || member.subscription_status || 'active'}
+                </Badge>
               </dd>
             </div>
             <div>
@@ -425,7 +538,11 @@ export default function MemberProfilePage({ memberId: propMemberId = '' }) {
               </dd>
             </div>
             <div>
-              <dt>Remaining balance</dt>
+              <dt>
+                {openCurrentPayments.length > 0
+                  ? 'Remaining balance (update pending)'
+                  : 'Remaining balance'}
+              </dt>
               <dd className="mlp-mono">
                 {formatMoneyAmount(remainingBalance, 'MMK')}
               </dd>

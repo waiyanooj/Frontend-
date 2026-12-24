@@ -785,3 +785,90 @@
   padding: 12px 14px;
   border-radius: 10px;
 }
+
+/* Keep the role-specific payment tables readable at normal browser zoom. */
+.payp-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+.payp-category-table {
+  width: 100%;
+  table-layout: fixed;
+  white-space: normal;
+}
+
+.payp-category-table th,
+.payp-category-table td {
+  overflow-wrap: anywhere;
+}
+
+.payp-category-table--admin {
+  min-width: 1180px;
+}
+
+.payp-category-table--admin th:nth-child(1) { width: 9%; }
+.payp-category-table--admin th:nth-child(2) { width: 15%; }
+.payp-category-table--admin th:nth-child(3) { width: 21%; }
+.payp-category-table--admin th:nth-child(4) { width: 10%; }
+.payp-category-table--admin th:nth-child(5) { width: 14%; }
+.payp-category-table--admin th:nth-child(6) { width: 9%; }
+.payp-category-table--admin th:nth-child(7) { width: 9%; }
+.payp-category-table--admin th:nth-child(8) { width: 13%; }
+
+.payp-category-table--accountant {
+  min-width: 1200px;
+}
+
+.payp-category-table--accountant th:nth-child(1) { width: 14%; }
+.payp-category-table--accountant th:nth-child(2) { width: 19%; }
+.payp-category-table--accountant th:nth-child(3) { width: 9%; }
+.payp-category-table--accountant th:nth-child(4) { width: 13%; }
+.payp-category-table--accountant th:nth-child(5) { width: 8%; }
+.payp-category-table--accountant th:nth-child(6) { width: 8%; }
+.payp-category-table--accountant th:nth-child(7) { width: 11%; }
+.payp-category-table--accountant th:nth-child(8) { width: 4%; }
+.payp-category-table--accountant th:nth-child(9) { width: 14%; }
+
+.payp-category-table--receptionist {
+  min-width: 1220px;
+}
+
+.payp-category-table--receptionist th:nth-child(1) { width: 9%; }
+.payp-category-table--receptionist th:nth-child(2) { width: 11%; }
+.payp-category-table--receptionist th:nth-child(3) { width: 18%; }
+.payp-category-table--receptionist th:nth-child(4) { width: 22%; }
+.payp-category-table--receptionist th:nth-child(5) { width: 10%; }
+.payp-category-table--receptionist th:nth-child(6) { width: 13%; }
+.payp-category-table--receptionist th:nth-child(7) { width: 8%; }
+.payp-category-table--receptionist th:nth-child(8) { width: 9%; }
+
+.payp-category-table .payp-date-cell,
+.payp-category-table .amount-cell {
+  white-space: nowrap;
+}
+
+.payp-category-table .amount-cell {
+  white-space: normal;
+}
+
+.payp-category-table .amount-cell > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  white-space: normal;
+}
+
+.payp-category-table .amount-cell strong {
+  white-space: nowrap;
+}
+
+.payp-category-table .amount-cell .payp-sub-text {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

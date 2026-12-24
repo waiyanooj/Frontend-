@@ -5,9 +5,14 @@ import PageHeader from '../../components/common/PageHeader';
 import ResourcePage from '../../components/common/ResourcePage';
 import {canWrite} from '../../config/permissions';
 import {today} from '../../utils/formatDateTime';
+import AnnouncementsPage from './AnnouncementsPage';
+import StaffReportsPage from './StaffReportsPage';
+import './roleWorkflow.css';
 
 const titles={'staff-attendance':'Staff work attendance','staff-reports':'Staff reports & approvals','class-attendance':'Class attendance','pass-sales':'Daily pass sales','announcements':'Announcements'};
 export default function OperationsPage({feature}) {
+ if(feature==='announcements') return <AnnouncementsPage/>;
+ if(feature==='staff-reports') return <StaffReportsPage/>;
  const {data,workflow}=useData();const {user}=useAuth();const [error,setError]=useState('');const [message,setMessage]=useState('');
  const [paymentKey,setPaymentKey]=useState(()=>crypto.randomUUID());
  if(feature==='daily-passes')return <ResourcePage resource="daily_passes"/>;

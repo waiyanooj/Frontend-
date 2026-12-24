@@ -26,6 +26,30 @@ function isSettlementItem(item) {
   );
 }
 
+function isPlanSwitchItem(item) {
+  const itemName = String(
+    item?.item_name ?? item?.item_name_snapshot ?? item?.plan_name ?? ''
+  ).toLowerCase();
+  return (
+    item?.switch_from_subscription_id != null ||
+    item?.switchFromSubscriptionId != null ||
+    itemName.includes('(plan switch)') ||
+    itemName.includes('plan switch')
+  );
+}
+
+function isRenewalCreditItem(item) {
+  const itemName = String(
+    item?.item_name ?? item?.item_name_snapshot ?? item?.plan_name ?? ''
+  ).toLowerCase();
+  const discount = toSafeNumber(
+    item?.discount_amount ?? item?.discount_amount_snapshot,
+    0
+  );
+  const promoCode = item?.promo_code ?? item?.promo_code_snapshot;
+  return itemName.includes('(renewal)') && discount > 0 && !promoCode;
+}
+
 function resolvePaidAmount(item) {
   if (isSettlementItem(item)) {
     const rawSettled =
@@ -171,6 +195,9 @@ async function buildReceiptSlipPngBlob(details) {
     ['Member', `${details.payerName} (${details.payerCode})`],
     ['Phone', details.payerPhone || '—'],
     ['Item', details.itemName || '—'],
+    ...(details.isCreditAppliedRecord && details.creditApplied > 0
+      ? [['Credit Applied', money(details.creditApplied)]]
+      : []),
     ...(details.promoCode ? [['Promotion', String(details.promoCode)]] : []),
     ...(details.discountAmount > 0
       ? [['Discount', `-${money(details.discountAmount)}`]]
@@ -199,10 +226,20 @@ async function buildReceiptSlipPngBlob(details) {
   ctx.textAlign = 'left';
   ctx.fillStyle = '#111827';
   ctx.font = '700 22px "Courier New", monospace';
-  ctx.fillText('TOTAL PAID', left, y);
+  ctx.fillText(
+    details.isCreditAppliedRecord && details.creditApplied > 0
+      ? 'CREDIT APPLIED'
+      : 'TOTAL PAID',
+    left,
+    y
+  );
 
   ctx.textAlign = 'right';
-  ctx.fillText(`${money(details.paidAmount)}`, right, y);
+  ctx.fillText(
+    `${money(details.isCreditAppliedRecord && details.creditApplied > 0 ? details.creditApplied : details.paidAmount)}`,
+    right,
+    y
+  );
 
   y += 44;
   ctx.textAlign = 'left';
@@ -249,8 +286,15 @@ export default function PaymentReceiptModal({
 
   const isDaily = item.payment_type === 'daily' || Boolean(item.daily_pass_id);
   const isClass = item.payment_type === 'class' || Boolean(item.class_id);
+  const isPlanSwitch = !isDaily && !isClass && isPlanSwitchItem(item);
+  const isRenewalCredit =
+    !isDaily && !isClass && !isPlanSwitch && isRenewalCreditItem(item);
+  const isCreditAppliedRecord = isPlanSwitch || isRenewalCredit;
+  const statusText = item.status || 'paid';
 
-  const categoryLabel = isDaily
+  const categoryLabel = isPlanSwitch
+    ? 'Plan Switch Credit Record'
+    : isDaily
     ? 'Daily Pass Receipt'
     : isClass
       ? 'Class Receipt'
@@ -321,6 +365,15 @@ export default function PaymentReceiptModal({
   const receiptRemainingAmount = hasLinkedSettlements
     ? remainingAmount + settledTotalAmount
     : remainingAmount;
+  const creditApplied = isPlanSwitch
+    ? Math.max(0, baseAmount - discountAmount - paidAmount - receiptRemainingAmount)
+    : isRenewalCredit
+      ? discountAmount
+      : 0;
+  const receiptStatus =
+    isPlanSwitch && creditApplied > 0 && paidAmount === 0 && receiptRemainingAmount === 0
+      ? 'credit applied'
+      : statusText;
 
   const promoCode = item.promo_code ?? item.promo_code_snapshot ?? null;
   const itemName =
@@ -358,8 +411,10 @@ export default function PaymentReceiptModal({
     String(item.paid_at || item.created_at || '').slice(0, 10) ||
     '—';
 
-  const methodText = item.payment_method || item.method || 'cash';
-  const statusText = item.status || 'paid';
+  const methodText =
+    isPlanSwitch && paidAmount === 0 && creditApplied > 0
+      ? 'Internal credit'
+      : item.payment_method || item.method || 'cash';
 
   async function handlePrintClick() {
     if (hidePrintShare || isSavingPrint) return;
@@ -367,6 +422,11 @@ export default function PaymentReceiptModal({
       ...item,
       remaining_amount: receiptRemainingAmount,
       balance_due: receiptRemainingAmount,
+      is_plan_switch: isPlanSwitch,
+      is_renewal_credit_record: isRenewalCredit,
+      credit_applied_amount: creditApplied,
+      receipt_display_status: receiptStatus,
+      receipt_display_method: methodText,
       receipt_printed: 1,
     };
     printReceiptElement(nextPrintItem);
@@ -412,7 +472,7 @@ export default function PaymentReceiptModal({
           formattedTimestamp && formattedTimestamp !== '—'
             ? formattedTimestamp
             : `${idText} · ${paidDateLabel}`,
-        statusText,
+        statusText: receiptStatus,
         payerName,
         payerCode,
         payerPhone,
@@ -423,6 +483,9 @@ export default function PaymentReceiptModal({
         refText,
         baseAmount,
         paidAmount,
+        creditApplied,
+        isPlanSwitch,
+        isCreditAppliedRecord,
         remainingAmount: receiptRemainingAmount,
       });
 
@@ -466,7 +529,7 @@ export default function PaymentReceiptModal({
               {idText} · {paidDateLabel}
             </span>
           </div>
-          <Badge>{statusText}</Badge>
+          <Badge>{receiptStatus}</Badge>
         </div>
 
         <div className="payp-rcpt-grid">
@@ -529,17 +592,23 @@ export default function PaymentReceiptModal({
 
         <div className="payp-rcpt-summary">
           <div className="payp-rcpt-line">
-            <span>Base Amount</span>
+            <span>{isCreditAppliedRecord ? 'Plan Price' : 'Base Amount'}</span>
             <span>{money(baseAmount)}</span>
           </div>
-          {discountAmount > 0 && (
+          {discountAmount > 0 && !isRenewalCredit && (
             <div className="payp-rcpt-line">
               <span>Discount {promoCode ? `(${promoCode})` : ''}</span>
               <span>−{money(discountAmount)}</span>
             </div>
           )}
+          {isCreditAppliedRecord && creditApplied > 0 && (
+            <div className="payp-rcpt-line is-paid">
+              <span>Credit Applied</span>
+              <strong>{money(creditApplied)}</strong>
+            </div>
+          )}
           <div className="payp-rcpt-line is-paid">
-            <span>Paid Amount</span>
+            <span>{isCreditAppliedRecord ? 'Cash Paid' : 'Paid Amount'}</span>
             <strong>{money(paidAmount)}</strong>
           </div>
           <div className="payp-rcpt-line is-rem">

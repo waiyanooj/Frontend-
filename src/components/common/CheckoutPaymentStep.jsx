@@ -42,6 +42,9 @@ export default function CheckoutPaymentStep({
   remainingBalance,
   isSubmitting = false,
   processingStripe = false,
+  renewalPlanPrice = 0,
+  renewalCreditApplied = 0,
+  renewalCreditRemaining = 0,
   supportsAutoRecurring = false,
   allowPartialPayment = true,
   error = '',
@@ -195,8 +198,34 @@ export default function CheckoutPaymentStep({
         )}
       </div>
 
+      {renewalCreditApplied > 0 && (
+        <div className="mrf-summary-grid mrf-renewal-credit-summary">
+          <div className="mrf-summary-row">
+            <span>Plan Price</span>
+            <strong>{money(renewalPlanPrice)}</strong>
+          </div>
+          <div className="mrf-summary-row">
+            <span>Credit Balance Used</span>
+            <strong>−{money(renewalCreditApplied)}</strong>
+          </div>
+          <div className="mrf-summary-row">
+            <span>Extra Payment Needed</span>
+            <strong>{money(maxPayable)}</strong>
+          </div>
+          {renewalCreditRemaining > 0 && (
+            <div className="mrf-summary-row">
+              <span>Credit Balance Left</span>
+              <strong>{money(renewalCreditRemaining)}</strong>
+            </div>
+          )}
+          <p className="mrf-renewal-credit-help">
+            Credit is applied first. Collect only the extra payment shown above.
+          </p>
+        </div>
+      )}
+
       <div className="mrf-final-bar dp-final-bar">
-        <span>Final Price to Pay</span>
+        <span>{renewalCreditApplied > 0 ? 'Amount to Collect' : 'Final Price to Pay'}</span>
         <strong>{money(maxPayable)}</strong>
       </div>
 

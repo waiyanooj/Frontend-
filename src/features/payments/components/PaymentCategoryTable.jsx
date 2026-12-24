@@ -70,6 +70,36 @@ function isSettlementRecordRow(row) {
   );
 }
 
+function isPlanSwitchRow(row) {
+  const itemName = String(
+    row?.item_name_snapshot || row?.itemNameSnapshot || row?.item_name || ''
+  ).toLowerCase();
+  return (
+    row?.switch_from_subscription_id != null ||
+    row?.switchFromSubscriptionId != null ||
+    itemName.includes('plan switch')
+  );
+}
+
+function getPlanSwitchCreditAmount(row, paidAmount, dueAmount) {
+  const base = Number(row?.base_amount ?? row?.base_amount_snapshot ?? 0);
+  const discount = Number(row?.discount_amount ?? row?.discount_amount_snapshot ?? 0);
+  if (!Number.isFinite(base) || base <= 0) return 0;
+  return Math.max(0, base - Math.max(0, discount) - paidAmount - dueAmount);
+}
+
+function getRenewalCreditAmount(row, promoCode) {
+  const itemName = String(
+    row?.item_name_snapshot || row?.itemNameSnapshot || row?.item_name || ''
+  ).toLowerCase();
+  const discount = Number(
+    row?.discount_amount ?? row?.discount_amount_snapshot ?? 0
+  );
+  return itemName.includes('(renewal)') && !promoCode && discount > 0
+    ? discount
+    : 0;
+}
+
 function getPaidAmountValue(row, allPayments = []) {
   if (isSettlementRecordRow(row)) {
     const rawSettled =
@@ -317,6 +347,11 @@ export default function PaymentCategoryTable({
   const showAccountantQueue =
     Boolean(isAccountant) || String(role || '').toLowerCase() === 'accountant';
   const isReceptionistView = !showAdminAudit && !showAccountantQueue;
+  const tableView = showAccountantQueue
+    ? 'accountant'
+    : showAdminAudit
+      ? 'admin'
+      : 'receptionist';
   const today = getTodayISO();
   const isDaily = activeTab === 'daily';
   const isClass = activeTab === 'class';
@@ -474,8 +509,12 @@ export default function PaymentCategoryTable({
         </div>
         <span className="muted">{safeRows.length} records</span>
       </div>
-      <div className="table-scroll">
-        <table>
+      <div
+        className={`table-scroll payp-table-scroll payp-table-scroll--${tableView}`}
+      >
+        <table
+          className={`payp-category-table payp-category-table--${tableView}`}
+        >
           <thead>
             {showAccountantQueue ? (
               <tr>
@@ -533,6 +572,14 @@ export default function PaymentCategoryTable({
               const paidAmount = getPaidAmountValue(row, referenceRows);
               const promoCode = getPromoCodeValue(row);
               const itemName = getItemNameValue(row, isDaily, isClass);
+              const isPlanSwitch = !isDaily && !isClass && isPlanSwitchRow(row);
+              const planSwitchItemName = isPlanSwitch
+                ? `${itemName.replace(/\s*\(plan switch\)/gi, '').trim()} (Plan Switch · Credit Applied)`
+                : itemName;
+              const planSwitchCredit = isPlanSwitch
+                ? getPlanSwitchCreditAmount(row, paidAmount, dueAmount)
+                : 0;
+              const renewalCredit = getRenewalCreditAmount(row, promoCode);
               const subLabel = getSubscriptionLabel(row);
               const alreadySettled =
                 dueAmount <= 0 && isRowAlreadySettled(row, referenceRows);
@@ -1021,10 +1068,16 @@ export default function PaymentCategoryTable({
                         gap: '3px',
                       }}
                     >
-                      <strong>{itemName}</strong>
+                      <strong>
+                        {planSwitchItemName}
+                      </strong>
                       {isMembership && (
                         <small className="payp-sub-text">
-                          {isRecurring ? 'Auto-Recurring' : 'One-Time'}
+                          {isPlanSwitch
+                            ? 'Credit Applied'
+                            : isRecurring
+                              ? 'Auto-Recurring'
+                              : 'One-Time'}
                         </small>
                       )}
                       {promoCode ? (
@@ -1051,14 +1104,30 @@ export default function PaymentCategoryTable({
                   <td className="amount-cell">
                     <div>
                       <strong>{money(paidAmount)}</strong>
+                      {isPlanSwitch && planSwitchCredit > 0 && (
+                        <small className="payp-sub-text">
+                          Credit applied: {money(planSwitchCredit)}
+                        </small>
+                      )}
+                      {!isPlanSwitch && renewalCredit > 0 && (
+                        <small className="payp-sub-text">
+                          Credit applied: {money(renewalCredit)}
+                        </small>
+                      )}
                       {renderRemainingNote(dueAmount, stripeRow, statusLabel)}
                     </div>
                   </td>
                   <td className="reference">
                     <div>
-                      <span>{methodLabel}</span>
+                      <span>
+                        {isPlanSwitch && paidAmount === 0 && planSwitchCredit > 0
+                          ? 'Internal credit'
+                          : methodLabel}
+                      </span>
                       <small className="payp-sub-text">
-                        {stripeRow
+                        {isPlanSwitch && paidAmount === 0 && planSwitchCredit > 0
+                          ? 'No cash collected'
+                          : stripeRow
                           ? 'Stripe / Card Auto'
                           : mobileProvider
                             ? `Manual · ${mobileProvider}`

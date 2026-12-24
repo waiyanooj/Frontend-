@@ -608,17 +608,30 @@ export function normalizePaymentRecord(
 
 export function buildReceiptText(item) {
   const remAmt = Number(item.remaining_amount ?? item.balance_due ?? 0);
+  const isPlanSwitch =
+    Boolean(item.is_plan_switch) ||
+    item.switch_from_subscription_id != null ||
+    String(item.item_name ?? item.item_name_snapshot ?? '').toLowerCase().includes('plan switch');
+  const isCreditAppliedRecord =
+    isPlanSwitch || Boolean(item.is_renewal_credit_record);
+  const creditApplied = Math.max(
+    0,
+    Number(item.credit_applied_amount ?? 0) || 0
+  );
   const lines = [
     `Receipt No: ${item.receipt_no}`,
-    `Type: ${item.payment_type}`,
+    `Type: ${isPlanSwitch ? 'plan switch credit record' : item.is_renewal_credit_record ? 'renewal credit record' : item.payment_type}`,
     `Billing: ${item.billing_mode || 'one_time'}`,
     `Payer: ${item.payer_name} (${item.payer_code})`,
     `Item: ${item.item_name}`,
-    `Method: ${item.payment_method}`,
-    `Paid: ${money(item.paid_amount)}`,
+    `Method: ${item.receipt_display_method || item.payment_method}`,
+    ...(isCreditAppliedRecord && creditApplied > 0
+      ? [`Credit applied: ${money(creditApplied)}`]
+      : []),
+    `${isCreditAppliedRecord ? 'Cash paid' : 'Paid'}: ${money(item.paid_amount)}`,
     `Remaining: ${money(remAmt)}`,
     `Date: ${item.paid_date}`,
-    `Status: ${item.status}`,
+    `Status: ${item.receipt_display_status || item.status}`,
   ];
   if (item.reference_id) lines.push(`Ref: ${item.reference_id}`);
   if (item.stripe_invoice_id) {
@@ -685,7 +698,19 @@ export function printReceiptElement(item) {
   const paidAt = escapeHtml(
     formatReceiptTimestamp(item.paid_at || item.createdAt || item.paid_date)
   );
-  const statusText = escapeHtml(String(item.status || 'paid').toUpperCase());
+  const isPlanSwitch =
+    Boolean(item.is_plan_switch) ||
+    item.switch_from_subscription_id != null ||
+    String(item.item_name ?? item.item_name_snapshot ?? '').toLowerCase().includes('plan switch');
+  const isRenewalCredit = Boolean(item.is_renewal_credit_record);
+  const isCreditAppliedRecord = isPlanSwitch || isRenewalCredit;
+  const creditApplied = Math.max(
+    0,
+    Number(item.credit_applied_amount ?? 0) || 0
+  );
+  const statusText = escapeHtml(
+    String(item.receipt_display_status || item.status || 'paid').toUpperCase()
+  );
   const payerName = escapeHtml(
     item.payer_name || item.member_name || item.fullName || EM_DASH
   );
@@ -709,14 +734,21 @@ export function printReceiptElement(item) {
     item.remaining_amount ?? item.balance_due ?? 0
   );
   const methodText = escapeHtml(
-    String(item.payment_method || 'cash').replace('_', ' ').toUpperCase()
+    String(item.receipt_display_method || item.payment_method || 'cash')
+      .replace('_', ' ')
+      .toUpperCase()
   );
+  const titleLabel = isPlanSwitch
+    ? 'PLAN SWITCH CREDIT RECORD'
+    : isRenewalCredit
+      ? 'RENEWAL PAYMENT'
+      : titleText;
 
   const printArea = document.createElement('div');
   printArea.id = 'receipt-print-area';
   printArea.innerHTML = `
     <div class="slip-header">
-      <div class="slip-title">${titleText}</div>
+      <div class="slip-title">${titleLabel}</div>
       <div class="slip-badge">${statusText}</div>
       <div class="slip-sub">No: ${receiptNo}</div>
       <div class="slip-sub">${paidAt}</div>
@@ -757,14 +789,30 @@ export function printReceiptElement(item) {
         <span>Method</span>
         <span>${methodText}</span>
       </div>
+      ${
+        isCreditAppliedRecord && creditApplied > 0
+          ? `<div class="slip-line">
+               <span>Credit Applied</span>
+               <span>${escapeHtml(money(creditApplied))}</span>
+             </div>`
+          : ''
+      }
     </div>
 
     <hr class="slip-hr" />
 
     <div class="slip-total">
-      <span>TOTAL PAID</span>
-      <span>${escapeHtml(money(paidAmount))}</span>
+      <span>${isCreditAppliedRecord && creditApplied > 0 ? 'CREDIT APPLIED' : 'TOTAL PAID'}</span>
+      <span>${escapeHtml(money(isCreditAppliedRecord && creditApplied > 0 ? creditApplied : paidAmount))}</span>
     </div>
+    ${
+      isCreditAppliedRecord
+        ? `<div class="slip-line">
+             <span>CASH PAID</span>
+             <span>${escapeHtml(money(paidAmount))}</span>
+           </div>`
+        : ''
+    }
     <div class="slip-line">
       <span>REMAINING</span>
       <span>${escapeHtml(money(Math.max(0, remainingAmount)))}</span>

@@ -55,10 +55,10 @@ const PAYMENT_LABELS = {
   card: 'card',
   visa: 'card',
 };
-function roundUpTo100(amount) {
+function roundToNearest100(amount) {
   const num = Number(amount);
   if (!Number.isFinite(num) || num <= 0) return 0;
-  return Math.ceil(num / 100) * 100;
+  return Math.round(num / 100) * 100;
 }
 function formatPromoOptionLabel(promo) {
   const code = promo?.code || promo?.promo_code || 'PROMO';
@@ -2166,7 +2166,7 @@ export default function MemberRegisterPage({ onNavigate }) {
             ? switchRemainingCredit
             : Math.max(0, availableTotal - displayedCredit);
           const displayedPayable = Number(pricing.finalPrice ?? 0);
-          const estimatedAfterCredit = roundUpTo100(
+          const estimatedAfterCredit = roundToNearest100(
             Math.max(
               0,
               Number(basePricing.finalPrice ?? 0) -
@@ -2227,6 +2227,12 @@ export default function MemberRegisterPage({ onNavigate }) {
                   <span>Plan Price</span>
                   <strong>{money(pricing.planPrice ?? 0)}</strong>
                 </div>
+                {availableTotal > 0 && (
+                  <div className="mrf-summary-row">
+                    <span>Credit Before Switch</span>
+                    <strong>{money(availableTotal)}</strong>
+                  </div>
+                )}
                 {totalDiscount > 0 && (
                   <div className="mrf-summary-row">
                     <span>Promo Discount</span>
@@ -2235,13 +2241,13 @@ export default function MemberRegisterPage({ onNavigate }) {
                 )}
                 {displayedCredit > 0 && (
                   <div className="mrf-summary-row">
-                    <span>Applied Credit</span>
+                    <span>Credit Used</span>
                     <strong>{money(displayedCredit)}</strong>
                   </div>
                 )}
                 {displayedRemainingCredit > 0 && (
                   <div className="mrf-summary-row">
-                    <span>Remaining Credit</span>
+                    <span>Credit Remaining</span>
                     <strong>{money(displayedRemainingCredit)}</strong>
                   </div>
                 )}
@@ -2411,6 +2417,17 @@ export default function MemberRegisterPage({ onNavigate }) {
           }
           form={form}
           pricing={pricing}
+          renewalPlanPrice={
+            isRenewalMode
+              ? Math.max(0, Number(basePricing.finalPrice ?? 0))
+              : 0
+          }
+          renewalCreditApplied={
+            isRenewalMode ? Number(pricing.creditAmount ?? 0) : 0
+          }
+          renewalCreditRemaining={
+            isRenewalMode ? Number(pricing.remainingCredit ?? 0) : 0
+          }
           effectivePaidAmount={effectivePaidAmount}
           remainingBalance={remainingBalance}
           isSubmitting={isSubmitting}
