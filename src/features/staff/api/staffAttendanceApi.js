@@ -44,6 +44,25 @@ export function createStaffAttendanceApi(client = httpClient) {
       );
     },
 
+    // POST /api/staff-attendance
+    async createAttendance(data, { withAccessToken, signal } = {}) {
+      if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        throw new Error('Invalid attendance data.');
+      }
+
+      validateStaffId(data.staffId);
+
+      return withAccessToken(
+        (accessToken, requestSignal) =>
+          client.post('/staff-attendance', {
+            json: data,
+            accessToken,
+            signal: requestSignal || signal,
+          }),
+        { signal }
+      );
+    },
+
     // POST /api/staff-attendance/check-in
     async checkIn(staffId, { withAccessToken, signal } = {}) {
       validateStaffId(staffId);
@@ -67,6 +86,20 @@ export function createStaffAttendanceApi(client = httpClient) {
         (accessToken, requestSignal) =>
           client.post('/staff-attendance/check-out', {
             json: { staffId: Number(staffId) },
+            accessToken,
+            signal: requestSignal || signal,
+          }),
+        { signal }
+      );
+    },
+
+    // DELETE /api/staff-attendance/:id
+    async deleteAttendance(id, { withAccessToken, signal } = {}) {
+      validateStaffId(id);
+
+      return withAccessToken(
+        (accessToken, requestSignal) =>
+          client.delete(`/staff-attendance/${Number(id)}`, {
             accessToken,
             signal: requestSignal || signal,
           }),

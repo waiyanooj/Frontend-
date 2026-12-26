@@ -27,6 +27,7 @@ export const permissions = Object.freeze({
     read: ADMIN_ONLY,
     create: ADMIN_ONLY,
     update: ADMIN_ONLY,
+    delete: ADMIN_ONLY,
   },
   trainers: { read: ADMIN_RECEPTIONIST_TRAINER, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY, limited: ['Trainer'] },
   classes: { read: ADMIN_RECEPTIONIST_TRAINER, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY, limited: ['Receptionist', 'Trainer'] },
@@ -59,4 +60,3 @@ export const canDelete = (role, feature) => canAccess(role, feature, 'delete');
 // Compatibility helper for existing editable resource pages. New controls should
 // use an operation-specific helper.
 export const canWrite = (role, feature) => canCreate(role, feature) || canUpdate(role, feature);
-
