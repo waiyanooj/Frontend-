@@ -1,3 +1,4 @@
+import PlanEmptyState from '../components/PlanEmptyState';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { canWrite } from '../../../config/permissions';
@@ -195,10 +196,13 @@ export default function MembershipPlansPage({ onNavigate }) {
           onCancel={handleCloseForm}
         />
       ) : visiblePlans.length === 0 ? (
-        <div className="panel empty-state">
-          <h3>No {selectedTier} membership plans</h3>
-          <p>No plans available to display here yet.</p>
-        </div>
+        !error && (
+          <PlanEmptyState
+            tier={selectedTier}
+            canManage={canManage}
+            onViewAll={() => setSelectedTier('All')}
+          />
+        )
       ) : (
         <div className="pl-grid">
           {visiblePlans.map((plan) => (
@@ -206,7 +210,6 @@ export default function MembershipPlansPage({ onNavigate }) {
               key={plan.id}
               plan={plan}
               registrationFee={registrationFee}
-              unitLabel="Months"
               canManage={canManage}
               onEdit={handleEdit}
               onAnnounce={handleAnnounce}

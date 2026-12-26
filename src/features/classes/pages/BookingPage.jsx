@@ -1,3 +1,4 @@
+import EmptyState from '../../../components/common/EmptyState';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useAuth } from '../../auth/hooks/useAuth';
@@ -340,7 +341,9 @@ export default function BookingPage() {
                 onChange={(event) => setSelectedClass(event.target.value)}
                 required
               >
-                <option value="">Choose a class</option>
+                <option value="">
+                  {loading ? 'Loading classes...' : availableClasses.length ? 'Choose a class' : 'No upcoming classes'}
+                </option>
 
                 {availableClasses.map((item) => (
                   <option key={item.classId} value={item.classId}>
@@ -531,11 +534,14 @@ export default function BookingPage() {
               </tbody>
             </table>
 
-            {filteredBookings.length === 0 && (
-              <div className="empty-state">
-                <h3>No bookings found</h3>
-                <p>There are no bookings matching this filter.</p>
-              </div>
+            {!filteredBookings.length && !error && (
+              <EmptyState
+                icon={bookings.length ? 'search' : 'nav-bookings'}
+                title={bookings.length ? 'No matching bookings' : 'No bookings yet'}
+                description={bookings.length
+                  ? 'Select All Bookings to see every reservation.'
+                  : 'Class reservations will appear here once booked.'}
+              />
             )}
           </div>
         )}

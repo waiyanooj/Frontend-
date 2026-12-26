@@ -1,3 +1,4 @@
+import EmptyState from '../../../components/common/EmptyState';
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { canCreate, canUpdate } from '../../../config/permissions.js';
@@ -52,7 +53,7 @@ export default function DailyPassPlanPage({ onNavigate }) {
   const canAnnouncePlan = canUpdate(role, 'daily-package');
 
   const [plans, setPlans] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
@@ -284,6 +285,17 @@ export default function DailyPassPlanPage({ onNavigate }) {
         />
       )}
 
+      {!loading && !error && !showCreateForm && !plans.length && (
+        <EmptyState
+          panel
+          icon="nav-daily-passes"
+          title="No daily pass plans yet"
+          description={canCreatePlan
+            ? 'Use Add Pass to set up your first daily pass.'
+            : 'Available daily passes will appear here.'}
+        />
+      )}
+
       <div className="plan-grid">
         {plans.map((plan, index) => {
           const planId = getPlanId(plan) ?? index;
@@ -296,16 +308,16 @@ export default function DailyPassPlanPage({ onNavigate }) {
               className={`plan-card ${active ? 'featured' : ''}`}
             >
               <div className="eyebrow">{plan.code || 'PASS'}</div>
-              <h2>{plan.name || plan.plan_name}</h2>
+              <h2>{plan.name || plan.plan_name || 'Daily Pass'}</h2>
               <p>{plan.subtitle || plan.description || ''}</p>
               <div className="plan-price">{formatMMK(plan.price ?? 0)}</div>
               <small className="muted">
-                {days} day(s) ·{' '}
+                {days} {days === 1 ? 'day' : 'days'} ·{' '}
                 <span className={active ? 'positive' : 'negative'}>
                   {active ? 'Active' : 'Inactive'}
                 </span>
                 {' · '}
-                <span className={plan.announced ? 'positive' : 'negative'}>
+                <span className={plan.announced ? 'positive' : 'muted'}>
                   {plan.announced ? 'Announced' : 'Draft'}
                 </span>
               </small>

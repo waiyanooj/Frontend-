@@ -150,6 +150,7 @@ export default function MemberRegisterPage({ onNavigate }) {
     };
   }, []);
 
+  const [catalogLoading, setCatalogLoading] = useState(true);
   const [apiCatalog, setApiCatalog] = useState({
     plans: null,
     promotions: null,
@@ -184,6 +185,7 @@ export default function MemberRegisterPage({ onNavigate }) {
         ? paysRes?.data || paysRes
         : prev.payments,
     }));
+    setCatalogLoading(false);
   }, []);
 
   useEffect(() => {
@@ -1703,6 +1705,8 @@ export default function MemberRegisterPage({ onNavigate }) {
           {stage === 'select_plan' && (
             <MemberPlanStep
               plans={plans}
+              loading={catalogLoading}
+              unavailable={apiCatalog.plans === null}
               selectedPlanId={selectedPlanId}
               onSelectPlan={handleSelectPlan}
               onNext={handleProceedFromPlan}

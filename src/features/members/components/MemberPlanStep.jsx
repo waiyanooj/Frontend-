@@ -1,12 +1,29 @@
+import EmptyState from '../../../components/common/EmptyState';
 import money from '../../../utils/formatCurrency';
 
 export default function MemberPlanStep({
   plans = [],
+  loading = false,
+  unavailable = false,
   selectedPlanId,
   onSelectPlan,
   onNext,
 }) {
   const safePlans = Array.isArray(plans) ? plans : [];
+
+  if (!safePlans.length) {
+    if (loading) return <div className="panel empty-state" role="status">Loading plans...</div>;
+    return (
+      <EmptyState
+        panel
+        icon="plans"
+        title={unavailable ? 'Could not load plans' : 'No membership plans available'}
+        description={unavailable
+          ? 'Refresh the page to try again.'
+          : 'An active, announced plan is required to register a member.'}
+      />
+    );
+  }
 
   return (
     <div className="panel mrf-card">
@@ -18,7 +35,7 @@ export default function MemberPlanStep({
           const active = planIdStr === String(selectedPlanId);
           const planName = plan?.name || plan?.plan_name || 'Membership Plan';
           const durationMonths =
-            plan?.duration_months ?? plan?.months ?? 1;
+            Number(plan?.duration_months ?? plan?.durationMonths ?? plan?.duration ?? plan?.months);
           const planPrice =
             plan?.price ?? plan?.base_price ?? plan?.amount ?? 0;
 
@@ -27,11 +44,16 @@ export default function MemberPlanStep({
               key={`${planIdStr}-${idx}`}
               type="button"
               className={`mrf-plan-box ${active ? 'is-active' : ''}`}
+              aria-pressed={active}
               onClick={() => onSelectPlan?.(planIdStr)}
             >
               <div>
                 <strong>{planName}</strong>
-                <small>{durationMonths} month(s)</small>
+                <small>
+                  {durationMonths > 0
+                    ? `${durationMonths} ${durationMonths === 1 ? 'month' : 'months'}`
+                    : 'Duration unavailable'}
+                </small>
               </div>
               <span>{money(planPrice)}</span>
             </button>

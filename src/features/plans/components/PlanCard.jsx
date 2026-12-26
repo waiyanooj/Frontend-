@@ -29,7 +29,6 @@ function normalizeItemList(raw) {
 export default function PlanCard({
   plan,
   registrationFee = null,
-  unitLabel = 'Months',
   isDailyPass = false,
   canManage = false,
   onEdit,
@@ -39,6 +38,8 @@ export default function PlanCard({
   if (!plan) return null;
 
   const tierLabel = plan.tier || 'Standard';
+  const months = Number(plan.duration ?? plan.durationMonths ?? plan.duration_months);
+  const status = String(plan.status || 'active').toLowerCase();
   const isFeatured =
     tierLabel.toLowerCase().includes('premium') ||
     tierLabel.toLowerCase().includes('vip');
@@ -62,20 +63,20 @@ export default function PlanCard({
             <span className={`badge ${plan.announced ? 'green' : 'amber'}`}>
               {plan.announced ? 'Announced' : 'Draft'}
             </span>
-            <span className={`badge ${plan.status === 'active' ? 'green' : 'red'}`}>
-              {plan.status || 'active'}
+            <span className={`badge ${status === 'active' ? 'green' : 'amber'}`}>
+              {status}
             </span>
           </div>
         )}
       </div>
 
       <h3 className="pl-card__title">
-        {isDailyPass ? `${tierLabel} Pass` : plan.name}
+        {isDailyPass ? `${tierLabel} Pass` : plan.name || tierLabel}
       </h3>
 
       {!isDailyPass && (
         <p className="pl-card__duration">
-          {plan.duration} {unitLabel}
+          {months > 0 ? `${months} ${months === 1 ? 'month' : 'months'}` : 'Duration unavailable'}
         </p>
       )}
 

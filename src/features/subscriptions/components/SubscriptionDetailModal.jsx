@@ -131,7 +131,7 @@ export default function SubscriptionDetailModal({
           <div>
             <dt>Plan</dt>
             <dd>
-              {planName} ({durationMonths} mo · 30d/mo)
+              {planName === '—' ? 'No plan' : `${planName} (${durationMonths} mo · 30d/mo)`}
             </dd>
           </div>
           <div>

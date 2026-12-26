@@ -97,11 +97,11 @@ export default function MemberCardModal({ member, onClose }) {
           </div>
           <div>
             <dt>Subscription ID</dt>
-            <dd>{member.subscription_id || '—'}</dd>
+            <dd>{member.subscription_id || 'No subscription'}</dd>
           </div>
           <div>
             <dt>Plan</dt>
-            <dd>{member.plan_name || '—'}</dd>
+            <dd>{member.plan_name && member.plan_name !== '—' ? member.plan_name : 'No plan'}</dd>
           </div>
           <div>
             <dt>Subscription End Date</dt>

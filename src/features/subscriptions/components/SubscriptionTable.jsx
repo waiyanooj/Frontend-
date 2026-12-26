@@ -4,6 +4,7 @@ import { computeNextSubscriptionPeriod } from '../api/subscriptionsApi';
 
 export default function SubscriptionTable({
   rows = [],
+  hasSubscriptions,
   today,
   totalCount = 0,
   page = 1,
@@ -24,8 +25,8 @@ export default function SubscriptionTable({
   const safePageSize = Math.max(1, Number(pageSize) || 8);
 
   return (
-    <section className="panel subp-panel">
-      <div className="table-scroll subp-table-scroll">
+    <>
+      <div className="table-scroll">
         <table className="subp-table">
           <thead>
             <tr>
@@ -74,8 +75,8 @@ export default function SubscriptionTable({
               const memberName = row?.member_name || row?.full_name || '—';
               const memberCode = row?.member_code || '—';
               const memberPhone = row?.member_phone || row?.phone || '—';
-              const planName =
-                row?.plan_name || row?.plan_name_snapshot || '—';
+              const planName = row?.plan_name || row?.plan_name_snapshot;
+              const hasPlan = planName && planName !== '—';
               const durationMonths =
                 row?.duration_months ?? row?.duration_months_snapshot ?? 1;
 
@@ -115,10 +116,10 @@ export default function SubscriptionTable({
                   <td className="subp-cell-plan">
                     <div className="subp-plan-stack">
                       <strong className="subp-primary-text">
-                        {planName}
+                        {hasPlan ? planName : 'No plan'}
                       </strong>
                       <small className="subp-sub-text">
-                        {durationMonths} mo (30d/mo) ·{' '}
+                        {hasPlan && `${durationMonths} mo (30d/mo) · `}
                         <span
                           className={
                             billingProvider === 'stripe'
@@ -127,8 +128,8 @@ export default function SubscriptionTable({
                           }
                         >
                           {billingProvider === 'stripe'
-                            ? 'stripe (auto UI)'
-                            : 'manual'}
+                            ? 'Auto / Stripe'
+                            : 'Manual'}
                         </span>
                       </small>
                     </div>
@@ -227,15 +228,15 @@ export default function SubscriptionTable({
             })}
           </tbody>
         </table>
-
-        {!safeRows.length && (
-          <div className="empty-state">
-            <Icon name="search" size={32} />
-            <h3>No matching subscriptions</h3>
-            <p>Try another search or filter.</p>
-          </div>
-        )}
       </div>
+
+      {!safeRows.length && (
+        <div className="empty-state" role="status">
+          <Icon name="search" size={32} />
+          <h3>{hasSubscriptions ? 'No matching subscriptions' : 'No subscriptions yet'}</h3>
+          {hasSubscriptions && <p>Try another search or filter.</p>}
+        </div>
+      )}
 
       <div className="table-footer">
         <span>
@@ -268,6 +269,6 @@ export default function SubscriptionTable({
           </button>
         </div>
       </div>
-    </section>
+    </>
   );
 }

@@ -1,7 +1,9 @@
+import EmptyState from '../../../components/common/EmptyState';
 import { formatMMK } from '../api/dailyPassApi';
 
 export default function PassPlanStep({
   plans,
+  loading = false,
   selectedPlanId,
   onSelectPlan,
   error,
@@ -15,9 +17,15 @@ export default function PassPlanStep({
       <h2>Choose Plan</h2>
 
       {planList.length === 0 ? (
-        <div className="dp-info-box">
-          <span className="muted">No daily pass plans available.</span>
-        </div>
+        loading ? (
+          <p className="empty-state" role="status">Loading daily pass plans...</p>
+        ) : !error && (
+          <EmptyState
+            icon="nav-daily-passes"
+            title="No daily pass plans available"
+            description="An active, announced pass is required to make a sale."
+          />
+        )
       ) : (
         <div className="dp-plan-mini-grid">
           {planList.map((plan, index) => {
@@ -38,7 +46,7 @@ export default function PassPlanStep({
                 aria-pressed={active}
                 onClick={() => onSelectPlan(planKey)}
               >
-                <div className="dp-plan-mini-title">{plan.name || plan.plan_name}</div>
+                <div className="dp-plan-mini-title">{plan.name || plan.plan_name || 'Daily Pass'}</div>
                 <div className="dp-plan-mini-sub">{subtitle}</div>
                 <div className={`dp-plan-mini-price ${active ? 'is-selected' : ''}`}>
                   {formatMMK(price)}

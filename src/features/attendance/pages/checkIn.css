@@ -1121,7 +1121,7 @@ main.page-content:has(> .attendance-page) {
   cursor: not-allowed;
 }
 
-@media (max-width: 520px) {
+@container workspace (max-width: 520px) {
   .history-pagination {
     flex-direction: column;
     align-items: flex-start;
@@ -1137,7 +1137,7 @@ main.page-content:has(> .attendance-page) {
 
 /* RESPONSIVE */
 
-@media (max-width: 1100px) {
+@container workspace (max-width: 1100px) {
   .attendance-main-grid {
     grid-template-columns: 1fr;
   }
@@ -1151,7 +1151,7 @@ main.page-content:has(> .attendance-page) {
   }
 }
 
-@media (max-width: 700px) {
+@container workspace (max-width: 700px) {
   main.page-content:has(> .attendance-page) {
     padding: 18px 14px !important;
   }
@@ -1173,7 +1173,7 @@ main.page-content:has(> .attendance-page) {
   }
 }
 
-@media (max-width: 480px) {
+@container workspace (max-width: 480px) {
   main.page-content:has(> .attendance-page) {
     padding: 14px 10px !important;
   }

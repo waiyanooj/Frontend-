@@ -51,8 +51,8 @@
 }
 
 .payp-seg-btn.is-active {
-  background: #d92338;
-  color: #ffffff;
+  background: var(--accent);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 
@@ -345,9 +345,9 @@
 }
 
 .payp-slip-state.is-unprinted {
-  color: #ffb4bc;
-  background: rgba(225, 29, 72, 0.14);
-  border: 1px solid rgba(248, 113, 113, 0.3);
+  color: var(--muted);
+  background: var(--field);
+  border: 1px solid var(--control-border);
 }
 
 .payp-remaining-due {
@@ -476,7 +476,7 @@
   padding-top: 4px;
 }
 
-@media (max-width: 640px) {
+@container workspace (max-width: 640px) {
   .payp-section-head {
     flex-direction: column;
     align-items: flex-start;
@@ -495,7 +495,9 @@
   .payp-date-input {
     width: 100%;
   }
+}
 
+@media (max-width: 640px) {
   .payp-rcpt-actions {
     flex-direction: column;
     align-items: stretch;

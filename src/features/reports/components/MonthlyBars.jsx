@@ -1,7 +1,12 @@
+import EmptyState from '../../../components/common/EmptyState';
 import { formatMoney, formatMonth } from '../utils/reportUtils.js';
 
 /** Income vs expenses per month as simple CSS bars, followed by the exact figures. */
 export default function MonthlyBars({ monthly }) {
+  if (!monthly.length) {
+    return <EmptyState icon="reports" title="No financial activity in this period" />;
+  }
+
   const peak = Math.max(1, ...monthly.flatMap((row) => [row.income, row.expenses]));
   return (
     <>

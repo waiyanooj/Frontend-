@@ -12,7 +12,7 @@
 }
 
 .booking-eyebrow {
-  color: #e04444;
+  color: var(--accent);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 1.5px;
@@ -25,7 +25,7 @@
 }
 
 .booking-heading h1 span {
-  color: #e04444;
+  color: var(--accent);
 }
 
 .booking-heading p,
@@ -157,7 +157,7 @@
 }
 
 .booking-member-option > span:last-child {
-  color: #e04444;
+  color: var(--accent);
   font-size: 12px;
   font-weight: 700;
 }
@@ -271,13 +271,13 @@
   border-color: rgba(45, 180, 110, 0.4);
 }
 
-@media (max-width: 900px) {
+@container workspace (max-width: 900px) {
   .booking-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 600px) {
+@container workspace (max-width: 600px) {
   .booking-heading,
   .booking-list-heading {
     align-items: stretch;

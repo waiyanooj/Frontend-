@@ -4,6 +4,12 @@
   gap: 24px;
 }
 
+.class-attendance-page .page-heading .eyebrow,
+.class-attendance-page .page-heading h1 span,
+.class-attendance-kicker {
+  color: var(--accent);
+}
+
 .class-attendance-page > .alert {
   margin-bottom: 0;
 }
@@ -53,7 +59,6 @@
 }
 
 .class-attendance-kicker {
-  color: #e04444;
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 1.4px;
@@ -244,13 +249,13 @@
   font-size: 12px;
 }
 
-@media (max-width: 900px) {
+@container workspace (max-width: 900px) {
   .class-attendance-forms {
     grid-template-columns: 1fr;
   }
 }
 
-@media (max-width: 600px) {
+@container workspace (max-width: 600px) {
   .class-attendance-forms {
     padding: 0 16px 18px;
   }

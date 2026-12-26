@@ -133,8 +133,7 @@
 
 .staff-table {
   width: 100%;
-  max-width: 100%;
-  min-width: 0;
+  min-width: 820px;
   table-layout: fixed;
   white-space: normal;
 }
@@ -282,11 +281,5 @@
 
   .staff-details-card > .heading-actions {
     padding: 0 18px 16px;
-  }
-}
-
-@media (max-width: 760px) {
-  .staff-table {
-    min-width: 820px;
   }
 }

@@ -1,3 +1,4 @@
+import EmptyState from '../../../components/common/EmptyState';
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { canWrite } from '../../../config/permissions';
@@ -734,10 +735,24 @@ export default function PromotionListPage() {
           </div>
         </form>
       ) : visiblePromotions.length === 0 ? (
-        <div className="panel empty-state">
-          <h3>No promotions available</h3>
-          <p>No promotions to display here yet.</p>
-        </div>
+        !error && (
+          <EmptyState
+            panel
+            icon="promotions"
+            title={targetFilter === 'expired' ? 'No expired promotions' : 'No promotions available'}
+            description={targetFilter !== 'all'
+              ? 'There are no promotions in this category.'
+              : canManage
+                ? 'Use Add Promotion to create a new offer.'
+                : 'Active offers will appear here once they are announced.'}
+          >
+            {targetFilter !== 'all' && (
+              <button type="button" className="text-button" onClick={() => setTargetFilter('all')}>
+                View all promotions
+              </button>
+            )}
+          </EmptyState>
+        )
       ) : (
         <div className="pl-grid">
           {visiblePromotions.map((promo) => {

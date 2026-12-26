@@ -1,3 +1,4 @@
+import EmptyState from '../../../components/common/EmptyState';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Modal from '../../../components/ui/Modal';
 import * as dailyPassApi from '../api/dailyPassApi';
@@ -133,7 +134,7 @@ function normalizeRecord(raw) {
 export default function DailyPassRecordsPage({ onNavigate }) {
   const [today, setToday] = useState(() => getTodayISO());
   const [records, setRecords] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const [selectedDate, setSelectedDate] = useState('');
@@ -580,96 +581,99 @@ export default function DailyPassRecordsPage({ onNavigate }) {
               </tr>
             </thead>
             <tbody>
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan="6" className="muted">
-                    {loading
-                      ? 'Loading daily pass records…'
-                      : `No daily pass records found for ${selectedDate || 'this filter'}.`}
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((row) => {
-                  const receipt = getReceiptNo(row);
-                  const guestName = getGuestName(row);
-                  const guestPhone = getGuestPhone(row);
-                  const displayDate =
-                    row._recordDate || row.joinedDate || row.visit_date || '—';
+              {filtered.map((row) => {
+                const receipt = getReceiptNo(row);
+                const guestName = getGuestName(row);
+                const guestPhone = getGuestPhone(row);
+                const displayDate =
+                  row._recordDate || row.joinedDate || row.visit_date || '—';
 
-                  return (
-                    <tr key={row._rowKey}>
-                      <td>{displayDate}</td>
-                      <td>
-                        <div className="dp-guest-stack">
-                          <button
-                            type="button"
-                            className="dp-guest-name-link"
-                            onClick={() => setSelectedGuestRow(row)}
-                            title="View guest visit history"
-                          >
-                            {guestName || '—'}
-                          </button>
-                          <span className="dp-guest-phone-line">
-                            {guestPhone || '—'}
-                          </span>
-                          <button
-                            type="button"
-                            className="dp-guest-history-link"
-                            onClick={() => setSelectedGuestRow(row)}
-                          >
-                            History ({row._totalVisits}x) →
-                          </button>
-                        </div>
-                      </td>
-                      <td>
-                        <span
-                          className={`badge ${
-                            row._status === 'Active' ? 'green' : 'red'
-                          }`}
+                return (
+                  <tr key={row._rowKey}>
+                    <td>{displayDate}</td>
+                    <td>
+                      <div className="dp-guest-stack">
+                        <button
+                          type="button"
+                          className="dp-guest-name-link"
+                          onClick={() => setSelectedGuestRow(row)}
+                          title="View guest visit history"
                         >
-                          {row._status}
+                          {guestName || '—'}
+                        </button>
+                        <span className="dp-guest-phone-line">
+                          {guestPhone || '—'}
                         </span>
-                      </td>
-                      <td>{row._planName}</td>
-                      <td>
-                        {row._promoCode ? (
-                          <button
-                            type="button"
-                            className="badge green payp-promo-link"
-                            style={{ border: 'none', cursor: 'pointer' }}
-                            onClick={(e) => handleGoToPromo(e, row._promoCode)}
-                            title="Open promotion card"
-                          >
-                            {row._promoCode} ↗
-                          </button>
-                        ) : (
-                          <span className="muted">—</span>
-                        )}
-                      </td>
-                      <td>
-                        {receipt ? (
-                          <button
-                            type="button"
-                            className="dp-receipt-anchor"
-                            title="Open in Payments"
-                            onClick={() => handleGoToPayment(receipt)}
-                          >
-                            <span>{receipt}</span>
-                            <span className="dp-anchor-icon" aria-hidden="true">
-                              ↗
-                            </span>
-                          </button>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
+                        <button
+                          type="button"
+                          className="dp-guest-history-link"
+                          onClick={() => setSelectedGuestRow(row)}
+                        >
+                          History ({row._totalVisits}x) →
+                        </button>
+                      </div>
+                    </td>
+                    <td>
+                      <span
+                        className={`badge ${
+                          row._status === 'Active' ? 'green' : 'red'
+                        }`}
+                      >
+                        {row._status}
+                      </span>
+                    </td>
+                    <td>{row._planName}</td>
+                    <td>
+                      {row._promoCode ? (
+                        <button
+                          type="button"
+                          className="badge green payp-promo-link"
+                          style={{ border: 'none', cursor: 'pointer' }}
+                          onClick={(e) => handleGoToPromo(e, row._promoCode)}
+                          title="Open promotion card"
+                        >
+                          {row._promoCode} ↗
+                        </button>
+                      ) : (
+                        <span className="muted">No promotion</span>
+                      )}
+                    </td>
+                    <td>
+                      {receipt ? (
+                        <button
+                          type="button"
+                          className="dp-receipt-anchor"
+                          title="Open in Payments"
+                          onClick={() => handleGoToPayment(receipt)}
+                        >
+                          <span>{receipt}</span>
+                          <span className="dp-anchor-icon" aria-hidden="true">
+                            ↗
+                          </span>
+                        </button>
+                      ) : (
+                        <span className="muted">No receipt</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
+
+        {!filtered.length && loading && (
+          <div className="empty-state" role="status">Loading daily pass records...</div>
+        )}
+        {!filtered.length && !loading && !error && (
+          <EmptyState
+            icon={hasActiveFilters ? 'search' : 'nav-pass-records'}
+            title={hasActiveFilters ? 'No matching daily passes' : 'No daily passes sold yet'}
+            description={hasActiveFilters
+              ? 'Try a different date or clear the filters.'
+              : 'Guest visits will appear here when a daily pass is sold.'}
+          />
+        )}
       </div>
 
       {/* Guest Visit History Overlay */}

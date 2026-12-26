@@ -1,3 +1,4 @@
+import EmptyState from '../../../components/common/EmptyState';
 import { useMemo, useState } from 'react';
 import {
   keepPreviousData,
@@ -463,7 +464,7 @@ export default function ClassAttendancePage() {
   return (
     <main className="class-attendance-page">
       <PageHeader
-        title="Class Attendance"
+        title={<>Class <span>Attendance</span></>}
         description="Record class check-ins and review member and guest attendance."
       >
         <button
@@ -976,13 +977,11 @@ export default function ClassAttendancePage() {
               </table>
 
               {!records.length && !attendanceQuery.isError && (
-                <div className="empty-state">
-                  <h3>No attendance records found</h3>
-                  <p>
-                    Try adjusting the filters or record a new attendance
-                    entry.
-                  </p>
-                </div>
+                <EmptyState
+                  icon="nav-class-attendance"
+                  title="No attendance records found"
+                  description="Try different filters or check in a member or guest."
+                />
               )}
             </div>
 

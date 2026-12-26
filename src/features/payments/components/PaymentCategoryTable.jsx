@@ -1,5 +1,5 @@
 import money from '../../../utils/formatCurrency';
-import Icon from '../../../components/ui/Icon';
+import EmptyState from '../../../components/common/EmptyState';
 import Badge from '../../../components/ui/Badge';
 import {
   canManualSettleRow,
@@ -123,7 +123,7 @@ function getItemNameValue(row, isDaily, isClass) {
     cleanText(row?.item_name) ||
     cleanText(row?.plan_name) ||
     cleanText(row?.pass_name) ||
-    (isDaily ? 'Daily Pass' : isClass ? 'Class Package' : 'Membership Plan')
+    (isDaily ? 'Daily Pass' : isClass ? 'Class Package' : 'No plan')
   );
 }
 
@@ -182,6 +182,8 @@ function setHashFallback(hashPath) {
 
 export default function PaymentCategoryTable({
   activeTab,
+  loading,
+  loadError,
   billingFilter = 'ALL',
   rows = [],
   allPayments = [],
@@ -197,6 +199,9 @@ export default function PaymentCategoryTable({
   const isClass = activeTab === 'class';
   const isMembership = !isDaily && !isClass;
   const safeRows = Array.isArray(rows) ? rows : [];
+  const hasCategoryPayments = Array.isArray(allPayments) &&
+    allPayments.some((payment) => payment.payment_type === activeTab);
+  const categoryLabel = isDaily ? 'daily pass' : isClass ? 'class' : 'membership';
   const referenceRows =
     Array.isArray(allPayments) && allPayments.length > 0
       ? allPayments
@@ -659,15 +664,20 @@ export default function PaymentCategoryTable({
             })}
           </tbody>
         </table>
-
-        {!safeRows.length && (
-          <div className="empty-state">
-            <Icon name="search" size={28} />
-            <h3>No matching payments</h3>
-            <p>No matching payment records found.</p>
-          </div>
-        )}
       </div>
+
+      {!safeRows.length && loading && (
+        <div className="empty-state" role="status">Loading payments...</div>
+      )}
+      {!safeRows.length && !loading && !loadError && (
+        <EmptyState
+          icon={hasCategoryPayments ? 'search' : 'payments'}
+          title={hasCategoryPayments ? 'No matching payments' : `No ${categoryLabel} payments yet`}
+          description={hasCategoryPayments
+            ? 'Try another search or reset the filters.'
+            : 'Payments will appear here once recorded.'}
+        />
+      )}
     </section>
   );
 }

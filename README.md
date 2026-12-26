@@ -13,7 +13,9 @@ node --test tests/*.test.mjs
 
 On Windows PowerShell with script execution disabled, use `npm.cmd run dev` and `npm.cmd run build`.
 
-Choose a role on the demo welcome screen. Sign out from the sidebar to preview another role. Routes use hashes, for example `/#/members`, so refreshing works on static hosts.
+Start the backend on port 3000 and open `http://localhost:5173` in your browser. Sign in with the email address and password of an active staff account. The server supplies the role. On a fresh local database, run `npm run db:seed:admin` in the backend directory after migrations and role seeding. Open the local `backend-gym/.env.admin` for the first Admin login. Running the seeder again leaves existing accounts unchanged.
+
+As Admin, go to **Team & access → User access → Create user** to create a Receptionist, Trainer or Accountant login. The list shows active accounts awaiting a staff link. Use **Staff → Add staff → Link eligible account** to associate a login with an employment record.
 
 ## Features
 
@@ -23,7 +25,7 @@ Choose a role on the demo welcome screen. Sign out from the sidebar to preview a
 - Manual payments with outstanding-balance validation, append-only payment records, and backend settlement.
 - Member check-in, check-out, visit history, paid membership eligibility, and Admin-authorized exception entry with a required reason (the exception flow remains a frontend/demo policy; no backend exception route is mounted).
 - Classes, capacity-limited bookings, duplicate booking prevention, cancellation, and both member and guest class attendance.
-- Trainers with Staff-backed identity selection, staff, equipment, expenses, expense categories, promotions, and demo user records.
+- Trainers with Staff-backed identity selection, staff, equipment, expenses, expense categories, promotions, and Admin-managed staff logins.
 - Daily-pass plan management with create, edit, announce, and enable/disable actions (pending uncommitted work).
 - Financial and payment reports with date filters; recipient-scoped notifications and read state (notification/dashboard backend routes are not mounted).
 - Responsive navigation, native accessible modal dialogs, keyboard focus styles, and reduced-motion support.
@@ -41,7 +43,7 @@ The ERD names the four roles but does not specify a permission matrix. This impl
 
 All roles can access their own notifications. Trainer access is role-wide for classes in the local permission table, while the backend limits Trainer schedule/attendance/trainer reads to the linked Staff profile/own classes and currently filters Trainer out of member and class-schedule read routes. Change `src/config/permissions.js` to refine the local policy, but treat backend RBAC as authoritative; see [frontend auth and RBAC](docs/frontend-auth-rbac.md) for known route-access differences (including gym attendance and staff attendance).
 
-`RequireAuth` checks the demo session. `permissionMiddleware.js` fails closed for unknown roles and is used by `RequirePermission` to protect direct routes. Sidebar visibility uses the same permission configuration. Write controls respect `canWrite`.
+`RequireAuth` checks the authenticated session before opening the staff workspace. `permissionMiddleware.js` fails closed for unknown roles and is used by `RequirePermission` to protect direct routes. Sidebar visibility uses the same permission configuration. Write controls respect `canWrite`.
 
 ## Folder guide
 
@@ -55,11 +57,11 @@ All roles can access their own notifications. Trainer access is role-wide for cl
 - `src/styles/global.css`: responsive UI styles.
 - `tests`: role authorization and subscription calculation tests.
 
-## Demo boundary and backend integration
+## Staff sign-in and backend integration
 
 This repository is the React frontend; the Express/MySQL backend is maintained separately. Shared helpers in `src/lib/httpClient.js` and `src/lib/authenticatedApi.js` (`authenticatedApiRequest`) call backend APIs with the session manager's access token, and the `/api` prefix is supplied centrally. Feature adapters now cover authenticated flows including membership registration/renewal/switch/settlement, membership plans/settings, daily-pass plans/transactions, trainers, gym attendance, class attendance, bookings, payments/receipts and promotions (some changes remain uncommitted).
 
-When no backend origin is configured in development, the app retains its demo mode: data is persisted in browser localStorage and the demo session reference in sessionStorage. Do not enter real sensitive data. The demo role picker and guards are UI previews, not a security boundary. Login selects the first active persisted user for the chosen role. Local sessions are revocable and expire after eight hours; they do not implement production refresh tokens or password authentication.
+With `VITE_API_BASE_URL` unset, Vite proxies `/api` to `http://127.0.0.1:3000`. Sign-in uses `POST /api/auth/login` in development and production. The page restores an existing session using the refresh cookie. The public member site has a separate link and grants no staff permissions.
 
 Full membership registration submits the member, subscription, and payment together to `POST /api/members/register` against the separately running backend configured at `VITE_API_URL`, `VITE_API_BASE_URL` or the Vite `/api` proxy. If a required request fails, the UI reports the error instead of treating browser-local data as a completed database transaction.
 

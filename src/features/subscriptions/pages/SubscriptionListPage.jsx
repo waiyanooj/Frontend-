@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useData } from '../../../lib/useData';
 import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 import Icon from '../../../components/ui/Icon';
@@ -38,48 +38,43 @@ export default function SubscriptionListPage({ onNavigate }) {
   const { save } = useData();
   const today = useMemo(() => getTodayISO(), []);
 
-  const [apiSubscriptions, setApiSubscriptions] = useState(null);
-  const [apiMembers, setApiMembers] = useState(null);
-  const [apiPlans, setApiPlans] = useState(null);
-  const [loadingSync, setLoadingSync] = useState(false);
-
-  const syncSubscriptionsFromBackend = useCallback(async () => {
-    setLoadingSync(true);
-    try {
-      const [subRes, memRes, planRes] = await Promise.all([
-        authenticatedApiRequest('get', '/subscriptions'),
-        authenticatedApiRequest('get', '/members'),
-        authenticatedApiRequest('get', '/plans'),
-      ]);
-
-      const subList = Array.isArray(subRes)
-        ? subRes
-        : subRes?.data || subRes?.subscriptions || null;
-      if (Array.isArray(subList)) setApiSubscriptions(subList);
-
-      const memberList = Array.isArray(memRes)
-        ? memRes
-        : memRes?.data || memRes?.members || null;
-      if (Array.isArray(memberList)) setApiMembers(memberList);
-
-      const planList = Array.isArray(planRes)
-        ? planRes
-        : planRes?.data || planRes?.plans || null;
-      if (Array.isArray(planList)) setApiPlans(planList);
-    } catch {
-      // Fallback to local context when backend is offline
-    } finally {
-      setLoadingSync(false);
-    }
-  }, []);
+  const [subscriptions, setSubscriptions] = useState([]);
+  const [members, setMembers] = useState([]);
+  const [plans, setPlans] = useState([]);
+  const [loadState, setLoadState] = useState('loading');
 
   useEffect(() => {
-    syncSubscriptionsFromBackend();
-  }, [syncSubscriptionsFromBackend]);
+    if (loadState !== 'loading') return;
 
-  const subscriptions = apiSubscriptions ?? [];
-  const members = apiMembers ?? [];
-  const plans = apiPlans ?? [];
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    async function loadSubscriptions() {
+      try {
+        const [subRes, memRes, planRes] = await Promise.all([
+          authenticatedApiRequest('get', '/subscriptions', { signal }),
+          authenticatedApiRequest('get', '/members', { signal }),
+          authenticatedApiRequest('get', '/plans', { signal }),
+        ]);
+        if (signal.aborted) return;
+
+        const subList = Array.isArray(subRes) ? subRes : subRes?.data ?? subRes?.subscriptions;
+        const memberList = Array.isArray(memRes) ? memRes : memRes?.data ?? memRes?.members;
+        const planList = Array.isArray(planRes) ? planRes : planRes?.data ?? planRes?.plans;
+        if (!Array.isArray(subList)) throw new Error('Invalid subscriptions response.');
+
+        setSubscriptions(subList);
+        setMembers(Array.isArray(memberList) ? memberList : []);
+        setPlans(Array.isArray(planList) ? planList : []);
+        setLoadState('ready');
+      } catch {
+        if (!signal.aborted) setLoadState('error');
+      }
+    }
+
+    loadSubscriptions();
+    return () => controller.abort();
+  }, [loadState]);
 
   const [billingMode, setBillingMode] = useState('all'); // 'all' | 'manual' | 'auto'
   const [query, setQuery] = useState(() => getQueryFromHash());
@@ -274,16 +269,13 @@ export default function SubscriptionListPage({ onNavigate }) {
     if (typeof save === 'function') {
       save('subscriptions', updatedRow);
     }
-    if (Array.isArray(apiSubscriptions)) {
-      setApiSubscriptions((prev) =>
-        (prev || []).map((item) =>
-          String(item.subscription_id ?? item.id) ===
-          String(updatedRow.subscription_id)
-            ? { ...item, ...updatedRow }
-            : item
-        )
-      );
-    }
+    setSubscriptions((prev) =>
+      prev.map((item) =>
+        String(item.subscription_id ?? item.id) === String(updatedRow.subscription_id)
+          ? { ...item, ...updatedRow }
+          : item
+      )
+    );
     if (selectedSub?.subscription_id === updatedRow.subscription_id) {
       const nextEndIso = resolveEndDateIso(
         updatedRow,
@@ -415,61 +407,23 @@ export default function SubscriptionListPage({ onNavigate }) {
       : '#/payments';
   }
 
+  const manualCount = enrichedRows.filter((row) => row.billing_provider === 'manual').length;
+  const billingModes = [
+    { value: 'all', label: 'All', count: enrichedRows.length },
+    { value: 'manual', label: 'Manual', count: manualCount },
+    { value: 'auto', label: 'Auto / Stripe', count: enrichedRows.length - manualCount },
+  ];
+
   return (
     <section className="subp-page">
       <div className="page-heading">
         <div>
           <h2>Subscriptions</h2>
           <p className="muted">
-            Manual &amp; Stripe auto-billing UI ({subscriptions.length} total)
-            {loadingSync ? ' · Syncing…' : ''}
+            Manual &amp; Stripe billing
+            {loadState === 'ready' && ` · ${subscriptions.length} total`}
           </p>
         </div>
-      </div>
-
-      <div
-        className="subp-mode-bar"
-        role="tablist"
-        aria-label="Billing mode filter"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={billingMode === 'all'}
-          className={`subp-mode-btn ${billingMode === 'all' ? 'is-active' : ''}`}
-          onClick={() => {
-            setBillingMode('all');
-            setPage(1);
-          }}
-        >
-          All ({enrichedRows.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={billingMode === 'manual'}
-          className={`subp-mode-btn ${
-            billingMode === 'manual' ? 'is-active' : ''
-          }`}
-          onClick={() => {
-            setBillingMode('manual');
-            setPage(1);
-          }}
-        >
-          Manual ({enrichedRows.filter((r) => r.billing_provider === 'manual').length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={billingMode === 'auto'}
-          className={`subp-mode-btn ${billingMode === 'auto' ? 'is-active' : ''}`}
-          onClick={() => {
-            setBillingMode('auto');
-            setPage(1);
-          }}
-        >
-          Auto / Stripe ({enrichedRows.filter((r) => r.billing_provider === 'stripe').length})
-        </button>
       </div>
 
       {alertRows.length > 0 && (
@@ -493,52 +447,85 @@ export default function SubscriptionListPage({ onNavigate }) {
         </div>
       )}
 
-      <div className="table-toolbar">
-        <div className="search-box">
-          <Icon name="search" size={18} />
-          <input
-            aria-label="Search subscriptions"
-            placeholder="Search member, code, plan, start or expiry date…"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setPage(1);
-            }}
-          />
-        </div>
+      <section className="panel subp-panel" aria-busy={loadState === 'loading'}>
+        {loadState === 'loading' ? (
+          <div className="empty-state" role="status">Loading subscriptions…</div>
+        ) : loadState === 'error' ? (
+          <div className="empty-state" role="alert">
+            <h3>Could not load subscriptions</h3>
+            <button type="button" className="text-button" onClick={() => setLoadState('loading')}>
+              Try again
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="table-toolbar subp-toolbar">
+              <div className="subp-mode-bar" role="group" aria-label="Billing mode filter">
+                {billingModes.map(({ value, label, count }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className="subp-mode-btn"
+                    aria-pressed={billingMode === value}
+                    onClick={() => {
+                      setBillingMode(value);
+                      setPage(1);
+                    }}
+                  >
+                    {label} ({count})
+                  </button>
+                ))}
+              </div>
 
-        <select
-          aria-label="Filter subscription status"
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
-            setPage(1);
-          }}
-        >
-          <option value="All">All Status</option>
-          <option value="active">active</option>
-          <option value="inactive">inactive</option>
-          <option value="cancel">cancel</option>
-        </select>
+              <div className="search-box">
+                <Icon name="search" size={18} />
+                <input
+                  aria-label="Search subscriptions"
+                  placeholder="Search member, code, plan, start or expiry date…"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setPage(1);
+                  }}
+                />
+              </div>
 
-        <span className="muted">{filteredRows.length} records</span>
-      </div>
+              <select
+                aria-label="Filter subscription status"
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="All">All statuses</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+                <option value="cancel">Cancelled</option>
+              </select>
 
-      <SubscriptionTable
-        rows={visibleRows}
-        today={today}
-        totalCount={filteredRows.length}
-        page={safePage}
-        totalPages={totalPages}
-        pageSize={PAGE_SIZE}
-        onPageChange={setPage}
-        onSelectStatus={handleSelectStatus}
-        onUpdateManual={handleUpdateManualPayment}
-        onSelectDetail={setSelectedSub}
-        onChangePlan={goToNewPlanSwitch}
-        onOpenMember={goToMemberPage}
-        onOpenPayments={goToPaymentsPage}
-      />
+              <span className="muted">{filteredRows.length} records</span>
+            </div>
+
+            <SubscriptionTable
+              rows={visibleRows}
+              hasSubscriptions={subscriptions.length > 0}
+              today={today}
+              totalCount={filteredRows.length}
+              page={safePage}
+              totalPages={totalPages}
+              pageSize={PAGE_SIZE}
+              onPageChange={setPage}
+              onSelectStatus={handleSelectStatus}
+              onUpdateManual={handleUpdateManualPayment}
+              onSelectDetail={setSelectedSub}
+              onChangePlan={goToNewPlanSwitch}
+              onOpenMember={goToMemberPage}
+              onOpenPayments={goToPaymentsPage}
+            />
+          </>
+        )}
+      </section>
 
       <SubscriptionDetailModal
         subscription={selectedSub}

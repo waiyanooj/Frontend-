@@ -68,7 +68,7 @@
 
 .report-bar.expense,
 .report-legend i.expense {
-  background: var(--red);
+  background: repeating-linear-gradient(135deg, #268665 0 4px, #43b495 4px 7px);
 }
 
 .report-legend {

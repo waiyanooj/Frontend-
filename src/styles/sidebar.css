@@ -1,12 +1,13 @@
-.sidebar .sidebar-brand-text {
+.sidebar .brand .sidebar-brand-text {
   color: inherit;
   white-space: nowrap;
 }
 .sidebar-brand-text > span {
   color: var(--accent);
 }
+.sidebar .sidebar-heading,
+.sidebar .sidebar-bottom,
 .sidebar .brand-mark,
-.sidebar .club-icon,
 .sidebar .nav-item > svg {
   flex-shrink: 0;
 }
@@ -20,129 +21,169 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* Keep the page width in sync with desktop navigation expansion. */
-@media (min-width: 701px) and (hover: hover) and (pointer: fine) {
-  .sidebar {
-    width: 68px;
-    overflow: hidden;
-    transition:
-      width 0.22s ease,
-      box-shadow 0.22s ease;
-  }
-  .sidebar:hover,
-  .sidebar:has(:focus-visible) {
-    width: 244px;
-    box-shadow: 12px 0 32px #0005;
-  }
-  .main-shell {
-    margin-left: 68px;
-    width: calc(100% - 68px);
-    min-width: 0;
-    transition:
-      margin-left 0.22s ease,
-      width 0.22s ease;
-  }
-  .sidebar:is(:hover, :has(:focus-visible)) ~ .main-shell {
-    margin-left: 244px;
-    width: calc(100% - 244px);
-  }
-  .sidebar .brand {
-    padding: 24px 17px;
-    font-size: 21px;
-  }
-  .sidebar .brand-mark {
-    margin-right: 10px;
-  }
-  .sidebar .club {
-    margin: 3px 9px 16px;
-    padding: 13px 5px;
-    gap: 10px;
-  }
-  .sidebar .club-icon {
-    width: 38px;
-    text-align: center;
-  }
-  .sidebar nav {
-    min-height: 0;
-    overflow-x: hidden;
-    padding: 0 9px 12px;
-  }
-  .sidebar .nav-item {
-    padding: 0 15px;
-    gap: 12px;
-    white-space: nowrap;
-  }
-  .sidebar .nav-label {
-    height: 12px;
-    white-space: nowrap;
-  }
-  .sidebar .sidebar-bottom {
-    width: 244px;
-    padding: 16px;
-  }
-  .sidebar .sidebar-bottom .sidebar-detail {
-    flex: 1;
-  }
-  .sidebar .sidebar-brand-text,
-  .sidebar .sidebar-detail,
-  .sidebar .nav-label,
-  .sidebar .nav-item > span,
-  .sidebar .nav-item > i,
-  .sidebar .sidebar-bottom button {
-    opacity: 0;
-    transition: opacity 0.15s ease;
-    pointer-events: none;
-  }
-  .sidebar:is(:hover, :has(:focus-visible)) .sidebar-brand-text,
-  .sidebar:is(:hover, :has(:focus-visible)) .sidebar-detail,
-  .sidebar:is(:hover, :has(:focus-visible)) .nav-label,
-  .sidebar:is(:hover, :has(:focus-visible)) .nav-item > span,
-  .sidebar:is(:hover, :has(:focus-visible)) .nav-item > i,
-  .sidebar:is(:hover, :has(:focus-visible)) .sidebar-bottom button {
-    opacity: 1;
-    pointer-events: auto;
-  }
+.sidebar-heading {
+  display: flex;
+  align-items: center;
+  padding: 0 14px 0 17px;
+  min-height: 74px;
+  gap: 8px;
 }
-
-/* The navigation list alone scrolls; identity and account controls stay in place. */
-.sidebar .brand,
-.sidebar .club,
-.sidebar .sidebar-bottom {
-  flex-shrink: 0;
+.sidebar-heading .brand {
+  flex: 1;
+  padding: 0;
+}
+.sidebar-brand-text small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: normal;
 }
 .sidebar nav {
-  flex: 1 1 auto;
+  flex: 1;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--control-border) transparent;
+  scroll-padding-block: 8px;
+  padding: 0 12px 14px;
 }
 .sidebar .nav-group {
-  margin-bottom: 12px;
+  margin: 0;
+}
+.sidebar .nav-group + .nav-group {
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+  padding-top: 8px;
 }
 .sidebar .nav-label {
-  padding: 0 15px;
-  margin: 8px 0 5px;
-  font-size: 10px;
-  line-height: 12px;
-  letter-spacing: 1.2px;
   text-transform: uppercase;
-}
-.sidebar .nav-item {
-  height: 40px;
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0 15px;
-  gap: 12px;
+  margin: 8px 0;
+  padding-left: 13px;
+  line-height: 14px;
+  letter-spacing: 1.5px;
   white-space: nowrap;
 }
-.sidebar .nav-item > svg {
-  width: 20px;
-  height: 20px;
+.sidebar .nav-item {
+  margin: 2px 0;
+  padding: 9px 12px;
+  gap: 11px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  min-height: 40px;
+  color: #cecfca;
 }
-.sidebar .nav-item:focus-visible,
-.sidebar .brand:focus-visible,
-.sidebar .sidebar-bottom button:focus-visible {
+.sidebar .nav-item > svg {
+  color: var(--muted);
+}
+.sidebar .nav-item:hover,
+.sidebar .nav-item[aria-expanded="true"] {
+  color: var(--text);
+  background: var(--panel-raised);
+}
+.sidebar .nav-item.active,
+.sidebar .nav-toggle.current[aria-expanded="false"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.sidebar .nav-item:is(:hover, .active, .current, [aria-expanded="true"]) > svg {
+  color: inherit;
+}
+.sidebar .nav-toggle.current {
+  color: var(--accent);
+}
+.sidebar :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+.nav-toggle {
+  width: 100%;
+  text-align: left;
+}
+.nav-toggle .nav-chevron {
+  margin-left: auto;
+  transition: transform 0.16s ease;
+}
+.nav-toggle[aria-expanded="true"] .nav-chevron {
+  transform: rotate(90deg);
+}
+.nav-submenu {
+  margin: 4px 0 8px 21px;
+  padding-left: 9px;
+  border-left: 1px solid var(--control-border);
+}
+.sidebar .nav-submenu .nav-item {
+  min-height: 34px;
+  padding: 7px 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.sidebar .nav-submenu .nav-item:hover {
+  color: var(--text);
+}
+.sidebar .nav-submenu .nav-item.active {
+  color: var(--accent);
+}
+.sidebar .nav-submenu .nav-item.active::before {
+  left: -11px;
+}
+.sidebar .sidebar-bottom {
+  padding: 14px 16px;
+  gap: 8px;
+}
+.sidebar .sidebar-bottom strong {
+  font-size: 12px;
+}
+.sidebar .sidebar-bottom .sidebar-detail {
+  flex: 1;
+}
+@media (max-width: 700px) {
+  .sidebar:not(.open) {
+    visibility: hidden;
+  }
+  .sidebar .nav-item,
+  .sidebar .nav-submenu .nav-item {
+    min-height: 44px;
+  }
+}
+
+/* The fixed sidebar and the page share one width, including during the transition. */
+@media (width > 700px) and (hover: hover) and (pointer: fine) {
+  .app-shell {
+    --nav-width: 68px;
+    --nav-motion: 180ms ease;
+  }
+  .app-shell:has(> .sidebar:hover, > .sidebar :focus-visible) {
+    --nav-width: 244px;
+  }
+  .sidebar {
+    container: sidebar / inline-size;
+    overflow: hidden;
+    transition: width var(--nav-motion);
+  }
+  .main-shell {
+    transition: margin-left var(--nav-motion);
+  }
+  .sidebar .nav-item {
+    white-space: nowrap;
+  }
+}
+@container sidebar (width < 190px) {
+  .sidebar .nav-label {
+    visibility: hidden;
+  }
+  .sidebar .nav-toggle.current {
+    background: var(--accent-soft);
+  }
+  .sidebar .sidebar-brand-text,
+  .sidebar .sidebar-detail,
+  .sidebar .sidebar-bottom button,
+  .sidebar .nav-submenu,
+  .sidebar .nav-chevron,
+  .sidebar .nav-item > span {
+    display: none;
+  }
 }

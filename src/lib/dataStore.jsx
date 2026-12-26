@@ -1,17 +1,15 @@
 import {useRef,useState} from 'react';
 import {DataContext} from './dataContext';
 import {migrateData,applyWorkflow} from './model.js';
-import { API_BASE_URL } from '../config/env.js';
 
 function loadData() {
-  const demoMode = import.meta.env.DEV && !API_BASE_URL && !import.meta.env.VITE_API_URL;
   let saved = null;
   try {
     saved = JSON.parse(localStorage.getItem('ironpulse-data-v2') || localStorage.getItem('ironpulse-data-v1') || 'null');
   } catch {
     // Start with a fresh store if the saved data cannot be read.
   }
-  return migrateData(saved, { demoMode });
+  return migrateData(saved, { demoMode: false });
 }
 
 export function DataProvider({children}) {

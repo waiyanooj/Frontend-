@@ -6,7 +6,7 @@ import {
 
 const TARGET_META = {
   membership: { label: 'Membership', badgeClass: 'green' },
-  daily_pass: { label: 'Daily Pass', badgeClass: 'red' },
+  daily_pass: { label: 'Daily Pass', badgeClass: 'green' },
   both: { label: 'Both Plans', badgeClass: 'amber' },
 };
 

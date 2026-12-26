@@ -174,7 +174,7 @@ export default function PaymentListPage({ onNavigate }) {
   const [apiDailyPasses, setApiDailyPasses] = useState(null);
   const [apiMembers, setApiMembers] = useState(null);
   const [apiSubscriptions, setApiSubscriptions] = useState(null);
-  const [loadingSync, setLoadingSync] = useState(false);
+  const [loadingSync, setLoadingSync] = useState(true);
   const [syncError, setSyncError] = useState('');
 
   const rawPayments = apiPayments ?? [];
@@ -973,6 +973,8 @@ export default function PaymentListPage({ onNavigate }) {
         activeTab={activeTab}
         billingFilter={billingFilter}
         rows={tabPayments}
+        loading={loadingSync}
+        loadError={syncError}
         allPayments={allPayments}
         onSelect={setSelected}
         onSettleRemaining={handleSettleRemaining}

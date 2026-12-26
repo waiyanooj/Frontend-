@@ -111,7 +111,7 @@ export default function Router() {
     page === 'staff-detail' ? StaffDetailsPage : pages[page];
   const title =
     navigation.flatMap((g) => g.items).find(([id]) => id === feature)?.[1] ||
-    "Not found";
+    (feature === "notifications" ? "Notifications" : "Not found");
 
   return (
     <DashboardLayout route={feature} title={title}>

@@ -1,15 +1,13 @@
-import { useAuth } from "../hooks/useAuth";
-import LoginPage from "../pages/LoginPage";
+import { useAuth } from '../hooks/useAuth';
+import LoginPage from '../pages/LoginPage';
+
 export default function RequireAuth({ children }) {
   const { status, user, memberPreview } = useAuth();
-  if (status === "initializing") {
+  if (status === 'initializing') {
     return (
-      <main className="auth-screen">
-        <section className="auth-entry">
-          <div className="auth-card">
-            <p role="status">Restoring your secure session…</p>
-          </div>
-        </section>
+      <main className="auth-restoring">
+        <span className="auth-spinner" aria-hidden="true" />
+        <span role="status">Restoring your session…</span>
       </main>
     );
   }

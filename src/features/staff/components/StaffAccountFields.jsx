@@ -10,7 +10,7 @@ const ACCOUNT_MODES = [
   ['existing', 'Link eligible account', 'Connect an existing eligible user account.'],
 ];
 
-function NewAccountFields({ account, errors, lookups, onChange, pending }) {
+export function NewAccountFields({ account, errors, lookups, onChange, pending }) {
   return (
     <>
       <label>

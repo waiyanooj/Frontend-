@@ -18,7 +18,7 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  margin: 18px 0 28px;
+  margin: 0;
 }
 
 .pl-filter-pills {
@@ -54,14 +54,13 @@
 }
 
 .pl-filter-pill.is-active {
-  background: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%);
-  color: #ffffff;
+  background: var(--accent);
+  color: var(--accent-ink);
   font-weight: 600;
-  box-shadow: 0 4px 16px rgba(225, 29, 72, 0.45);
 }
 
 .pl-filter-pill:focus-visible {
-  outline: 2px solid rgba(244, 63, 94, 0.65);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 

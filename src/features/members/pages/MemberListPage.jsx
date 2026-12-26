@@ -1,3 +1,4 @@
+import EmptyState from '../../../components/common/EmptyState';
 import { useEffect, useMemo, useState } from 'react';
 import { useData } from '../../../lib/useData';
 import { useAuth } from '../../auth/hooks/useAuth';
@@ -136,10 +137,10 @@ export default function MemberListPage({ onNavigate }) {
           plan_name:
             plan?.name ||
             sub.plan_name ||
-              sub.planName ||
+            sub.planName ||
             sub.plan_name_snapshot ||
-              sub.planNameSnapshot ||
-            '—',
+            sub.planNameSnapshot ||
+            '',
       };
       const keys = [sub.member_id ?? sub.memberId, sub.member_code ?? sub.memberCode]
         .filter((value) => value != null && value !== '')
@@ -683,7 +684,7 @@ export default function MemberListPage({ onNavigate }) {
 
                     <td className="mlp-col-sub">
                       <div className="mlp-sub-cell">
-                        {row.subscription_id ? (
+                        {row.subscription_id && (
                           <button
                             type="button"
                             className="mlp-sub-link"
@@ -695,8 +696,6 @@ export default function MemberListPage({ onNavigate }) {
                             <span>{row.subscription_code || row.subscription_id}</span>
                             <span className="mlp-link-arrow">↗</span>
                           </button>
-                        ) : (
-                          <span className="mlp-sub-text">—</span>
                         )}
                         {row.expiry_date ? (
                           <small className="mlp-sub-text">
@@ -708,17 +707,19 @@ export default function MemberListPage({ onNavigate }) {
                               : ''}
                           </small>
                         ) : (
-                          <small className="mlp-sub-text">No subscription</small>
+                          <small className="mlp-sub-text">
+                            {row.subscription_id ? 'No end date' : 'No subscription'}
+                          </small>
                         )}
                       </div>
                     </td>
 
                     <td className="mlp-col-plan">
-                      <span className="mlp-plan-cell">
-                        {row.plan_name && row.plan_name !== '—'
-                          ? row.plan_name
-                          : '—'}
-                      </span>
+                      {row.plan_name && row.plan_name !== '—' ? (
+                        <span className="mlp-plan-cell">{row.plan_name}</span>
+                      ) : (
+                        <span className="mlp-sub-text">No plan</span>
+                      )}
                     </td>
 
                     <td className="mlp-col-promo">
@@ -734,7 +735,7 @@ export default function MemberListPage({ onNavigate }) {
                           {row.promo_code_resolved} ↗
                         </button>
                       ) : (
-                        <span className="mlp-sub-text">—</span>
+                        <span className="mlp-sub-text">No promotion</span>
                       )}
                     </td>
 
@@ -781,7 +782,7 @@ export default function MemberListPage({ onNavigate }) {
                         onClick={() => goToPaymentsByMember(row)}
                       >
                         <span>
-                          {row.latest_payment_receipt_no || memberCodeLabel}
+                          {row.latest_payment_receipt_no || 'View payments'}
                         </span>
                         <span className="mlp-link-arrow">↗</span>
                       </button>
@@ -812,14 +813,20 @@ export default function MemberListPage({ onNavigate }) {
             </tbody>
           </table>
 
-          {!visibleRows.length && (
-            <div className="empty-state">
-              <Icon name="search" size={32} />
-              <h3>No matching members</h3>
-              <p>Try another search or filter option.</p>
-            </div>
-          )}
         </div>
+
+        {!visibleRows.length && loadingSync && (
+          <div className="empty-state" role="status">Loading members...</div>
+        )}
+        {!visibleRows.length && !loadingSync && !syncError && (
+          <EmptyState
+            icon={enrichedMembers.length ? 'search' : 'members'}
+            title={enrichedMembers.length ? 'No matching members' : 'No members yet'}
+            description={enrichedMembers.length
+              ? 'Try another search or reset the filters.'
+              : 'New members will appear here after registration.'}
+          />
+        )}
 
         <div className="table-footer">
           <span>

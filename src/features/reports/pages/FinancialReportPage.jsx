@@ -1,3 +1,4 @@
+import EmptyState from '../../../components/common/EmptyState';
 import '../styles/reports.css';
 import { useState } from 'react';
 import PageHeader from '../../../components/common/PageHeader';
@@ -38,7 +39,7 @@ function BreakdownTable({ title, subtitle, columns, rows, empty }) {
             ))}
           </tbody>
         </table>
-        {!rows.length && <div className="empty-state"><p>{empty}</p></div>}
+        {!rows.length && <EmptyState icon="reports" title={empty} />}
       </div>
     </section>
   );
@@ -113,7 +114,14 @@ export default function FinancialReportPage() {
         </article>
       </div>
 
-      {report && (
+      {report && (report.paymentCount === 0 && report.expenseCount === 0 ? (
+        <EmptyState
+          panel
+          icon="reports"
+          title="No financial activity in this period"
+          description="Select a different date range to see recorded payments and expenses."
+        />
+      ) : (
         <>
           <section className="panel">
             <div className="panel-heading">
@@ -131,14 +139,14 @@ export default function FinancialReportPage() {
               subtitle="Paid payments in the selected period"
               columns={['Method', 'Payments', 'Total']}
               rows={report.incomeByMethod.map((row) => ({ key: row.method, label: row.method, count: row.count, total: row.total }))}
-              empty="No paid payments in this period."
+              empty="No payments received in this period"
             />
             <BreakdownTable
               title="Income by payment type"
               subtitle="Membership, registration and daily passes"
               columns={['Type', 'Payments', 'Total']}
               rows={report.incomeByType.map((row) => ({ key: row.type, label: typeLabel(row.type), count: row.count, total: row.total }))}
-              empty="No paid payments in this period."
+              empty="No payments received in this period"
             />
           </div>
 
@@ -150,7 +158,7 @@ export default function FinancialReportPage() {
             empty="No expenses in this period."
           />
         </>
-      )}
+      ))}
     </>
   );
 }

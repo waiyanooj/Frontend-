@@ -278,7 +278,11 @@ export default function TrainerListPage() {
             <div className="empty-state">
               <Icon name="search" size={32} />
               <h3>No trainers found</h3>
-              <p>No Trainer records were returned from the database.</p>
+              <p>
+                {query.trim() || filter !== 'All'
+                  ? 'Try another search or status filter.'
+                  : 'Trainer profiles will appear here once added.'}
+              </p>
             </div>
           )}
 

@@ -288,6 +288,7 @@ export default function SellDailyPassPage({ onNavigate }) {
   const initialPlans = [];
 
   const [plans, setPlans] = useState(initialPlans);
+  const [plansLoading, setPlansLoading] = useState(true);
   const [step, setStep] = useState(1);
   const [selectedPlanId, setSelectedPlanId] = useState(() => {
     try {
@@ -322,7 +323,6 @@ export default function SellDailyPassPage({ onNavigate }) {
   useEffect(() => {
     let active = true;
     async function loadDbPlans() {
-      if (typeof dailyPassApi.fetchDailyPassPlans !== 'function') return;
       try {
         const res = await dailyPassApi.fetchDailyPassPlans();
         const list = Array.isArray(res) ? res : res?.data || res?.plans || [];
@@ -350,6 +350,8 @@ export default function SellDailyPassPage({ onNavigate }) {
           setSelectedPlanId('');
           setError(loadError?.message || 'Failed to load daily pass plans.');
         }
+      } finally {
+        if (active) setPlansLoading(false);
       }
     }
     loadDbPlans();
@@ -1042,6 +1044,7 @@ export default function SellDailyPassPage({ onNavigate }) {
             <div className="panel dp-shell">
               <PassPlanStep
                 plans={plans}
+                loading={plansLoading}
                 selectedPlanId={getPlanId(selectedPlan) || ''}
                 onSelectPlan={setSelectedPlanId}
                 error={error}

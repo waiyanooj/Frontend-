@@ -100,14 +100,14 @@ test('staff details use a compact identity header, account empty state, and resp
   assert.match(staffCss, /@media\s*\(max-width\s*:\s*699px\)/);
 });
 
-test('Staff list uses a feature-scoped wrapping table with compact salary display and small-screen scrolling', () => {
+test('Staff list uses a feature-scoped wrapping table with compact salary display and scrolling in narrow workspaces', () => {
   assert.match(listPage, /className="table-scroll staff-table-scroll"/);
   assert.match(listPage, /className="staff-table"/);
   assert.match(listPage, /className="staff-salary-amount"/);
   assert.match(listPage, /className="staff-salary-type"/);
   assert.match(staffCss, /\.staff-table\s*\{[^}]*table-layout\s*:\s*fixed[^}]*white-space\s*:\s*normal/);
   assert.match(staffCss, /\.staff-table\s+th\s*,\s*\.staff-table\s+td\s*\{[^}]*padding\s*:\s*11px\s+12px/);
-  assert.match(staffCss, /@media\s*\(max-width\s*:\s*760px\)[\s\S]*\.staff-table\s*\{[^}]*min-width\s*:\s*820px/);
+  assert.match(staffCss, /\.staff-table\s*\{[^}]*width\s*:\s*100%\s*;[^}]*min-width\s*:\s*820px/);
 });
 
 test('Staff table keeps role names intact and reserves a compact accessible action', () => {
