@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {subscriptionSnapshot,outstandingBalance,renewalDates,subscriptionDates} from '../src/lib/subscriptionRules.js';
-import {computeEndDateIso,computeNextSubscriptionPeriod,getDaysRemaining,hasReachedEndDate,normalizeSubscriptionStatus,updateSubscriptionStatusViaApi} from '../src/features/subscriptions/api/subscriptionsApi.js';
+import {buildSubscriptionPaymentSummary,computeEndDateIso,computeNextSubscriptionPeriod,getDaysRemaining,hasReachedEndDate,normalizeSubscriptionStatus,updateSubscriptionStatusViaApi} from '../src/features/subscriptions/api/subscriptionsApi.js';
 import {calculateMemberPricing} from '../src/features/members/api/memberRegisterApi.js';
 const plan={id:'P1',name:'Performance',duration_months:3,price:150000,currency:'MMK',status:'Active'};
 const promo={id:'PR1',code:'STRONG20',discount_type:'Percentage',discount_value:20,status:'Active',valid_from:'2026-12-01',valid_until:'2026-12-31'};
@@ -20,7 +20,7 @@ test('subscription dates reject invalid dates and plan durations',()=>{
 });
 test('snapshot preserves purchase price and discount',()=>{
  const snapshot=subscriptionSnapshot(plan,promo,'2026-12-03');
- assert.equal(snapshot.final_price,120000);assert.equal(snapshot.discount_amount,30000);
+ assert.equal(snapshot.final_price,150000);assert.equal(snapshot.discount_amount,30000);assert.equal(snapshot.registration_fee_snapshot,30000);
  const changedPlan={...plan,price:200000};assert.equal(subscriptionSnapshot(changedPlan,null,'2026-12-03').base_price,200000);assert.equal(snapshot.base_price,150000);
 });
 test('invalid promotions and inactive plans are rejected',()=>{
@@ -28,7 +28,7 @@ test('invalid promotions and inactive plans are rejected',()=>{
  assert.throws(()=>subscriptionSnapshot({...plan,status:'Inactive'},null,'2026-12-03'));
 });
 test('fixed discounts cannot make the subscription price negative',()=>{
- assert.equal(subscriptionSnapshot(plan,{...promo,discount_type:'Fixed',discount_value:200000},'2026-12-03').final_price,0);
+ assert.equal(subscriptionSnapshot(plan,{...promo,discount_type:'Fixed',discount_value:200000},'2026-12-03').final_price,30000);
 });
 test('balance counts only payments for the matching subscription',()=>{
  assert.equal(outstandingBalance({id:'S1',final_price:150000},[{subscription_id:'S1',amount:50000},{subscription_id:'S2',amount:100000}]),100000);
@@ -99,7 +99,7 @@ test('status change sends only status and returns authoritative dates', async ()
 });
 test('registration fees are snapshotted once and renewal excludes them',()=>{
  const priced={...plan,registration_fee:10000,facilities:'Gym and pool',tier:'Premium'};
- const purchase=subscriptionSnapshot(priced,promo,'2026-12-03');
+ const purchase=subscriptionSnapshot(priced,promo,'2026-12-03',{registrationFee:10000});
  assert.equal(purchase.final_price,130000);assert.equal(purchase.registration_fee_snapshot,10000);assert.equal(purchase.facilities_snapshot,'Gym and pool');
  assert.equal(subscriptionSnapshot(priced,null,'2026-12-03',{renewal:true}).final_price,150000);
 });
@@ -107,4 +107,20 @@ test('promotion plan restrictions and caps are checked before purchase',()=>{
  assert.throws(()=>subscriptionSnapshot(plan,{...promo,plan_id:'another'},'2026-12-03'),/different plan/);
  assert.throws(()=>subscriptionSnapshot(plan,{...promo,max_uses:2},'2026-12-03',{usedCount:2}),/usage limit/);
  assert.equal(subscriptionSnapshot(plan,{...promo,bonus_days:7},'2026-12-03').bonus_days,7);
+});
+
+test('subscription history includes installments and scopes open balances to their subscription', () => {
+  const summary = buildSubscriptionPaymentSummary([
+    { subscription_id: 5, member_id: 7, status: 'paid', receipt_no: 'REG-2', amount: 20, settled_from_payment_id: 1 },
+    { subscription_id: 5, member_id: 7, status: 'partial', receipt_no: 'REG-1', remaining_amount: '30.00' },
+    { subscription_id: 4, member_id: 7, status: 'partial', remaining_amount: 60 },
+    { member_id: 7, payment_type: 'daily', status: 'pending', remaining_amount: 10 },
+  ], { subscription_id: '5', member_id: 7 });
+  assert.equal(summary.payment_count, 2);
+  assert.equal(summary.open_payment_count, 1);
+  assert.equal(summary.has_partial_payment, true);
+  assert.equal(summary.open_balance_receipt_no, 'REG-1');
+  assert.equal(summary.latest_receipt_no, 'REG-2');
+  assert.equal(summary.remaining_amount, 30);
+  assert.deepEqual(summary.receipts, ['REG-2', 'REG-1']);
 });

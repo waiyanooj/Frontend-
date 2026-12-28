@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { canCreate } from '../../../config/permissions';
 import { useAuth } from '../../auth/hooks/useAuth';
 import PageHeader from '../../../components/common/PageHeader';
 import Icon from '../../../components/ui/Icon';
@@ -66,13 +68,12 @@ function getInitials(name = '') {
 }
 
 export default function CheckInPage() {
-  const { withAccessToken } = useAuth();
+  const { withAccessToken, user, sessionVersion } = useAuth();
+  const canManage = canCreate(user.role, 'attendance');
 
   const [selectedMember, setSelectedMember] = useState(null);
-  const [attendances, setAttendances] = useState([]);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [actionError, setError] = useState('');
   const [processing, setProcessing] = useState(false);
 
   // History filters
@@ -82,43 +83,17 @@ export default function CheckInPage() {
   const [historyStatus, setHistoryStatus] = useState('all');
 
   // History pagination
-  const [historyPage, setHistoryPage] = useState(1);
+  const [requestedPage, setHistoryPage] = useState(1);
 
-  // Load attendance records
-  const loadAttendances = useCallback(
-    async (signal) => {
-      try {
-        setLoading(true);
-        setError('');
-
-        const response = await attendanceApi.listAttendances({
-          withAccessToken,
-          page: 1,
-          limit: 100,
-          signal,
-        });
-
-        setAttendances(response.data || []);
-      } catch (err) {
-        if (err.name !== 'AbortError') {
-          setError(err.message || 'Failed to load attendance.');
-        }
-      } finally {
-        if (!signal?.aborted) {
-          setLoading(false);
-        }
-      }
+  const { data: attendances = [], isFetching: loading, error: loadError, refetch: loadAttendances } = useQuery({
+    queryKey: ['gym-attendance', sessionVersion, user.id],
+    queryFn: async ({ signal }) => {
+      const response = await attendanceApi.listAttendances({ withAccessToken, page: 1, limit: 100, signal });
+      return Array.isArray(response.data) ? response.data : [];
     },
-    [withAccessToken]
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    loadAttendances(controller.signal);
-
-    return () => controller.abort();
-  }, [loadAttendances]);
+    enabled: typeof withAccessToken === 'function',
+  });
+  const error = actionError || loadError?.message;
 
   // Currently inside
   const currentlyInside = useMemo(
@@ -191,6 +166,7 @@ export default function CheckInPage() {
     Math.ceil(filteredHistory.length / HISTORY_PAGE_SIZE)
   );
 
+  const historyPage = Math.min(requestedPage, totalPages);
   const paginatedHistory = useMemo(() => {
     const startIndex = (historyPage - 1) * HISTORY_PAGE_SIZE;
 
@@ -200,21 +176,16 @@ export default function CheckInPage() {
     );
   }, [filteredHistory, historyPage]);
 
-  // Reset to page 1 whenever filters change
-  useEffect(() => {
-    setHistoryPage(1);
-  }, [historySearch, dateFrom, dateTo, historyStatus]);
-
-  // Keep page valid if records change
-  useEffect(() => {
-    if (historyPage > totalPages) {
-      setHistoryPage(totalPages);
-    }
-  }, [historyPage, totalPages]);
+  function onFilterChange(setValue) {
+    return (event) => {
+      setValue(event.target.value);
+      setHistoryPage(1);
+    };
+  }
 
   // Check in
   async function checkIn() {
-    if (!selectedMember || open || processing) return;
+    if (!canManage || !selectedMember || open || processing) return;
 
     try {
       setProcessing(true);
@@ -240,7 +211,7 @@ export default function CheckInPage() {
 
   // Check out
   async function checkOut(memberId) {
-    if (!memberId || processing) return;
+    if (!canManage || !memberId || processing) return;
 
     try {
       setProcessing(true);
@@ -297,7 +268,7 @@ export default function CheckInPage() {
         <div className="attendance-stats">
           <article className="attendance-stat-card">
             <div className="stat-icon">
-              <Icon name="users" size={21} />
+              <Icon name="members" size={21} />
             </div>
 
             <div className="stat-content">
@@ -350,7 +321,7 @@ export default function CheckInPage() {
             </div>
 
             <div className="checkin-watermark">
-              <Icon name="dumbbell" size={94} />
+              <Icon name="trainers" size={94} />
             </div>
           </div>
 
@@ -387,7 +358,7 @@ export default function CheckInPage() {
 
                 <span
                   className={`attendance-status ${
-                    selectedMember.status === 'active'
+                    String(selectedMember.status).toLowerCase() === 'active'
                       ? 'status-active'
                       : 'status-inactive'
                   }`}
@@ -423,7 +394,7 @@ export default function CheckInPage() {
                     onClick={() =>
                       checkOut(selectedMember.memberId)
                     }
-                    disabled={processing}
+                    disabled={!canManage || processing}
                   >
                     {processing ? 'Processing...' : 'Check out member'}
                   </button>
@@ -440,8 +411,8 @@ export default function CheckInPage() {
                     className="attendance-action-button"
                     onClick={checkIn}
                     disabled={
-                      processing ||
-                      selectedMember.status !== 'active'
+                      !canManage || processing ||
+                      String(selectedMember.status).toLowerCase() !== 'active'
                     }
                   >
                     {processing
@@ -507,7 +478,7 @@ export default function CheckInPage() {
             </div>
           ) : currentlyInside.length === 0 ? (
             <div className="attendance-empty">
-              <Icon name="users" size={26} />
+              <Icon name="members" size={26} />
               <strong>No active visits</strong>
               <span>
                 There are no members currently inside.
@@ -544,7 +515,7 @@ export default function CheckInPage() {
                       onClick={() =>
                         checkOut(attendance.memberId)
                       }
-                      disabled={processing}
+                      disabled={!canManage || processing}
                     >
                       Check out
                     </button>
@@ -590,9 +561,7 @@ export default function CheckInPage() {
             <input
               type="search"
               value={historySearch}
-              onChange={(e) =>
-                setHistorySearch(e.target.value)
-              }
+              onChange={onFilterChange(setHistorySearch)}
               placeholder="Search member name, ID or phone..."
               aria-label="Search attendance history"
             />
@@ -605,7 +574,7 @@ export default function CheckInPage() {
               type="date"
               value={dateFrom}
               max={dateTo || undefined}
-              onChange={(e) => setDateFrom(e.target.value)}
+              onChange={onFilterChange(setDateFrom)}
             />
           </label>
 
@@ -616,7 +585,7 @@ export default function CheckInPage() {
               type="date"
               value={dateTo}
               min={dateFrom || undefined}
-              onChange={(e) => setDateTo(e.target.value)}
+              onChange={onFilterChange(setDateTo)}
             />
           </label>
 
@@ -625,9 +594,7 @@ export default function CheckInPage() {
 
             <select
               value={historyStatus}
-              onChange={(e) =>
-                setHistoryStatus(e.target.value)
-              }
+              onChange={onFilterChange(setHistoryStatus)}
             >
               <option value="all">All visits</option>
               <option value="inside">In gym</option>
@@ -751,7 +718,7 @@ export default function CheckInPage() {
                   <button
                     type="button"
                     onClick={() =>
-                      setHistoryPage((page) => page - 1)
+                      setHistoryPage(historyPage - 1)
                     }
                     disabled={historyPage === 1}
                   >
@@ -780,7 +747,7 @@ export default function CheckInPage() {
                   <button
                     type="button"
                     onClick={() =>
-                      setHistoryPage((page) => page + 1)
+                      setHistoryPage(historyPage + 1)
                     }
                     disabled={historyPage === totalPages}
                   >

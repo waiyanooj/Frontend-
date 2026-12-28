@@ -212,6 +212,11 @@
   word-break: break-word;
 }
 
+.mlp-profile-link:is(:hover, :focus-visible) {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
 .mlp-history-link {
   margin-top: 5px;
   padding: 0;

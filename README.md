@@ -1,6 +1,6 @@
 # IronPulse Gym Management
 
-A red-and-black React/Vite UI based on the supplied Gym Subscription Commerce Ecosystem ERD. The existing feature-based folders are preserved.
+A React and Vite workspace for IronPulse staff. On desktop, hover over the sidebar or focus it with Tab to expand it. On phones, use the navigation button in the header.
 
 ## Run
 
@@ -19,15 +19,15 @@ As Admin, go to **Team & access → User access → Create user** to create a Re
 
 ## Features
 
-- Dashboard with derived sample-data metrics, revenue chart, classes, and expiring subscriptions.
-- Search, status filters, pagination, details, add/edit forms, and CSV export for management records.
+- Dashboard with role-specific metrics, classes and expiring subscriptions from the dashboard API.
+- Search, status filters, pagination and CSV export. Select a member name in the directory to open the member profile.
 - Members, plans, immutable subscription purchase snapshots, optional promotions, balances, and linked renewals. New subscriptions start on the registration date in Myanmar time; each plan month is 30 days. Renewal history is displayed when returned by the server and persisted only when the backend response includes it.
 - Manual payments with outstanding-balance validation, append-only payment records, and backend settlement.
-- Member check-in, check-out, visit history, paid membership eligibility, and Admin-authorized exception entry with a required reason (the exception flow remains a frontend/demo policy; no backend exception route is mounted).
+- Member check-in and check-out, visit history filters and pagination. Admins can view today's staff roster independently of date and name filters on attendance history.
 - Classes, capacity-limited bookings, duplicate booking prevention, cancellation, and both member and guest class attendance.
 - Trainers with Staff-backed identity selection, staff, equipment, expenses, expense categories, promotions, and Admin-managed staff logins.
-- Daily-pass plan management with create, edit, announce, and enable/disable actions (pending uncommitted work).
-- Financial and payment reports with date filters; recipient-scoped notifications and read state (notification/dashboard backend routes are not mounted).
+- Daily pass sales, records and plan selection. Admins can manage availability, pricing and announcements.
+- Financial and payment reports with date filters, staff reports, announcements and recipient-scoped notifications.
 - Responsive navigation, native accessible modal dialogs, keyboard focus styles, and reduced-motion support.
 
 ## Role access
@@ -36,9 +36,9 @@ The ERD names the four roles but does not specify a permission matrix. This impl
 
 | Role | Access |
 | --- | --- |
-| Admin | All features; exception check-in authorization |
-| Receptionist | Members, subscriptions, payments, gym/staff/class attendance, bookings, pass sales, staff reports; read-only schedules, plans, passes and trainers |
-| Trainer | Draft timetable creation/editing, report submission, read-only bookings/class attendance and trainer directory, notifications |
+| Admin | Full workspace, including staff attendance, access management and announcement publishing |
+| Receptionist | Members, subscriptions, payments, gym and class attendance, bookings, pass sales, staff reports; read-only schedules, plans, passes and trainers |
+| Trainer | Report submission, read-only bookings/class attendance and trainer directory, notifications |
 | Accountant | Payments, pass sales, read-only pass catalog, expenses/categories, financial/payment reports, staff report submission, notifications |
 
 All roles can access their own notifications. Trainer access is role-wide for classes in the local permission table, while the backend limits Trainer schedule/attendance/trainer reads to the linked Staff profile/own classes and currently filters Trainer out of member and class-schedule read routes. Change `src/config/permissions.js` to refine the local policy, but treat backend RBAC as authoritative; see [frontend auth and RBAC](docs/frontend-auth-rbac.md) for known route-access differences (including gym attendance and staff attendance).
@@ -89,4 +89,3 @@ There are now 22 collections. Existing names remain stable: `plans` = `membershi
 - Numeric legacy audit IDs migrate to stable user IDs. Old attended bookings migrate to class attendance. Original `ironpulse-data-v1` is untouched; updates persist under `ironpulse-data-v2`.
 
 Latest diagrams: `artifacts/ironpulse-model-v2.mmd` and `artifacts/IronPulse-Model-V2.pdf`. Original ERD files describe the earlier implementation. Arbitrary JSON `plan_benefits` is represented by explicit promotion fields. Stripe lifecycle, password authentication/token rotation, SQL constraints and server authorization still require a backend. No real checkout or authentication success is fabricated.
-

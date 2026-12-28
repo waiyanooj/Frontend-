@@ -1,5 +1,7 @@
+import MembershipSettingsModal from '../components/MembershipSettingsModal';
 import PlanEmptyState from '../components/PlanEmptyState';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { canWrite } from '../../../config/permissions';
 import Button from '../../../components/ui/Button';
@@ -16,7 +18,7 @@ export default function MembershipPlansPage({ onNavigate }) {
   const canManage = canWrite(user?.role, 'plans');
 
   const [plans, setPlans] = useState([]);
-  const [registrationFee, setRegistrationFee] = useState(null);
+  const queryClient = useQueryClient();
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -24,34 +26,30 @@ export default function MembershipPlansPage({ onNavigate }) {
   const [showForm, setShowForm] = useState(false);
   const [editingPlan, setEditingPlan] = useState(null);
 
-  const loadPlans = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const data = await plansApi.getMembershipPlans();
-      setPlans(Array.isArray(data) ? data : []);
-    } catch (err) {
-      setError(err.message || 'Failed to load membership plans.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const [membershipSettingsSaving, setMembershipSettingsSaving] = useState(false);
+  const [saveSettingsError, setSaveSettingsError] = useState('');
+  const [showMembershipSettings, setShowMembershipSettings] = useState(false);
 
   useEffect(() => {
-    loadPlans();
-  }, [loadPlans]);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchMembershipSettings()
-      .then((settings) => {
-        if (!cancelled) setRegistrationFee(settings.registrationFee);
-      })
-      .catch(() => {
-        if (!cancelled) setRegistrationFee(null);
-      });
-    return () => { cancelled = true; };
+    let active = true;
+    plansApi.getMembershipPlans()
+      .then(data => { if (active) setPlans(Array.isArray(data) ? data : []); })
+      .catch(err => { if (active) setError(err.message || 'Failed to load membership plans.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, []);
+
+  const canViewSettings = canManage || user?.role === 'Receptionist';
+  const settings = useQuery({
+    queryKey: ['membership-settings'],
+    queryFn: () => fetchMembershipSettings(),
+    enabled: canViewSettings,
+    retry: false,
+  });
+  const registrationFee = settings.data?.registrationFee ?? null;
+  const membershipSettingsLoading = settings.isFetching;
+  const membershipSettingsError = saveSettingsError || settings.error?.message || '';
+  const loadMembershipSettings = () => settings.refetch();
 
   const visiblePlans = useMemo(() => {
     return plans.filter((plan) => {
@@ -88,6 +86,28 @@ export default function MembershipPlansPage({ onNavigate }) {
       setError(err.message || 'Failed to save membership plan.');
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleSaveMembershipSettings(fee) {
+    if (!canManage || membershipSettingsSaving) return;
+    if (!Number.isSafeInteger(fee) || fee < 0) {
+      setSaveSettingsError('Registration fee must be a non-negative whole number.');
+      return;
+    }
+
+    setMembershipSettingsSaving(true);
+    setSaveSettingsError('');
+    try {
+      await plansApi.updateMembershipSettings(fee);
+      queryClient.setQueryData(['membership-settings'], { registrationFee: fee, registration_fee: fee });
+      setShowMembershipSettings(false);
+    } catch (err) {
+      setSaveSettingsError(
+        err.message || 'Failed to save membership settings.'
+      );
+    } finally {
+      setMembershipSettingsSaving(false);
     }
   }
 
@@ -134,6 +154,12 @@ export default function MembershipPlansPage({ onNavigate }) {
         {canManage && (
           <div className="heading-actions">
             <Button
+              variant="secondary"
+              onClick={() => setShowMembershipSettings(true)}
+            >
+              Membership Settings
+            </Button>
+            <Button
               variant={showForm ? 'secondary' : 'primary'}
               onClick={() => {
                 if (showForm) {
@@ -154,6 +180,36 @@ export default function MembershipPlansPage({ onNavigate }) {
         <div className="alert" role="alert">
           {error}
         </div>
+      )}
+
+      {membershipSettingsError && !showMembershipSettings && (
+        <div className="alert" role="alert">
+          <p>{membershipSettingsError}</p>
+          <Button
+            variant="secondary"
+            onClick={loadMembershipSettings}
+            disabled={membershipSettingsLoading}
+          >
+            Retry Membership Settings
+          </Button>
+        </div>
+      )}
+
+      {showMembershipSettings && (
+        <MembershipSettingsModal
+          registrationFee={registrationFee}
+          loading={membershipSettingsLoading}
+          saving={membershipSettingsSaving}
+          error={membershipSettingsError}
+          onRetry={loadMembershipSettings}
+          onSave={handleSaveMembershipSettings}
+          onClose={() => {
+            if (!membershipSettingsSaving) {
+              setSaveSettingsError('');
+              setShowMembershipSettings(false);
+            }
+          }}
+        />
       )}
 
       {!showForm && (
@@ -213,7 +269,7 @@ export default function MembershipPlansPage({ onNavigate }) {
               canManage={canManage}
               onEdit={handleEdit}
               onAnnounce={handleAnnounce}
-              onBuy={handleBuy}
+              onBuy={canViewSettings ? handleBuy : undefined}
             />
           ))}
         </div>

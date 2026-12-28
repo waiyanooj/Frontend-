@@ -44,7 +44,6 @@ export default function PromotionCard({
   canManage = false,
   onAnnounce,
   onEdit,
-  onBuy,
 }) {
   if (!promotion) return null;
 
@@ -118,37 +117,26 @@ export default function PromotionCard({
         </ul>
       )}
 
-      <div className="pl-card__actions" style={{ marginTop: 18 }}>
-        {canManage ? (
-          <>
-            {!isAnnounced && !isExpired && (
-              <Button
-                variant="primary"
-                className="pl-btn--announce"
-                onClick={() => onAnnounce && onAnnounce(promoId)}
-              >
-                Announce
-              </Button>
-            )}
+      {canManage && (
+        <div className="pl-card__actions" style={{ marginTop: 18 }}>
+          {!isAnnounced && !isExpired && (
             <Button
-              variant="secondary"
-              disabled={isExpired}
-              onClick={() => onEdit && onEdit(promotion)}
+              variant="primary"
+              className="pl-btn--announce"
+              onClick={() => onAnnounce && onAnnounce(promoId)}
             >
-              Edit
+              Announce
             </Button>
-          </>
-        ) : (
+          )}
           <Button
-            variant="primary"
-            fullWidth
+            variant="secondary"
             disabled={isExpired}
-            onClick={() => onBuy && onBuy(promotion)}
+            onClick={() => onEdit && onEdit(promotion)}
           >
-            Buy &amp; Register
+            Edit
           </Button>
-        )}
-      </div>
+        </div>
+      )}
     </article>
   );
 }

@@ -2,6 +2,7 @@ import money from '../../utils/formatCurrency';
 
 export default function PaymentSuccessBanner({
   variant = 'success',
+  status,
   badgeText,
   codeLabel,
   title = 'ငွေပေးချေမှု အောင်မြင်ပါသည်',
@@ -30,15 +31,17 @@ export default function PaymentSuccessBanner({
       ? Math.max(0, remainingNumber)
       : null;
 
-  const isWarning = variant === 'warning';
+  const isPartial = status === 'partial' || safeRemaining > 0;
+  const isWarning = variant === 'warning' || isPartial;
 
   return (
+    <div className="mrf-success-backdrop" role="dialog" aria-modal="true" aria-label={title}>
     <div
-      className={`mrf-success-banner${isWarning ? ' is-warning' : ''}`}
+      className={isWarning ? 'mrf-success-modal mrf-success-modal--partial' : 'mrf-success-modal mrf-success-modal--paid'}
       role="status"
     >
-      <div className="mrf-success-banner__body">
-        <div className="mrf-success-banner__top">
+      <div className="mrf-success-modal__body">
+        <div className="mrf-success-modal__top">
           {badgeText && <span className="mrf-success-chip">{badgeText}</span>}
           {codeLabel && <span className="mrf-success-code">{codeLabel}</span>}
         </div>
@@ -61,7 +64,7 @@ export default function PaymentSuccessBanner({
         </p>
       </div>
 
-      <div className="mrf-success-banner__actions">
+      <div className="mrf-success-modal__actions">
         {onViewSlip ? (
           <button
             type="button"
@@ -79,6 +82,7 @@ export default function PaymentSuccessBanner({
           Done
         </button>
       </div>
+    </div>
     </div>
   );
 }

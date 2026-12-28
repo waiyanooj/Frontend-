@@ -1,3 +1,5 @@
+import { useAuth } from '../../auth/hooks/useAuth';
+import { canUpdate } from '../../../config/permissions';
 import { useEffect, useMemo, useState } from 'react';
 import { useData } from '../../../lib/useData';
 import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
@@ -5,6 +7,7 @@ import Icon from '../../../components/ui/Icon';
 import SubscriptionTable from '../components/SubscriptionTable';
 import SubscriptionDetailModal from '../components/SubscriptionDetailModal';
 import {
+  buildSubscriptionPaymentSummary,
   computeNextSubscriptionPeriod,
   formatDateOnly,
   getDaysRemaining,
@@ -36,6 +39,9 @@ function getQueryFromHash() {
 
 export default function SubscriptionListPage({ onNavigate }) {
   const { save } = useData();
+  const { user } = useAuth();
+  const canManage = canUpdate(user?.role, 'subscriptions');
+  const [payments, setPayments] = useState([]);
   const today = useMemo(() => getTodayISO(), []);
 
   const [subscriptions, setSubscriptions] = useState([]);
@@ -51,10 +57,11 @@ export default function SubscriptionListPage({ onNavigate }) {
 
     async function loadSubscriptions() {
       try {
-        const [subRes, memRes, planRes] = await Promise.all([
+        const [subRes, memRes, planRes, payRes] = await Promise.all([
           authenticatedApiRequest('get', '/subscriptions', { signal }),
           authenticatedApiRequest('get', '/members', { signal }),
           authenticatedApiRequest('get', '/plans', { signal }),
+          authenticatedApiRequest('get', '/payments', { signal }),
         ]);
         if (signal.aborted) return;
 
@@ -63,6 +70,9 @@ export default function SubscriptionListPage({ onNavigate }) {
         const planList = Array.isArray(planRes) ? planRes : planRes?.data ?? planRes?.plans;
         if (!Array.isArray(subList)) throw new Error('Invalid subscriptions response.');
 
+        const paymentList = Array.isArray(payRes) ? payRes : payRes?.data ?? payRes?.payments;
+        if (!Array.isArray(paymentList)) throw new Error('Invalid payments response.');
+        setPayments(paymentList);
         setSubscriptions(subList);
         setMembers(Array.isArray(memberList) ? memberList : []);
         setPlans(Array.isArray(planList) ? planList : []);
@@ -149,8 +159,14 @@ export default function SubscriptionListPage({ onNavigate }) {
           0
       );
 
+      const summary = buildSubscriptionPaymentSummary(payments, sub);
+      const balance = Math.max(summary.remaining_amount, Number(sub.remaining_amount ?? sub.balance_due) || 0);
       return {
         ...sub,
+        ...summary,
+        remaining_amount: balance,
+        has_partial_payment: balance > 0,
+        is_switched: String(sub.status || '').toLowerCase() === 'switched',
         id: sub.id ?? subId,
         subscription_id: subId,
         subscription_code: sub.subscription_code || String(subId),
@@ -196,7 +212,13 @@ export default function SubscriptionListPage({ onNavigate }) {
       );
       const alreadySwitchedToNewSub =
         hasTargetSwitchId || switchedFromSubIds.has(String(r.subscription_id));
-      const canChangePlan = r.status === 'cancel' && !alreadySwitchedToNewSub;
+      const hasPendingSwitch = baseRows.some((other) =>
+        other !== r && other.has_partial_payment && r.member_id != null &&
+        String(other.member_id) === String(r.member_id) &&
+        Number(other.subscription_id) > Number(r.subscription_id)
+      );
+      const canChangePlan = r.status === 'cancel' && !alreadySwitchedToNewSub &&
+        !r.is_switched && !r.has_partial_payment && !hasPendingSwitch;
 
       return {
         ...r,
@@ -204,7 +226,7 @@ export default function SubscriptionListPage({ onNavigate }) {
         can_change_plan: canChangePlan,
       };
     });
-  }, [subscriptions, memberMap, planMap]);
+  }, [subscriptions, memberMap, planMap, payments]);
 
   const modeScopedRows = useMemo(() => {
     if (billingMode === 'manual') {
@@ -243,6 +265,7 @@ export default function SubscriptionListPage({ onNavigate }) {
         row.member_phone,
         row.plan_name,
         row.promo_code_snapshot,
+        ...row.receipts,
         row.stripe_subscription_id,
         row.stripe_customer_id,
         row.billing_provider,
@@ -291,6 +314,7 @@ export default function SubscriptionListPage({ onNavigate }) {
   }
 
   async function handleSelectStatus(row, nextStatus) {
+    if (!canManage || row.is_switched) return;
     if (row.status === 'cancel') {
       setNotice(
         `Subscription #${row.subscription_id} သည် "cancel" ဖြစ်ပြီးသားဖြစ်၍ status ပြန်ပြောင်း၍ မရပါ။`
@@ -309,7 +333,11 @@ export default function SubscriptionListPage({ onNavigate }) {
   }
 
   function handleUpdateManualPayment(row) {
-    if (!row || row.billing_provider === 'stripe') return;
+    if (!canManage || !row || row.billing_provider === 'stripe' || row.status === 'cancel') return;
+    if (row.has_partial_payment) {
+      setNotice('Settle the open payment before renewing this subscription.');
+      return;
+    }
 
     const period = computeNextSubscriptionPeriod(row, today);
     savePendingSubscriptionUpdate({
@@ -324,6 +352,8 @@ export default function SubscriptionListPage({ onNavigate }) {
       duration_months: period.duration_months,
       amount: Number(row.final_amount_label || 0),
       paid_date: period.paid_date,
+      previous_start_date: formatDateOnly(row.start_date),
+      duration_days: period.cycle_days,
       previous_end_date: period.previous_end_date,
       next_start_date: period.next_start_date,
       next_end_date: period.next_end_date,
@@ -339,6 +369,7 @@ export default function SubscriptionListPage({ onNavigate }) {
   }
 
   function goToNewPlanSwitch(row) {
+    if (!canManage || row?.has_partial_payment || row?.is_switched) return;
     if (!row || row.status !== 'cancel') {
       setNotice(
         `Subscription #${row?.subscription_id ?? ''} ကို အရင် "cancel" လုပ်ပြီးမှ Plan Change လုပ်နိုင်ပါမည်။`
@@ -388,6 +419,8 @@ export default function SubscriptionListPage({ onNavigate }) {
 
   function goToPaymentsPage(row) {
     const key = String(
+      row?.open_balance_receipt_no ||
+      row?.latest_receipt_no ||
       row?.last_receipt_no ||
         row?.subscription_code ||
         row?.subscription_id ||
@@ -516,10 +549,10 @@ export default function SubscriptionListPage({ onNavigate }) {
               totalPages={totalPages}
               pageSize={PAGE_SIZE}
               onPageChange={setPage}
-              onSelectStatus={handleSelectStatus}
-              onUpdateManual={handleUpdateManualPayment}
+              onSelectStatus={canManage ? handleSelectStatus : undefined}
+              onUpdateManual={canManage ? handleUpdateManualPayment : undefined}
               onSelectDetail={setSelectedSub}
-              onChangePlan={goToNewPlanSwitch}
+              onChangePlan={canManage ? goToNewPlanSwitch : undefined}
               onOpenMember={goToMemberPage}
               onOpenPayments={goToPaymentsPage}
             />
@@ -531,8 +564,8 @@ export default function SubscriptionListPage({ onNavigate }) {
         subscription={selectedSub}
         today={today}
         onClose={() => setSelectedSub(null)}
-        onUpdateManual={handleUpdateManualPayment}
-        onChangePlan={goToNewPlanSwitch}
+        onUpdateManual={canManage ? handleUpdateManualPayment : undefined}
+        onChangePlan={canManage ? goToNewPlanSwitch : undefined}
         onOpenMember={goToMemberPage}
         onOpenPayments={goToPaymentsPage}
       />

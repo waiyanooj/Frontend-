@@ -1,3 +1,5 @@
+import { fetchMembershipSettings } from '../../members/api/memberRegisterApi.js';
+import { serializeRegistrationFee } from '../utils/registrationFee.js';
 import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 import {
   buildDailyPassPlanPayload,
@@ -45,6 +47,13 @@ export function createPlansApi(authenticatedRequest = authenticatedApiRequest) {
   }
 
   return {
+    getMembershipSettings: () => fetchMembershipSettings(authenticatedRequest),
+    updateMembershipSettings: async (fee) =>
+      request('/membership-settings', {
+        method: 'PATCH',
+        json: { registration_fee: serializeRegistrationFee(fee) }
+      }),
+
     // Membership Plans
     getMembershipPlans: (params = {}) => {
       const query = new URLSearchParams(params).toString();

@@ -8,7 +8,7 @@ import {
 
 function toSafeNumber(val, fallback = 0) {
   const num = Number(val);
-  return Number.isNaN(num) ? fallback : num;
+  return Number.isFinite(num) ? num : fallback;
 }
 
 export default function SubscriptionDetailModal({
@@ -33,10 +33,10 @@ export default function SubscriptionDetailModal({
   const daysLeft =
     typeof subscription.days_left === 'number' ? subscription.days_left : null;
 
-  const canUpdateManual =
-    isManual &&
-    !isCanceled &&
-    (status === 'inactive' || (daysLeft !== null && daysLeft <= 5));
+  const canUpdateManual = Boolean(onUpdateManual) && isManual && !isCanceled &&
+    !subscription.is_switched && !subscription.has_partial_payment;
+  const canChangePlan = Boolean(onChangePlan) && isCanceled &&
+    subscription.can_change_plan && !subscription.has_partial_payment;
 
   const nextPeriod = computeNextSubscriptionPeriod(subscription, today);
 
@@ -67,6 +67,8 @@ export default function SubscriptionDetailModal({
         ? memberName
         : '';
   const paymentTarget =
+    subscription.open_balance_receipt_no ||
+    subscription.latest_receipt_no ||
     subscription.last_receipt_no ||
     subscription.subscription_code ||
     (subId !== '—' ? String(subId) : '');
@@ -75,10 +77,44 @@ export default function SubscriptionDetailModal({
     ? subscription.renewal_history
     : [];
 
+  const updatedRaw =
+    subscription.updated_at ||
+    subscription.last_renewed_at ||
+    historyList[0]?.renewed_at ||
+    subscription.created_at ||
+    '';
+  const updatedDateLabel = updatedRaw ? formatDateOnly(updatedRaw) : '—';
+
+  const paymentHistory = Array.isArray(subscription.payment_history)
+    ? subscription.payment_history
+    : Array.isArray(subscription.payments)
+      ? subscription.payments
+      : [];
+
+  const totalPaidAmount = paymentHistory.filter((payment) =>
+    !['failed', 'void', 'cancelled', 'canceled', 'refunded', 'pending', 'unpaid'].includes(payment.status)
+  ).reduce(
+    (sum, pay) => sum + toSafeNumber(pay?.paid_amount_snapshot ?? pay?.paid_amount ?? pay?.amount, 0),
+    0
+  );
+  const remainingAmount = toSafeNumber(
+    subscription.remaining_amount ?? subscription.balance_due,
+    0
+  );
+
+  const latestPaidDateRaw =
+    subscription.last_paid_date ||
+    paymentHistory[0]?.paid_at ||
+    paymentHistory[0]?.created_at ||
+    '';
+  const latestPaidDateLabel = latestPaidDateRaw
+    ? formatDateOnly(latestPaidDateRaw)
+    : '—';
+
   return (
-    <Modal title="Subscription Detail" onClose={onClose}>
-      <div className="subp-detail-wrap">
-        <div className="subp-detail-top">
+    <Modal title="Subscription Detail" size="wide" onClose={onClose}>
+      <div className="subp-detail-wide">
+        <div className="subp-wide-header">
           <div>
             <span className="subp-detail-code">{subscription.subscription_code || subId}</span>
             <h3 className="subp-detail-title">{memberName}</h3>
@@ -108,7 +144,7 @@ export default function SubscriptionDetailModal({
           </div>
 
           <div className="subp-detail-badges">
-            <Badge>{status}</Badge>
+            <Badge>{subscription.is_switched ? 'switched' : status}</Badge>
             <span
               className={`subp-provider-tag ${
                 billingProvider === 'stripe' ? 'is-stripe' : 'is-manual'
@@ -116,6 +152,23 @@ export default function SubscriptionDetailModal({
             >
               {billingProvider === 'stripe' ? 'Auto / Stripe UI' : 'Manual'}
             </span>
+          </div>
+        </div>
+
+        <div className="subp-wide-kpis subp-wide-kpis-3">
+          <div className="subp-detail-kpi">
+            <span>Last Updated</span>
+            <strong>{updatedDateLabel}</strong>
+          </div>
+          <div className="subp-detail-kpi">
+            <span>Total Paid</span>
+            <strong>
+              {paymentHistory.length ? money(totalPaidAmount) : '—'}
+            </strong>
+          </div>
+          <div className="subp-detail-kpi">
+            <span>Last Paid Date</span>
+            <strong>{latestPaidDateLabel}</strong>
           </div>
         </div>
 
@@ -177,6 +230,62 @@ export default function SubscriptionDetailModal({
 
         <div className="subp-history-section">
           <div className="subp-history-heading">
+            Payments ({paymentHistory.length})
+          </div>
+
+          {paymentHistory.length > 0 ? (
+            <div className="subp-history-list">
+              {paymentHistory.map((pay, idx) => {
+                const receipt =
+                  pay?.receipt_no || pay?.receiptNo || `TXN-${idx + 1}`;
+                const paidAmt = toSafeNumber(
+                  pay?.paid_amount_snapshot ?? pay?.paid_amount ?? pay?.amount,
+                  0
+                );
+                const remAmt = toSafeNumber(
+                  pay?.remaining_amount ?? pay?.balance_due,
+                  0
+                );
+                const paidDate = formatDateOnly(
+                  pay?.paid_at || pay?.created_at || subscription.last_paid_date
+                );
+
+                return (
+                  <div
+                    key={`${receipt}-${idx}`}
+                    className="subp-history-card is-compact"
+                  >
+                    <div className="subp-history-row-top">
+                      <strong className="mono">{paidDate}</strong>
+                      <span className="mono">{money(paidAmt)}</span>
+                    </div>
+                    <div className="subp-history-row-sub">
+                      <span>
+                        {receipt} · {pay?.payment_method || 'manual'}
+                      </span>
+                      <span
+                        className={
+                          remAmt > 0 ? 'subp-pay-meta is-partial' : ''
+                        }
+                      >
+                        {remAmt > 0 ? `Due ${money(remAmt)}` : 'Cleared'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="subp-history-empty">
+              {remainingAmount > 0
+                ? `Open balance ${money(remainingAmount)} on ${paymentTarget || 'latest receipt'}.`
+                : 'No payment records yet.'}
+            </p>
+          )}
+        </div>
+
+        <div className="subp-history-section">
+          <div className="subp-history-heading">
             Previous Period &amp; Renewal History ({historyList.length})
           </div>
 
@@ -214,7 +323,7 @@ export default function SubscriptionDetailModal({
           )}
         </div>
 
-        {(canUpdateManual || isCanceled) && (
+        {(canUpdateManual || canChangePlan) && (
           <div className="form-actions">
             {canUpdateManual && (
               <button
@@ -226,7 +335,7 @@ export default function SubscriptionDetailModal({
               </button>
             )}
 
-            {isCanceled && (
+            {canChangePlan && (
               <button
                 type="button"
                 className="button primary"

@@ -1,4 +1,8 @@
 const paths={
+  activity: 'M2 12h5l3-9 4 18 3-9h5',
+  'circle-check': 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M7.5 12l3 3 6-6',
+  'user-round-search': 'M4 21v-1a6 6 0 0 1 6-6h1 M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M20 16a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z M19 19l3 3',
+  'refresh-cw': 'M21 3v6h-6 M3 21v-6h6 M4 9a8.5 8.5 0 0 1 14-3l3 3 M20 15a8.5 8.5 0 0 1-14 3l-3-3',
   equipment: 'M3 16h18 M5 16v5 M19 16v5 M6 12V5 M18 12V5 M3 8h18 M3 6v4 M21 6v4',
   ticket: 'M3 5h18v4a3 3 0 0 0 0 6v4H3v-4a3 3 0 0 0 0-6z M15 5v2 M15 11v2 M15 17v2',
   staff: 'M3 8h18v12H3z M8 8V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v3 M3 12l9 2 9-2 M12 12v4',

@@ -1,6 +1,9 @@
 export function resolveAppRoute(route) {
   const normalizedRoute = route.replace(/\/+$/, '') || 'dashboard';
-  if (['daily-package', 'daily-packages', 'daily-passes'].includes(normalizedRoute)) {
+  if (normalizedRoute === 'daily-passes') {
+    return { feature: 'daily-passes', page: 'daily-passes' };
+  }
+  if (['daily-package', 'daily-packages'].includes(normalizedRoute)) {
     return { feature: 'daily-package', page: 'daily-package' };
   }
   if (normalizedRoute === 'staff/new' || /^staff\/[^/]+\/edit$/.test(normalizedRoute)) {
@@ -8,5 +11,13 @@ export function resolveAppRoute(route) {
   }
   const staffDetail = /^staff\/([^/]+)$/.exec(normalizedRoute);
   if (staffDetail) return { feature: 'staff', page: 'staff-detail', staffId: staffDetail[1] };
+  const memberDetail = /^members\/([1-9]\d*)$/.exec(normalizedRoute);
+  if (memberDetail) {
+    return {
+      feature: 'members',
+      page: 'member-detail',
+      memberId: memberDetail[1],
+    };
+  }
   return { feature: normalizedRoute, page: normalizedRoute };
 }

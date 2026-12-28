@@ -286,3 +286,18 @@ test('daily pass plan page has no offline fallback that reports unsaved edits as
   assert.match(source, /persistDailyPassPlanUpdate/);
   assert.match(source, /await persistPlanUpdate\(currentPlan/);
 });
+
+test('membership settings requests use the authenticated client and validate before saving', async () => {
+  const calls = [];
+  const api = createPlansApi(async (method, path, options) => {
+    calls.push([method, path, options?.json]);
+    return { data: { registration_fee: '35000.00' } };
+  });
+  assert.equal((await api.getMembershipSettings()).registrationFee, 35000);
+  await api.updateMembershipSettings(0);
+  await assert.rejects(() => api.updateMembershipSettings(-1));
+  assert.deepEqual(calls, [
+    ['get', '/membership-settings', undefined],
+    ['patch', '/membership-settings', { registration_fee: '0' }],
+  ]);
+});

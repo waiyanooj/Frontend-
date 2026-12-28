@@ -654,7 +654,13 @@ export default function MemberListPage({ onNavigate }) {
                           </span>
                         )}
                         <span className="mlp-member-stack">
-                          <strong>{row.full_name || '—'}</strong>
+                          <strong>
+                            {/^[1-9]\d*$/.test(getMemberId(row)) ? (
+                              <a className="mlp-profile-link" href={'#/members/' + getMemberId(row)}>
+                                {row.full_name || memberCodeLabel}
+                              </a>
+                            ) : (row.full_name || memberCodeLabel)}
+                          </strong>
                           {row.email && (
                             <small className="mlp-sub-text">{row.email}</small>
                           )}

@@ -113,7 +113,7 @@ export default function PlanCard({
             Edit
           </Button>
         </div>
-      ) : (
+      ) : onBuy && (
         <div className="pl-card__actions">
           <Button
             variant="primary"

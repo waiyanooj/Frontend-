@@ -21,10 +21,10 @@ test('related tasks stay together and respect role permissions', () => {
   function itemsFor(role, name) {
     return getVisibleNavigation(role).find(({ label }) => label === name)?.items.map(([id]) => id);
   }
-  assert.deepEqual(itemsFor('Admin', 'Workspace'), ['dashboard', 'attendance', 'classes', 'equipment']);
+  assert.deepEqual(itemsFor('Admin', 'Workspace'), ['dashboard', 'attendance', 'classes', 'equipment', 'announcements']);
   assert.deepEqual(itemsFor('Admin', 'Members'), ['members', 'member-register', 'subscriptions']);
-  assert.deepEqual(itemsFor('Admin', 'Daily passes'), ['pass-sales', 'pass-records', 'daily-package']);
-  assert.deepEqual(itemsFor('Receptionist', 'Daily passes'), ['pass-sales', 'pass-records']);
+  assert.deepEqual(itemsFor('Admin', 'Daily passes'), ['pass-sales', 'pass-records', 'daily-passes', 'daily-package']);
+  assert.deepEqual(itemsFor('Receptionist', 'Daily passes'), ['pass-sales', 'pass-records', 'daily-passes']);
   assert.deepEqual(itemsFor('Receptionist', 'Finance'), ['payments']);
   assert.deepEqual(itemsFor('Accountant', 'Finance'), ['payments', 'expenses', 'categories']);
   assert.deepEqual(itemsFor('Accountant', 'Reports'), ['reports', 'payment-report']);

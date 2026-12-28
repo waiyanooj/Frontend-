@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import * as dailyPassApi from '../api/dailyPassApi';
 import PassPlanStep from '../components/PassPlanStep';
+import { isDailyPassPlanAvailable } from '../utils/dailyPassPlans';
 import GuestRegisterStep from '../components/GuestRegisterStep';
 import CheckoutPreviewStep from '../../../components/common/CheckoutPreviewStep';
 import CheckoutPaymentStep from '../../../components/common/CheckoutPaymentStep';
@@ -25,6 +26,29 @@ const {
 const PENDING_STRIPE_KEY = 'ironpulse_pending_daily_pass_stripe_v1';
 function getPlanId(plan) {
   return plan?.plan_id ?? plan?.id ?? '';
+}
+
+function getPreselectedPlanId() {
+  try {
+    return window.sessionStorage.getItem('selectedDailyPassPlanId') || '';
+  } catch {
+    return '';
+  }
+}
+
+function isPromoForDailyPass(promo) {
+  const raw = String(
+    promo?.applicable_to ?? promo?.applicableTo ?? 'both'
+  )
+    .trim()
+    .toLowerCase();
+  return (
+    raw === 'daily_pass' ||
+    raw === 'dailypass' ||
+    raw === 'daily' ||
+    raw === 'both' ||
+    raw === 'all'
+  );
 }
 
 function getPromoId(promo) {
@@ -285,18 +309,10 @@ function clearStripeReturnParams() {
 
 export default function SellDailyPassPage({ onNavigate }) {
   const today = useMemo(() => getTodayISO(), []);
-  const initialPlans = [];
-
-  const [plans, setPlans] = useState(initialPlans);
+  const [plans, setPlans] = useState([]);
   const [plansLoading, setPlansLoading] = useState(true);
   const [step, setStep] = useState(1);
-  const [selectedPlanId, setSelectedPlanId] = useState(() => {
-    try {
-      return window.sessionStorage.getItem('selectedDailyPassPlanId') || getPlanId(initialPlans[0]) || '';
-    } catch {
-      return getPlanId(initialPlans[0]) || '';
-    }
-  });
+  const [selectedPlanId, setSelectedPlanId] = useState(getPreselectedPlanId);
   const [joinedDate, setJoinedDate] = useState(today);
 
   const [promotions, setPromotions] = useState([]);
@@ -326,18 +342,13 @@ export default function SellDailyPassPage({ onNavigate }) {
       try {
         const res = await dailyPassApi.fetchDailyPassPlans();
         const list = Array.isArray(res) ? res : res?.data || res?.plans || [];
-        const filtered = list.filter((p) => {
-          const active = p.active !== false && p.is_active !== false && p.status !== 'inactive';
-          const announced = p.announced === true || p.announced === 1;
-          return active && announced;
-        });
+        const filtered = list.filter(isDailyPassPlanAvailable);
+        const requestedId = getPreselectedPlanId();
+        const preselected = filtered.find(plan => String(getPlanId(plan)) === String(requestedId));
         if (active) {
           setPlans(filtered);
-          setSelectedPlanId((prev) =>
-            filtered.some((plan) => String(getPlanId(plan)) === String(prev))
-              ? prev
-              : getPlanId(filtered[0]) || ''
-          );
+          setSelectedPlanId(getPlanId(preselected || filtered[0]));
+          if (preselected) setStep(currentStep => currentStep === 1 ? 2 : currentStep);
           try {
             window.sessionStorage.removeItem('selectedDailyPassPlanId');
           } catch {
@@ -387,7 +398,7 @@ export default function SellDailyPassPage({ onNavigate }) {
       try {
         const res = await fetchDailyPassPromotions();
         const list = Array.isArray(res) ? res : res?.data || res?.promotions || [];
-        if (active) setPromotions(list);
+        if (active) setPromotions(list.filter(isPromoForDailyPass));
       } catch (loadError) {
         if (active) {
           setPromotions([]);

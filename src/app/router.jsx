@@ -2,6 +2,7 @@ import StaffAttendancePage from '../features/staff-attendance/pages/StaffAttenda
 import OperationsPage from '../features/operations/OperationsPage';
 import { useSyncExternalStore } from "react";
 import MemberRegisterPage from "../features/members/pages/MemberRegisterPage";
+import MemberProfilePage from "../features/members/pages/MemberProfilePage";
 import MemberListPage from "../features/members/pages/MemberListPage";
 import MembershipPlansPage from "../features/plans/pages/MembershipPlansPage";
 import DailyPassesPage from "../features/plans/pages/DailyPassesPage";
@@ -48,6 +49,7 @@ const pages = {
   "pass-records": DailyPassRecordsPage,
   "member-register": MemberRegisterPage,
   members: MemberListPage,
+  "member-detail": MemberProfilePage,
   plans: MembershipPlansPage,
   "daily-passes": DailyPassesPage,
   "daily-package": DailyPassPlanPage,
@@ -94,7 +96,7 @@ function navigateTo(targetRoute) {
 
 export default function Router() {
   const route = useSyncExternalStore(subscribe, snapshot);
-  const { feature, page, staffId } = resolveAppRoute(route);
+  const { feature, page, staffId, memberId } = resolveAppRoute(route);
   const { storageError } = useData();
   const { user, demoMode, memberPreview, changeMemberPreview } = useAuth();
   if (memberPreview || user?.role === MEMBER_ROLE) {
@@ -122,7 +124,7 @@ export default function Router() {
       )}
       {Page ? (
         <RequirePermission feature={feature === "receipt" ? "payments" : feature}>
-          <Page key={route} staffId={staffId} onNavigate={navigateTo} />
+          <Page key={route} staffId={staffId} memberId={memberId} onNavigate={navigateTo} />
         </RequirePermission>
       ) : (
         <NotFoundPage />

@@ -38,7 +38,13 @@ export function getDailyPassStatus(row, today) {
     row?.bonus_days ??
     row?.bonusDays ??
     row?.promotion?.bonus_days ??
+    row?.promotion?.bonusDays ??
     row?.promo?.bonus_days ??
+    row?.promo?.bonusDays ??
+    row?.payment?.promotion?.bonus_days ??
+    row?.payment?.promotion?.bonusDays ??
+    row?.payments?.[0]?.promotion?.bonus_days ??
+    row?.payments?.[0]?.promotion?.bonusDays ??
     0;
   const bonusDays = Math.max(0, Number(rawBonusDays) || 0);
   const rawDuration =

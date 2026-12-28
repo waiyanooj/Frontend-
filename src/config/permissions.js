@@ -18,6 +18,7 @@ export const permissions = Object.freeze({
   'pass-sales': { read: ADMIN_RECEPTIONIST_ACCOUNTANT },
   'pass-records': { read: ADMIN_RECEPTIONIST_ACCOUNTANT },
   plans: { read: ADMIN_RECEPTIONIST_ACCOUNTANT, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
+  'daily-passes': { read: ADMIN_RECEPTIONIST_ACCOUNTANT, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
   'daily-package': { read: ADMIN_ONLY, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
   subscriptions: { read: ADMIN_RECEPTIONIST_ACCOUNTANT, create: ADMIN_RECEPTIONIST, update: ADMIN_RECEPTIONIST, delete: ADMIN_ONLY },
   payments: { read: ADMIN_RECEPTIONIST_ACCOUNTANT, create: ADMIN_RECEPTIONIST_ACCOUNTANT, update: ADMIN_ACCOUNTANT, delete: ADMIN_ONLY },
@@ -35,12 +36,14 @@ export const permissions = Object.freeze({
   'class-attendance': { read: ADMIN_RECEPTIONIST_TRAINER, create: ADMIN_RECEPTIONIST, update: ADMIN_RECEPTIONIST, limited: ['Trainer'] },
   equipment: { read: ADMIN_RECEPTIONIST_TRAINER, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
   promotions: { read: ADMIN_RECEPTIONIST_ACCOUNTANT, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
+  'staff-reports': { read: ALL_ROLES, create: ALL_ROLES, update: ADMIN_ONLY, delete: ADMIN_ONLY },
+  announcements: { read: ALL_ROLES, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
   notifications: { read: ALL_ROLES, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY, limited: ['Receptionist', 'Trainer', 'Accountant'] },
   expenses: { read: ADMIN_ACCOUNTANT, create: ADMIN_ACCOUNTANT, update: ADMIN_ACCOUNTANT, delete: ADMIN_ACCOUNTANT },
   users: { read: ADMIN_ONLY, create: ADMIN_ONLY, update: ADMIN_ONLY, delete: ADMIN_ONLY },
   reports: { read: ADMIN_ACCOUNTANT },
   'payment-report': { read: ADMIN_ACCOUNTANT },
-    categories: { read: ADMIN_ACCOUNTANT, create: ADMIN_ACCOUNTANT, update: ADMIN_ACCOUNTANT, delete: ADMIN_ACCOUNTANT },
+  categories: { read: ADMIN_ACCOUNTANT, create: ADMIN_ACCOUNTANT, update: ADMIN_ACCOUNTANT, delete: ADMIN_ACCOUNTANT },
 });
 
 export function getAccessLevel(role, feature, action = 'read') {

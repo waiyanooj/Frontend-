@@ -13,12 +13,17 @@ export function createStaffAttendanceApi(client = httpClient) {
       withAccessToken,
       page = 1,
       limit = 10,
+      date,
+      search = '',
       signal,
     } = {}) {
       const params = new URLSearchParams({
         page: String(page),
         limit: String(limit),
       });
+
+      if (date) params.set('date', date);
+      if (search.trim()) params.set('search', search.trim());
 
       return withAccessToken(
         (accessToken, requestSignal) =>

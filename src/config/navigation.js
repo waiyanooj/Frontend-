@@ -43,7 +43,8 @@ export const navigation = [
     items: [
       ['pass-sales', 'Sell daily pass'],
       ['pass-records', 'Daily pass records'],
-      ['daily-package', 'Daily pass plans'],
+      ['daily-passes', 'Daily pass plans'],
+      ['daily-package', 'Manage daily passes'],
     ],
   },
   {

@@ -119,19 +119,53 @@ function normalizePromotion(item) {
   };
 }
 
-function buildPromotionPayload(data = {}) {
-  return {
-    ...data,
-    code:
-      data?.code !== undefined
-        ? String(data.code).trim().toUpperCase()
-        : undefined,
-    applicable_to: normalizeApplicableTo(data?.applicable_to),
-    discount_percent: toNullableNumber(data?.discount_percent),
-    discount_amount: toNullableNumber(data?.discount_amount),
-    bonus_days: toNullableNumber(data?.bonus_days),
-    description: normalizeDescriptionJson(data?.description),
-  };
+function buildPromotionPayload(data = {}, { isCreate = false } = {}) {
+  const payload = {};
+
+  if (data.code !== undefined) {
+    payload.code = String(data.code).trim().toUpperCase();
+  }
+  if (data.title !== undefined) {
+    payload.title = String(data.title).trim();
+  }
+  if (data.description !== undefined) {
+    payload.description = normalizeDescriptionJson(data.description);
+  }
+  if (data.plan_benefits !== undefined) {
+    payload.plan_benefits = data.plan_benefits;
+  }
+  if (data.benefit_type !== undefined) {
+    payload.benefit_type = data.benefit_type;
+  }
+  if (data.discount_percent !== undefined) {
+    payload.discount_percent = toNullableNumber(data.discount_percent);
+  }
+  if (data.discount_amount !== undefined) {
+    payload.discount_amount = toNullableNumber(data.discount_amount);
+  }
+  if (data.bonus_days !== undefined) {
+    payload.bonus_days = toNullableNumber(data.bonus_days);
+  }
+  if (data.start_date !== undefined) {
+    payload.start_date = data.start_date || null;
+  }
+  if (data.end_date !== undefined) {
+    payload.end_date = data.end_date || null;
+  }
+  if (data.max_uses !== undefined) {
+    payload.max_uses = toNullableNumber(data.max_uses);
+  }
+  if (data.status !== undefined) {
+    payload.status = data.status;
+  }
+  if (data.applicable_to !== undefined) {
+    payload.applicable_to = normalizeApplicableTo(data.applicable_to);
+  }
+  if (!isCreate && data.announced !== undefined) {
+    payload.announced = data.announced;
+  }
+
+  return payload;
 }
 
 async function request(path, { method = 'GET', json } = {}) {
@@ -206,7 +240,7 @@ export const promotionsApi = {
   },
 
   async createPromotion(data) {
-    const bodyData = buildPromotionPayload(data);
+    const bodyData = buildPromotionPayload(data, { isCreate: true });
     const payload = await request('/promotions', {
       method: 'POST',
       json: bodyData,
@@ -228,6 +262,7 @@ export const promotionsApi = {
     const encodedId = resolveId(id);
     const payload = await request(`/promotions/${encodedId}/announce`, {
       method: 'PATCH',
+      json: { announced: true },
     });
     return extractItem(payload);
   },

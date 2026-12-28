@@ -462,17 +462,100 @@ export function isRowAlreadySettled(row = {}, allRows = []) {
   return false;
 }
 
+export function getOutstandingBalance(row = {}, allRows = []) {
+  // Persisted payments already carry the balance after every settlement.
+  // Legacy receipt histories instead need their linked payments deducted.
+  const liveBalance = row?.remaining_amount ?? row?.balance_due;
+  if (
+    (row?.paid_amount_snapshot != null || row?.base_amount_snapshot != null) &&
+    liveBalance != null && liveBalance !== ''
+  ) {
+    const balance = Number(liveBalance);
+    return Number.isFinite(balance) ? Math.max(0, balance) : null;
+  }
+
+  const rawRemaining =
+    row?.original_remaining_amount_snapshot ??
+    row?.originalRemainingAmountSnapshot ??
+    row?.remaining_amount ??
+    row?.balance_due ??
+    row?.remaining;
+  let originalRemaining;
+
+  if (rawRemaining != null && rawRemaining !== '') {
+    originalRemaining = Number(rawRemaining);
+  } else {
+    const netPayable = Number(
+      row?.net_payable ?? row?.base_amount ?? row?.final_price
+    );
+    const originalPaid = Number(
+      row?.original_paid_amount_snapshot ??
+        row?.paid_amount_snapshot ??
+        row?.paid_amount ??
+        row?.amount ??
+        0
+    );
+    if (!Number.isFinite(netPayable) || !Number.isFinite(originalPaid)) {
+      return null;
+    }
+    originalRemaining = Math.max(0, netPayable - originalPaid);
+  }
+
+  if (!Number.isFinite(originalRemaining) || originalRemaining < 0) {
+    return null;
+  }
+
+  const sourceIds = new Set(
+    [row?.id, row?.payment_id]
+      .filter((value) => value != null && value !== '')
+      .map(String)
+  );
+  const sourceReceipt = row?.receipt_no === EM_DASH ? '' : String(row?.receipt_no || '');
+  const settledAmount = (Array.isArray(allRows) ? allRows : []).reduce(
+    (total, other) => {
+      if (!other || other === row) return total;
+      const status = String(other.status ?? '').trim().toLowerCase();
+      if (status && !['paid', 'completed', 'succeeded', 'success'].includes(status)) return total;
+
+      const sourcePaymentId = String(
+        other.settled_from_payment_id ?? other.settledFromPaymentId ?? ''
+      );
+      const sourceReceiptNo = String(
+        other.settled_from_receipt_no ?? other.settledFromReceiptNo ?? ''
+      );
+      if (
+        !sourceIds.has(sourcePaymentId) &&
+        !(sourceReceipt && sourceReceiptNo === sourceReceipt)
+      ) {
+        return total;
+      }
+
+      const amount = Number(
+        other.amount ??
+          other.paid_amount_snapshot ??
+          other.paid_amount ??
+          other.paidAmount ??
+          0
+      );
+      return total + (Number.isFinite(amount) ? Math.max(0, amount) : 0);
+    },
+    0
+  );
+
+  return Math.max(0, originalRemaining - settledAmount);
+}
+
 export function canManualSettleRow(row = {}, allRows = []) {
   if (isStripeAutoRow(row)) return false;
   if (String(row?.payment_type || '').toLowerCase() === 'daily') return false;
 
-  const due = Number(
-    row?.remaining_amount ?? row?.balance_due ?? row?.remaining ?? 0
-  );
-  if (due > 0) return true;
+  const status = String(row?.status || '').trim().toLowerCase();
+  if (status && !['unpaid', 'partial'].includes(status)) return false;
+
+  const due = getOutstandingBalance(row, allRows);
+  if (due != null) return due > 0;
   if (isRowAlreadySettled(row, allRows)) return false;
 
-  const status = String(row?.status || '').toLowerCase();
   return status === 'partial' || status === 'unpaid';
 }
 
@@ -632,6 +715,29 @@ export function normalizePaymentRecord(
     cleanStr(p.receiptNo) ||
     String(p.payment_id ?? p.id ?? EM_DASH);
 
+  const createdByUserId =
+    p.created_by_user_id ?? p.createdByUserId ?? null;
+  const createdByName =
+    cleanStr(p.created_by_name) || cleanStr(p.createdByName) || '';
+  const createdByRole =
+    cleanStr(p.created_by_role) || cleanStr(p.createdByRole) || '';
+
+  const verifiedByUserId =
+    p.verified_by_user_id ?? p.verifiedByUserId ?? null;
+  const verifiedByName =
+    cleanStr(p.verified_by_name) || cleanStr(p.verifiedByName) || '';
+  const verifiedByRole =
+    cleanStr(p.verified_by_role) || cleanStr(p.verifiedByRole) || '';
+  const verifiedAt = p.verified_at ?? p.verifiedAt ?? null;
+  const rejectedByName =
+    cleanStr(p.rejected_by_name) || cleanStr(p.rejectedByName) || '';
+  const rejectedByUserId = p.rejected_by_user_id ?? p.rejectedByUserId ?? null;
+  const rejectedAt = p.rejected_at ?? p.rejectedAt ?? null;
+  const verificationStatus =
+    cleanStr(p.verification_status) || cleanStr(p.verificationStatus) || '';
+  const verificationNote =
+    cleanStr(p.verification_note) || cleanStr(p.verificationNote) || '';
+
   return {
     ...p,
     id: p.id ?? id,
@@ -679,24 +785,48 @@ export function normalizePaymentRecord(
     receipt_printed: Number(
       p.receipt_printed ?? p.payment?.receipt_printed ?? 0
     ),
-    print_count: Number(p.print_count ?? p.payment?.print_count ?? 0),
     status: computedStatus,
+    created_by_user_id: createdByUserId,
+    created_by_name: createdByName || null,
+    created_by_role: createdByRole || null,
+    verified_by_user_id: verifiedByUserId,
+    verified_by_name: verifiedByName || null,
+    verified_by_role: verifiedByRole || null,
+    verified_at: verifiedAt,
+    rejected_by_name: rejectedByName || null,
+    rejected_by_user_id: rejectedByUserId,
+    rejected_at: rejectedAt,
+    verification_status: verificationStatus || null,
+    verification_note: verificationNote || null,
   };
 }
 
 export function buildReceiptText(item) {
   const remAmt = Number(item.remaining_amount ?? item.balance_due ?? 0);
+  const isPlanSwitch =
+    Boolean(item.is_plan_switch) ||
+    item.switch_from_subscription_id != null ||
+    String(item.item_name ?? item.item_name_snapshot ?? '').toLowerCase().includes('plan switch');
+  const isCreditAppliedRecord =
+    isPlanSwitch || Boolean(item.is_renewal_credit_record);
+  const creditApplied = Math.max(
+    0,
+    Number(item.credit_applied_amount ?? 0) || 0
+  );
   const lines = [
     `Receipt No: ${item.receipt_no}`,
-    `Type: ${item.payment_type}`,
+    `Type: ${isPlanSwitch ? 'plan switch credit record' : item.is_renewal_credit_record ? 'renewal credit record' : item.payment_type}`,
     `Billing: ${item.billing_mode || 'one_time'}`,
     `Payer: ${item.payer_name} (${item.payer_code})`,
     `Item: ${item.item_name}`,
-    `Method: ${item.payment_method}`,
-    `Paid: ${money(item.paid_amount)}`,
+    `Method: ${item.receipt_display_method || item.payment_method}`,
+    ...(isCreditAppliedRecord && creditApplied > 0
+      ? [`Credit applied: ${money(creditApplied)}`]
+      : []),
+    `${isCreditAppliedRecord ? 'Cash paid' : 'Paid'}: ${money(item.paid_amount)}`,
     `Remaining: ${money(remAmt)}`,
     `Date: ${item.paid_date}`,
-    `Status: ${item.status}`,
+    `Status: ${item.receipt_display_status || item.status}`,
   ];
   if (item.reference_id) lines.push(`Ref: ${item.reference_id}`);
   if (item.stripe_invoice_id) {
@@ -711,6 +841,30 @@ function escapeHtml(value) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+export function formatReceiptTimestamp(value) {
+  if (!value) return EM_DASH;
+  const raw = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+
+  const ymd = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Yangon',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+
+  const time = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Yangon',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(date);
+
+  return `${ymd}, ${time}`;
 }
 
 export function printReceiptElement(item) {
@@ -737,9 +891,21 @@ export function printReceiptElement(item) {
 
   const receiptNo = escapeHtml(item.receipt_no || item.passCode || EM_DASH);
   const paidAt = escapeHtml(
-    item.paid_at || item.createdAt || item.paid_date || EM_DASH
+    formatReceiptTimestamp(item.paid_at || item.createdAt || item.paid_date)
   );
-  const statusText = escapeHtml(String(item.status || 'paid').toUpperCase());
+  const isPlanSwitch =
+    Boolean(item.is_plan_switch) ||
+    item.switch_from_subscription_id != null ||
+    String(item.item_name ?? item.item_name_snapshot ?? '').toLowerCase().includes('plan switch');
+  const isRenewalCredit = Boolean(item.is_renewal_credit_record);
+  const isCreditAppliedRecord = isPlanSwitch || isRenewalCredit;
+  const creditApplied = Math.max(
+    0,
+    Number(item.credit_applied_amount ?? 0) || 0
+  );
+  const statusText = escapeHtml(
+    String(item.receipt_display_status || item.status || 'paid').toUpperCase()
+  );
   const payerName = escapeHtml(
     item.payer_name || item.member_name || item.fullName || EM_DASH
   );
@@ -763,14 +929,21 @@ export function printReceiptElement(item) {
     item.remaining_amount ?? item.balance_due ?? 0
   );
   const methodText = escapeHtml(
-    String(item.payment_method || 'cash').replace('_', ' ').toUpperCase()
+    String(item.receipt_display_method || item.payment_method || 'cash')
+      .replace('_', ' ')
+      .toUpperCase()
   );
+  const titleLabel = isPlanSwitch
+    ? 'PLAN SWITCH CREDIT RECORD'
+    : isRenewalCredit
+      ? 'RENEWAL PAYMENT'
+      : titleText;
 
   const printArea = document.createElement('div');
   printArea.id = 'receipt-print-area';
   printArea.innerHTML = `
     <div class="slip-header">
-      <div class="slip-title">${titleText}</div>
+      <div class="slip-title">${titleLabel}</div>
       <div class="slip-badge">${statusText}</div>
       <div class="slip-sub">No: ${receiptNo}</div>
       <div class="slip-sub">${paidAt}</div>
@@ -811,14 +984,30 @@ export function printReceiptElement(item) {
         <span>Method</span>
         <span>${methodText}</span>
       </div>
+      ${
+        isCreditAppliedRecord && creditApplied > 0
+          ? `<div class="slip-line">
+               <span>Credit Applied</span>
+               <span>${escapeHtml(money(creditApplied))}</span>
+             </div>`
+          : ''
+      }
     </div>
 
     <hr class="slip-hr" />
 
     <div class="slip-total">
-      <span>TOTAL PAID</span>
-      <span>${escapeHtml(money(paidAmount))}</span>
+      <span>${isCreditAppliedRecord && creditApplied > 0 ? 'CREDIT APPLIED' : 'TOTAL PAID'}</span>
+      <span>${escapeHtml(money(isCreditAppliedRecord && creditApplied > 0 ? creditApplied : paidAmount))}</span>
     </div>
+    ${
+      isCreditAppliedRecord
+        ? `<div class="slip-line">
+             <span>CASH PAID</span>
+             <span>${escapeHtml(money(paidAmount))}</span>
+           </div>`
+        : ''
+    }
     <div class="slip-line">
       <span>REMAINING</span>
       <span>${escapeHtml(money(Math.max(0, remainingAmount)))}</span>
@@ -841,6 +1030,8 @@ export function printReceiptElement(item) {
   };
 
   window.addEventListener('afterprint', cleanup);
-  window.print();
-  setTimeout(cleanup, 2000);
+  requestAnimationFrame(() => {
+    window.print();
+  });
+  setTimeout(cleanup, 15000);
 }

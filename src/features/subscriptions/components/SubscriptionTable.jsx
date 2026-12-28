@@ -1,3 +1,4 @@
+import money from '../../../utils/formatCurrency';
 import Icon from '../../../components/ui/Icon';
 import Badge from '../../../components/ui/Badge';
 import { computeNextSubscriptionPeriod } from '../api/subscriptionsApi';
@@ -53,12 +54,8 @@ export default function SubscriptionTable({
               const daysLeft =
                 typeof row?.days_left === 'number' ? row.days_left : null;
 
-              const showRowUpdate =
-                isManual &&
-                !isCanceled &&
-                status !== 'inactive' &&
-                daysLeft !== null &&
-                daysLeft <= 5;
+              const showRowUpdate = isManual && !isCanceled && !row.is_switched && Boolean(onUpdateManual);
+              const hasBalance = Boolean(row.has_partial_payment || row.remaining_amount > 0);
 
               const currentSubId = String(subId);
               const hasSwitchedAway =
@@ -70,7 +67,8 @@ export default function SubscriptionTable({
                     String(other?.switched_from_subscription_id ?? '') ===
                       currentSubId
                 );
-              const showChangePlan = isCanceled && !hasSwitchedAway;
+              const showChangePlan = isCanceled && !hasSwitchedAway && !row.is_switched &&
+                row.can_change_plan !== false && !hasBalance && Boolean(onChangePlan);
 
               const memberName = row?.member_name || row?.full_name || '—';
               const memberCode = row?.member_code || '—';
@@ -81,6 +79,8 @@ export default function SubscriptionTable({
                 row?.duration_months ?? row?.duration_months_snapshot ?? 1;
 
               const paymentPillLabel =
+                row?.open_balance_receipt_no ||
+                row?.latest_receipt_no ||
                 row?.last_receipt_no ||
                 row?.subscription_code ||
                 subId;
@@ -164,8 +164,9 @@ export default function SubscriptionTable({
 
                   <td className="subp-cell-status">
                     <div className="subp-status-stack">
-                      <Badge>{status}</Badge>
-                      <select
+                      <Badge>{row.is_switched ? 'switched' : status}</Badge>
+                      {row.switched_to_subscription_id && <small>To #{row.switched_to_subscription_id}</small>}
+                      {onSelectStatus && !row.is_switched && <select
                         aria-label={`Change status for subscription ${subId}`}
                         className="subp-status-select"
                         value={status}
@@ -175,7 +176,7 @@ export default function SubscriptionTable({
                         <option value="active">active</option>
                         <option value="inactive">inactive</option>
                         <option value="cancel">cancel</option>
-                      </select>
+                      </select>}
                     </div>
                   </td>
 
@@ -189,6 +190,11 @@ export default function SubscriptionTable({
                       <span>{paymentPillLabel}</span>
                       <span className="subp-link-arrow">↗</span>
                     </button>
+                    {(hasBalance || row.payment_count > 1) && (
+                      <small className={hasBalance ? 'subp-pay-meta is-partial' : 'subp-pay-meta'}>
+                        {hasBalance ? 'Due ' + money(row.remaining_amount) : row.payment_count + ' payments'}
+                      </small>
+                    )}
                   </td>
 
                   <td className="subp-cell-action">
@@ -197,8 +203,9 @@ export default function SubscriptionTable({
                         <button
                           type="button"
                           className="button primary subp-update-btn"
+                          disabled={hasBalance}
                           onClick={() => onUpdateManual?.(row)}
-                          title={`Pay (${nextPeriod.paid_date}) → Period ${nextPeriod.next_start_date} to ${nextPeriod.next_end_date}`}
+                          title={hasBalance ? 'Settle the open balance in Payments before renewing.' : `Pay (${nextPeriod.paid_date}) → Period ${nextPeriod.next_start_date} to ${nextPeriod.next_end_date}`}
                         >
                           Update
                         </button>

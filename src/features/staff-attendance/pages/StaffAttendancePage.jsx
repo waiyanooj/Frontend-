@@ -100,7 +100,10 @@ export default function StaffAttendancePage() {
     limit: 100,
   });
 
+  const todayQuery = useStaffAttendanceQuery({ withAccessToken, date: today, limit: 100 });
   const attendanceQuery = useStaffAttendanceQuery({
+    date: selectedDate,
+    search: historySearch,
     withAccessToken,
     page,
     limit: 10,
@@ -118,8 +121,8 @@ export default function StaffAttendancePage() {
     deleteError,
   } = useStaffAttendanceMutations({ withAccessToken });
 
-  const activeStaff = staffQuery.data?.staff || [];
-  const attendances = attendanceQuery.data?.attendances || [];
+  const filteredHistory = attendanceQuery.data?.attendances || [];
+  const todayRecords = todayQuery.data?.attendances || [];
 
   const pagination = attendanceQuery.data?.pagination || {
     page: 1,
@@ -127,42 +130,18 @@ export default function StaffAttendancePage() {
     totalPages: 0,
   };
 
-  const selectedDateRecords = useMemo(
-    () => attendances.filter((record) => record.date === selectedDate),
-    [attendances, selectedDate]
-  );
-
-  const todayRecords = useMemo(
-    () => attendances.filter((record) => record.date === today),
-    [attendances, today]
-  );
-
   const filteredStaff = useMemo(() => {
     const keyword = search.trim().toLowerCase();
 
-    return activeStaff.filter(
+    return (staffQuery.data?.staff || []).filter(
       (staff) =>
         !keyword ||
         staff.fullName?.toLowerCase().includes(keyword) ||
         staff.position?.toLowerCase().includes(keyword)
     );
-  }, [activeStaff, search]);
+  }, [staffQuery.data, search]);
 
-  const filteredHistory = useMemo(() => {
-    const keyword = historySearch.trim().toLowerCase();
-
-    return attendances.filter((record) => {
-      const matchesName = !keyword ||
-        record.staff?.fullName?.toLowerCase().includes(keyword);
-
-      const matchesDate =
-        !selectedDate || record.date === selectedDate;
-
-      return matchesName && matchesDate;
-    });
-  }, [attendances, historySearch, selectedDate]);
-
-  const presentCount = todayRecords.length;
+  const presentCount = todayRecords.filter(record => record.actualIn).length;
 
   const lateCount = todayRecords.filter(
     (record) => record.status === 'late'
@@ -199,6 +178,7 @@ export default function StaffAttendancePage() {
 
     try {
       await deleteAttendance(record.staffWorkAttendanceId);
+      if (page > 1 && filteredHistory.length === 1) setPage(page - 1);
     } catch {
       // Mutation error is displayed below.
     }
@@ -215,7 +195,7 @@ export default function StaffAttendancePage() {
   const actionError = checkInError || checkOutError || deleteError;
 
   return (
-    <main className="staff-attendance-page">
+    <div className="staff-attendance-page">
       <section className="staff-attendance-heading">
         <div>
           <div className="staff-attendance-eyebrow">
@@ -286,7 +266,7 @@ export default function StaffAttendancePage() {
             <span>Active Staff</span>
             <span className="staff-stat-icon">♙</span>
           </div>
-          <strong>{activeStaff.length}</strong>
+          <strong>{staffQuery.data?.pagination?.total ?? staffQuery.data?.staff?.length ?? 0}</strong>
           <small>Active staff members</small>
         </article>
       </section>
@@ -320,24 +300,24 @@ export default function StaffAttendancePage() {
             className="staff-refresh-button"
             onClick={() => {
               staffQuery.refetch();
-              attendanceQuery.refetch();
+              todayQuery.refetch();
             }}
-            disabled={staffQuery.isFetching || attendanceQuery.isFetching}
+            disabled={staffQuery.isFetching || todayQuery.isFetching}
           >
             ↻ Refresh
           </button>
         </div>
 
-        {staffQuery.isError && (
+        {(staffQuery.isError || todayQuery.isError) && (
           <div className="staff-page-alert">
-            Unable to load active staff.
-            <button type="button" onClick={() => staffQuery.refetch()}>
+            Unable to load today's staff attendance.
+            <button type="button" onClick={() => { staffQuery.refetch(); todayQuery.refetch(); }}>
               Retry
             </button>
           </div>
         )}
 
-        {staffQuery.isLoading ? (
+        {staffQuery.isLoading || todayQuery.isLoading ? (
           <div className="staff-empty-state">Loading active staff...</div>
         ) : (
           <div className="staff-table-scroll">
@@ -392,7 +372,7 @@ export default function StaffAttendancePage() {
                             <button
                               className="staff-action-button"
                               type="button"
-                              disabled={isCheckingIn || isCheckingOut || isDeleting}
+                              disabled={!todayQuery.isSuccess || isCheckingIn || isCheckingOut || isDeleting}
                               onClick={() => handleCheckIn(staff.staffId)}
                             >
                               {isCheckingIn ? 'Processing...' : 'Check in'}
@@ -401,7 +381,7 @@ export default function StaffAttendancePage() {
                             <button
                               className="staff-action-button secondary"
                               type="button"
-                              disabled={isCheckingIn || isCheckingOut || isDeleting}
+                              disabled={!todayQuery.isSuccess || isCheckingIn || isCheckingOut || isDeleting}
                               onClick={() => handleCheckOut(staff.staffId)}
                             >
                               {isCheckingOut ? 'Processing...' : 'Check out'}
@@ -448,7 +428,7 @@ export default function StaffAttendancePage() {
               aria-label="Search attendance history"
               placeholder="Search staff name..."
               value={historySearch}
-              onChange={(event) => setHistorySearch(event.target.value)}
+              onChange={(event) => { setHistorySearch(event.target.value); setPage(1); }}
             />
           </div>
 
@@ -456,7 +436,7 @@ export default function StaffAttendancePage() {
             className="staff-date-filter"
             type="date"
             value={selectedDate}
-            onChange={(event) => setSelectedDate(event.target.value)}
+            onChange={(event) => { setSelectedDate(event.target.value); setPage(1); }}
             aria-label="Filter attendance date"
           />
 
@@ -588,6 +568,6 @@ export default function StaffAttendancePage() {
         <span><i /> IRONPULSE / STAFF MANAGEMENT</span>
         <span>Attendance Records</span>
       </footer>
-    </main>
+    </div>
   );
 }

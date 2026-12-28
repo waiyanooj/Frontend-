@@ -19,6 +19,33 @@ const MM_DIGIT_MAP = {
   '\u1049': '9',
 };
 
+export function buildSubscriptionPaymentSummary(payments = [], sub = {}) {
+  const id = String(sub.subscription_id ?? sub.id ?? '');
+  const code = String(sub.subscription_code ?? '');
+  const history = (Array.isArray(payments) ? payments : []).filter((row) => {
+    if (!row || ['daily', 'class'].includes(row.payment_type)) return false;
+    const paymentSubId = String(row.subscription_id ?? row.sub_id ?? '');
+    if (paymentSubId) return id !== '' && id === paymentSubId;
+    return code !== '' && code === String(row.subscription_code ?? '');
+  });
+  const open = history.filter((row) =>
+    ['partial', 'unpaid', 'pending'].includes(String(row.status || '').toLowerCase()) &&
+    Number(row.remaining_amount ?? row.balance_due) > 0
+  );
+  const balance = open.reduce((total, row) => total + Number(row.remaining_amount ?? row.balance_due), 0);
+  const receipts = [...new Set(history.map((row) => row.receipt_no || row.receiptNo).filter(Boolean))];
+  return {
+    payment_count: history.length,
+    open_payment_count: open.length,
+    remaining_amount: Math.round(balance * 100) / 100,
+    has_partial_payment: open.length > 0,
+    open_balance_receipt_no: open[0]?.receipt_no || open[0]?.receiptNo || '',
+    latest_receipt_no: receipts[0] || '',
+    receipts,
+    payment_history: history,
+  };
+}
+
 export async function fetchSubscriptionsFromApi() {
   const json = await authenticatedApiRequest('get', '/subscriptions');
   return Array.isArray(json) ? json : json?.data || json?.subscriptions || [];

@@ -21,14 +21,16 @@ export function staffAttendanceQueryOptions({
   withAccessToken,
   page = 1,
   limit = 10,
+  date = '',
+  search = '',
 } = {}) {
+  const filters = { page, limit, date, search: search.trim() };
   return {
-    queryKey: [...STAFF_ATTENDANCE_QUERY_KEY, { page, limit }],
+    queryKey: [...STAFF_ATTENDANCE_QUERY_KEY, filters],
     queryFn: ({ signal }) =>
       staffAttendanceApi.listAttendances({
         withAccessToken,
-        page,
-        limit,
+        ...filters,
         signal,
       }),
     select: normalizeStaffAttendance,

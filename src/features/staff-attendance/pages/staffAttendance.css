@@ -467,13 +467,13 @@ main.page-content:has(> .staff-attendance-page) {
   height: 6px;
 }
 
-@media (max-width: 1050px) {
+@container workspace (max-width: 1050px) {
   .staff-attendance-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 700px) {
+@container workspace (max-width: 700px) {
   main.page-content:has(> .staff-attendance-page) {
     padding: 18px 12px;
   }
@@ -518,7 +518,7 @@ main.page-content:has(> .staff-attendance-page) {
   }
 }
 
-@media (max-width: 420px) {
+@container workspace (max-width: 420px) {
   .staff-attendance-summary {
     gap: 8px;
   }

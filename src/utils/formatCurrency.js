@@ -1,1 +1,7 @@
-export default function formatCurrency(value){return new Intl.NumberFormat('en-US',{maximumFractionDigits:0}).format(Number(value)||0)+' MMK'}
+export default function formatCurrency(value) {
+  const num = Number(value);
+  const safeValue = Number.isFinite(num) ? num : 0;
+  return `${new Intl.NumberFormat('en-US', {
+    maximumFractionDigits: 0,
+  }).format(safeValue)} MMK`;
+}

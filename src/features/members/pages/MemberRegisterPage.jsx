@@ -36,6 +36,8 @@ const {
   validateMemberFormInput,
 } = memberRegisterApi;
 
+const EMPTY_CATALOG = [];
+
 const INITIAL_FORM = {
   full_name: '',
   phone: '09',
@@ -62,6 +64,83 @@ const PAYMENT_LABELS = {
   visa: 'card',
 };
 
+function normalizePromoTarget(promo) {
+  const raw = String(
+    promo?.applicable_to ?? promo?.applicableTo ?? 'both'
+  )
+    .trim()
+    .toLowerCase();
+  if (raw === 'membership' || raw === 'memberships') return 'membership';
+  if (raw === 'daily_pass' || raw === 'dailypass' || raw === 'daily') {
+    return 'daily_pass';
+  }
+  return 'both';
+}
+function parsePromoDateStartMs(raw) {
+  if (!raw) return null;
+  const match = String(raw).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) {
+    return Date.UTC(
+      Number(match[1]),
+      Number(match[2]) - 1,
+      Number(match[3]),
+      0,
+      0,
+      0,
+      0
+    );
+  }
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? null : d.getTime();
+}
+function parsePromoDateEndMs(raw) {
+  if (!raw) return null;
+  const match = String(raw).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) {
+    return Date.UTC(
+      Number(match[1]),
+      Number(match[2]) - 1,
+      Number(match[3]),
+      23,
+      59,
+      59,
+      999
+    );
+  }
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? null : d.getTime();
+}
+function isPromoAvailableForSelection(promo, referenceDateStr) {
+  if (!promo || typeof promo !== 'object') return false;
+  const status = String(promo.status || 'active').toLowerCase();
+  if (status !== 'active') return false;
+  const refMs = referenceDateStr
+    ? parsePromoDateStartMs(referenceDateStr) ?? Date.now()
+    : Date.now();
+  const startMs = parsePromoDateStartMs(
+    promo.start_date ?? promo.startDate ?? promo.starts_at
+  );
+  if (startMs != null && refMs < startMs) return false;
+  const endMs = parsePromoDateEndMs(
+    promo.end_date ?? promo.endDate ?? promo.expires_at ?? promo.expiry_date
+  );
+  if (endMs != null && refMs > endMs) return false;
+  const usedCount = Number(
+    promo.used_count ?? promo.usedCount ?? promo.redemptions_count ?? 0
+  );
+  const maxUsesRaw =
+    promo.max_uses ?? promo.maxUses ?? promo.usage_limit ?? promo.limit;
+  if (maxUsesRaw !== null && maxUsesRaw !== undefined && maxUsesRaw !== '') {
+    const maxUses = Number(maxUsesRaw);
+    if (Number.isFinite(maxUses) && usedCount >= maxUses) return false;
+  }
+  const remainingRaw =
+    promo.remaining_uses ?? promo.remainingUses ?? promo.remaining;
+  if (remainingRaw !== null && remainingRaw !== undefined && remainingRaw !== '') {
+    if (Number(remainingRaw) <= 0) return false;
+  }
+  return true;
+}
 function parsePendingRegistration(raw) {
   if (!raw) return null;
   if (typeof raw === 'object') return raw;
@@ -197,9 +276,9 @@ export default function MemberRegisterPage({ onNavigate }) {
       String(plan?.status || '').toLowerCase() === 'active' &&
       (plan?.announced === true || plan?.announced === 1)
   );
-  const promotions = apiCatalog.promotions ?? data?.promotions ?? [];
-  const subscriptions = apiCatalog.subscriptions ?? data?.subscriptions ?? [];
-  const members = apiCatalog.members ?? data?.members ?? [];
+  const promotions = apiCatalog.promotions ?? data?.promotions ?? EMPTY_CATALOG;
+  const subscriptions = apiCatalog.subscriptions ?? data?.subscriptions ?? EMPTY_CATALOG;
+  const members = apiCatalog.members ?? data?.members ?? EMPTY_CATALOG;
   const rawPayments = useMemo(() => {
     const rows = [
       ...(Array.isArray(data?.payments) ? data.payments : []),
@@ -478,15 +557,13 @@ export default function MemberRegisterPage({ onNavigate }) {
   const activePromos = useMemo(
     () =>
       promotions.filter((pr) => {
-        const isActive =
-          String(pr.status || 'active').toLowerCase() === 'active';
-        if (!isActive) return false;
+        if (normalizePromoTarget(pr) === 'daily_pass' || !isPromoAvailableForSelection(pr, form.start_date)) return false;
         if (isPlanSwitchMode && (pr.new_member_only || pr.first_time_only)) {
           return false;
         }
         return true;
       }),
-    [promotions, isPlanSwitchMode]
+    [promotions, isPlanSwitchMode, form.start_date]
   );
 
   const selectedPromo = useMemo(
@@ -1715,6 +1792,8 @@ export default function MemberRegisterPage({ onNavigate }) {
 
           {stage === 'form' && (
             <MemberFormStep
+                existingMembers={members}
+                canProceed={!settingsLoading && (isRenewalMode || isPlanSwitchMode || registrationFee !== null)}
               form={form}
               pricing={pricing}
               activePromos={activePromos}
