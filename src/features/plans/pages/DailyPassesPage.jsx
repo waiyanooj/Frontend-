@@ -1,5 +1,5 @@
 import PlanEmptyState from '../components/PlanEmptyState';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { canWrite } from '../../../config/permissions';
 import Button from '../../../components/ui/Button';
@@ -47,23 +47,14 @@ export default function DailyPassesPage({ onNavigate }) {
   const [showForm, setShowForm] = useState(false);
   const [editingPass, setEditingPass] = useState(null);
 
-  const loadPasses = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const response = await plansApi.getDailyPassPlans();
-      setPlans(extractPassList(response));
-    } catch (err) {
-      setError(toErrorMessage(err, 'Failed to load daily pass plans.'));
-      setPlans([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    loadPasses();
-  }, [loadPasses]);
+    let active = true;
+    plansApi.getDailyPassPlans()
+      .then(response => { if (active) setPlans(extractPassList(response)); })
+      .catch(err => { if (active) setError(toErrorMessage(err, 'Failed to load daily pass plans.')); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   const visiblePlans = useMemo(() => {
     const safeList = Array.isArray(plans) ? plans : [];

@@ -952,7 +952,6 @@ export async function submitMemberRegistration({
   selectedPromo,
   pricing,
   effectivePaidAmount,
-  remainingBalance,
   existingSubscriptions = [],
   existingMember = null,
   save,

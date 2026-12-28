@@ -1,5 +1,8 @@
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useClassSchedulesQuery } from '../hooks/classesQueries.js';
+import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 
 import ClassForm from '../components/ClassForm';
 import classScheduleApi from '../api/classScheduleApi';
@@ -15,6 +18,8 @@ import Modal from '../../../components/ui/Modal';
 import Badge from '../../../components/ui/Badge';
 
 import './classSchedule.css';
+
+const EMPTY_LIST = [];
 
 const DAY_NAMES = [
   'Monday',
@@ -114,18 +119,14 @@ function getStatusClass(status) {
 }
 
 export default function ClassSchedulePage() {
-  const { user } = useAuth();
+  const { user, withAccessToken } = useAuth();
 
   const role = user?.role?.name || user?.role;
 
-  const [classes, setClasses] = useState([]);
-  const [trainers, setTrainers] = useState([]);
-
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   const [editing, setEditing] = useState(null);
-  const [error, setError] = useState('');
+  const [actionError, setError] = useState('');
   const [notice, setNotice] = useState('');
 
   const [search, setSearch] = useState('');
@@ -138,28 +139,22 @@ export default function ClassSchedulePage() {
   const canUpdateClass = canUpdate(role, 'classes');
   const canDeleteClass = canAccess(role, 'classes', 'delete');
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const schedule = useClassSchedulesQuery({ withAccessToken });
+  const activeTrainers = useQuery({
+    queryKey: ['trainers', 'class-schedules'],
+    enabled: typeof withAccessToken === 'function',
+    queryFn: ({ signal }) => authenticatedApiRequest('get', '/class-schedules/trainers', { signal }),
+    select: result => Array.isArray(result.data) ? result.data : EMPTY_LIST,
+  });
+  const classes = schedule.data ?? EMPTY_LIST;
+  const trainers = activeTrainers.data ?? EMPTY_LIST;
+  const loading = schedule.isFetching || activeTrainers.isFetching;
+  const error = actionError || schedule.error?.message || activeTrainers.error?.message;
+
+  function loadData() {
     setError('');
-
-    try {
-      const [classData, trainerData] = await Promise.all([
-        classScheduleApi.getAll(),
-        classScheduleApi.getTrainers(),
-      ]);
-
-      setClasses(Array.isArray(classData) ? classData : []);
-      setTrainers(Array.isArray(trainerData) ? trainerData : []);
-    } catch (err) {
-      setError(err.message || 'Unable to load class schedules.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+    return Promise.all([schedule.refetch(), activeTrainers.refetch()]);
+  }
 
   const getTrainerName = useCallback(
     (trainerId) => {
@@ -574,6 +569,7 @@ export default function ClassSchedulePage() {
           }}
         >
           <ClassForm
+            key={editing.classId ?? 'new'}
             initialValues={editing}
             trainers={trainers}
             onSubmit={handleSubmit}

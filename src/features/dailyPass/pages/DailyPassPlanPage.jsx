@@ -64,31 +64,33 @@ export default function DailyPassPlanPage({ onNavigate }) {
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
 
-  const loadPlansFromApi = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await dailyPassApi.fetchDailyPassPlans();
-      const list = Array.isArray(res) ? res : res?.data || res?.plans || null;
-
-      if (Array.isArray(list)) {
+  const loadPlansFromApi = useCallback((signal) => {
+    return dailyPassApi.fetchDailyPassPlans()
+      .then((res) => {
+        if (signal?.aborted) return false;
+        const list = Array.isArray(res) ? res : res?.data || res?.plans || null;
+        if (!Array.isArray(list)) return false;
         const normalized = list.map(normalizePlan).filter(Boolean);
         setPlans(normalized);
         savePlans(normalized);
         return true;
-      }
-      return false;
-    } catch (loadError) {
-      setPlans([]);
-      setError(loadError?.message || 'Failed to load daily pass plans.');
-      return false;
-    } finally {
-      setLoading(false);
-    }
+      })
+      .catch((loadError) => {
+        if (!signal?.aborted) {
+          setPlans([]);
+          setError(loadError?.message || 'Failed to load daily pass plans.');
+        }
+        return false;
+      })
+      .finally(() => {
+        if (!signal?.aborted) setLoading(false);
+      });
   }, []);
 
   useEffect(() => {
-    loadPlansFromApi();
+    const controller = new AbortController();
+    loadPlansFromApi(controller.signal);
+    return () => controller.abort();
   }, [loadPlansFromApi]);
 
   function startEdit(plan) {
@@ -121,6 +123,7 @@ export default function DailyPassPlanPage({ onNavigate }) {
     setNotice('');
     try {
       await plansApi.createDailyPassPlan(payload);
+      setLoading(true);
       const reloaded = await loadPlansFromApi();
       setShowCreateForm(false);
       if (reloaded) {
@@ -143,6 +146,7 @@ export default function DailyPassPlanPage({ onNavigate }) {
     setNotice('');
     try {
       await plansApi.announceDailyPassPlan(targetId);
+      setLoading(true);
       const reloaded = await loadPlansFromApi();
       if (reloaded) {
         setNotice(`Announced plan "${plan.name || plan.tier || 'Daily Pass'}".`);

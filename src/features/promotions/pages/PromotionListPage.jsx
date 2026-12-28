@@ -1,5 +1,5 @@
 import EmptyState from '../../../components/common/EmptyState';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { canWrite } from '../../../config/permissions';
 import Button from '../../../components/ui/Button';
@@ -112,62 +112,55 @@ export default function PromotionListPage() {
 
   const [promotions, setPromotions] = useState([]);
   const [targetFilter, setTargetFilter] = useState('all');
-  const [requestedPromoCode, setRequestedPromoCode] = useState('');
+  const [requestedPromoCode] = useState(() => {
+    try {
+      return sessionStorage.getItem('promotions_preset_code')?.trim() || '';
+    } catch {
+      return '';
+    }
+  });
   const [loading, setLoading] = useState(true);
+  const [reloadCount, setReloadCount] = useState(0);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [requestError, setError] = useState('');
   const [codeError, setCodeError] = useState('');
 
   const [showForm, setShowForm] = useState(false);
   const [editingPromo, setEditingPromo] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
 
-  const loadPromotions = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const rows = await promotionsApi.getPromotions();
-      setPromotions(rows);
-    } catch (err) {
-      setError(err.message || 'Failed to load promotions.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  useEffect(() => {
+    let active = true;
+    promotionsApi.getPromotions()
+      .then(rows => { if (active) setPromotions(rows); })
+      .catch(err => { if (active) setError(err.message || 'Failed to load promotions.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [reloadCount]);
 
   useEffect(() => {
-    loadPromotions();
-  }, [loadPromotions]);
-
-  useEffect(() => {
+    if (!requestedPromoCode) return;
     try {
-      const code = sessionStorage.getItem('promotions_preset_code');
-      if (!code) return;
       sessionStorage.removeItem('promotions_preset_code');
-      setRequestedPromoCode(code.trim());
-      setTargetFilter('all');
     } catch {
       // Ignore unavailable session storage.
     }
-  }, []);
+  }, [requestedPromoCode]);
+
+  const requestedPromotion = requestedPromoCode && promotions.find(
+    (item) => String(item?.code || '').trim().toLowerCase() === requestedPromoCode.toLowerCase()
+  );
+  const error = requestError || (requestedPromoCode && !loading && !requestedPromotion
+    ? `Promotion ${requestedPromoCode} was not found.`
+    : '');
 
   useEffect(() => {
-    if (!requestedPromoCode || loading) return;
-    const promotion = promotions.find(
-      (item) =>
-        String(item?.code || '').trim().toLowerCase() ===
-        requestedPromoCode.toLowerCase()
-    );
-    if (!promotion) {
-      if (!error) setError(`Promotion ${requestedPromoCode} was not found.`);
-      return;
-    }
-
-    const card = document.getElementById(getPromotionCardId(promotion));
+    if (loading || showForm || !requestedPromotion) return;
+    const card = document.getElementById(getPromotionCardId(requestedPromotion));
     if (!card) return;
     card.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
     card.focus?.({ preventScroll: true });
-  }, [error, loading, promotions, requestedPromoCode]);
+  }, [loading, showForm, requestedPromotion]);
 
   function handleOpenAdd() {
     if (!canManage) return;
@@ -377,7 +370,8 @@ export default function PromotionListPage() {
         if (created) {
           setPromotions((prev) => [created, ...prev]);
         } else {
-          await loadPromotions();
+          setLoading(true);
+          setReloadCount(count => count + 1);
         }
       }
 
@@ -425,11 +419,7 @@ export default function PromotionListPage() {
   }
 
   const visiblePromotions = promotions.filter((promo) => {
-    const isRequestedPromo =
-      requestedPromoCode &&
-      String(promo?.code || '').trim().toLowerCase() ===
-        requestedPromoCode.toLowerCase();
-    if (isRequestedPromo) return true;
+    if (promo === requestedPromotion) return true;
 
     const status = resolvePromotionStatus({
       endDate: promo.end_date || promo.endDate,
@@ -773,10 +763,7 @@ export default function PromotionListPage() {
               <PromotionCard
                 key={promoId}
                 cardId={getPromotionCardId(promo)}
-                isFocused={
-                  String(promo?.code || '').trim().toLowerCase() ===
-                  requestedPromoCode.toLowerCase()
-                }
+                isFocused={promo === requestedPromotion}
                 promotion={promo}
                 effectiveStatus={effectiveStatus}
                 canManage={canManage}

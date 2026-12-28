@@ -1,5 +1,5 @@
 import EmptyState from '../../../components/common/EmptyState';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Modal from '../../../components/ui/Modal';
 import * as dailyPassApi from '../api/dailyPassApi';
 import { getDailyPassStatus } from '../utils/dailyPassStatus';
@@ -208,27 +208,23 @@ export default function DailyPassRecordsPage({ onNavigate }) {
     planFilter !== 'ALL' ||
     promoFilter !== 'ALL';
 
-  const loadRecordsFromApi = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await dailyPassApi.fetchDailyPasses();
-      const list = Array.isArray(res) ? res : res?.data || res?.passes || null;
-
-      if (Array.isArray(list)) {
-        const normalized = list.map(normalizeRecord).filter(Boolean);
-        setRecords(normalized);
-      }
-    } catch (err) {
-      setError(err?.message || '');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    loadRecordsFromApi();
-  }, [loadRecordsFromApi]);
+    if (!loading) return;
+    let active = true;
+    dailyPassApi.fetchDailyPasses()
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res) ? res : res?.data || res?.passes || null;
+        if (Array.isArray(list)) setRecords(list.map(normalizeRecord).filter(Boolean));
+      })
+      .catch((err) => {
+        if (active) setError(err?.message || 'Failed to load daily pass records.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [loading]);
 
   const { enrichedRecords, guestHistoryMap, planOptions, promoOptions } =
     useMemo(() => {
@@ -413,7 +409,7 @@ export default function DailyPassRecordsPage({ onNavigate }) {
     if (typeof onNavigate === 'function') {
       onNavigate('payments');
     } else if (typeof window !== 'undefined') {
-      window.location.hash = '#/payments';
+      window.location.assign('#/payments');
     }
   }
 
@@ -436,9 +432,8 @@ export default function DailyPassRecordsPage({ onNavigate }) {
 
     if (typeof onNavigate === 'function') {
       onNavigate('promotions');
-    }
-    if (typeof window !== 'undefined') {
-      window.location.hash = '#/promotions';
+    } else if (typeof window !== 'undefined') {
+      window.location.assign('#/promotions');
     }
   }
 
@@ -447,7 +442,8 @@ export default function DailyPassRecordsPage({ onNavigate }) {
     setPromoFilter('ALL');
     setPlanFilter('ALL');
     setSelectedDate('');
-    loadRecordsFromApi();
+    setError('');
+    setLoading(true);
   }
 
   function handlePromoChange(value) {

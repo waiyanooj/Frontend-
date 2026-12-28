@@ -292,46 +292,84 @@ function clearStripeReturnParams() {
     const url = new URL(window.location.href);
     url.searchParams.delete('stripe');
     url.searchParams.delete('session_id');
-    window.history.replaceState({}, '', url.toString());
-
-    if (window.location.hash && window.location.hash.includes('?')) {
-      const [baseHash, rawQuery] = window.location.hash.split('?');
+    if (url.hash.includes('?')) {
+      const [baseHash, rawQuery] = url.hash.split('?');
       const hp = new URLSearchParams(rawQuery);
       hp.delete('stripe');
       hp.delete('session_id');
       const nextQuery = hp.toString();
-      window.location.hash = nextQuery ? `${baseHash}?${nextQuery}` : baseHash;
+      url.hash = nextQuery ? `${baseHash}?${nextQuery}` : baseHash;
     }
+    window.history.replaceState(window.history.state, '', url.toString());
   } catch {
     // ignore URL cleanup errors
   }
 }
 
+function readInitialCheckout() {
+  const pending = getPendingSettleTarget();
+  const remainingAmount = Number(pending?.remainingAmount ?? pending?.remaining_amount ?? 0);
+  const settlement = remainingAmount > 0 &&
+    (pending?.receiptNo || pending?.dailyPassId || pending?.daily_pass_id)
+    ? {
+        ...pending,
+        dailyPassId: pending.dailyPassId ?? pending.daily_pass_id ?? null,
+        remainingAmount,
+      }
+    : null;
+  const { stripeState } = readStripeReturnParams();
+  let draft = null;
+  if (stripeState) {
+    try {
+      draft = JSON.parse(sessionStorage.getItem(PENDING_STRIPE_KEY) || 'null');
+    } catch {
+      // A missing or unreadable draft cannot be restored.
+    }
+  }
+  const incomplete = stripeState && (stripeState !== 'success' || !draft);
+  const restored = incomplete ? draft : null;
+  const guest = restored || settlement;
+  return {
+    draft,
+    settlement,
+    planId: getPlanId(restored?.plan) || getPreselectedPlanId(),
+    fullName: guest?.fullName || guest?.guest_name || '',
+    phone: guest?.phone || guest?.guest_phone || '09',
+    joinedDate: restored?.joinedDate,
+    paymentMethod: restored ? 'card' : 'cash',
+    step: guest ? 4 : 1,
+    error: !incomplete ? '' : stripeState === 'failed'
+      ? 'Stripe payment failed (e.g. insufficient funds or card declined). No paid record was saved.'
+      : 'Stripe payment was not completed (cancelled or interrupted). No paid record was saved.',
+  };
+}
+
 export default function SellDailyPassPage({ onNavigate }) {
   const today = useMemo(() => getTodayISO(), []);
+  const [initial] = useState(readInitialCheckout);
   const [plans, setPlans] = useState([]);
   const [plansLoading, setPlansLoading] = useState(true);
-  const [step, setStep] = useState(1);
-  const [selectedPlanId, setSelectedPlanId] = useState(getPreselectedPlanId);
-  const [joinedDate, setJoinedDate] = useState(today);
+  const [step, setStep] = useState(initial.step);
+  const [selectedPlanId, setSelectedPlanId] = useState(initial.planId);
+  const [joinedDate, setJoinedDate] = useState(initial.joinedDate || today);
 
   const [promotions, setPromotions] = useState([]);
-  const [loadingPromos, setLoadingPromos] = useState(false);
+  const [loadingPromos, setLoadingPromos] = useState(true);
   const [selectedPromoId, setSelectedPromoId] = useState('');
 
-  const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('09');
+  const [fullName, setFullName] = useState(initial.fullName);
+  const [phone, setPhone] = useState(initial.phone);
 
-  const [settleTarget, setSettleTarget] = useState(null);
+  const [settleTarget, setSettleTarget] = useState(initial.settlement);
 
-  const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [paymentMethod, setPaymentMethod] = useState(initial.paymentMethod);
   const [mobileProvider, setMobileProvider] = useState('KPay');
   const [referenceId, setReferenceId] = useState('');
   const [slipImageName, setSlipImageName] = useState('');
   const [slipImagePreview, setSlipImagePreview] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [error, setError] = useState('');
+  const [error, setError] = useState(initial.error);
   const [notice, setNotice] = useState('');
   const [completedSale, setCompletedSale] = useState(null);
   const [showSlip, setShowSlip] = useState(false);
@@ -343,7 +381,7 @@ export default function SellDailyPassPage({ onNavigate }) {
         const res = await dailyPassApi.fetchDailyPassPlans();
         const list = Array.isArray(res) ? res : res?.data || res?.plans || [];
         const filtered = list.filter(isDailyPassPlanAvailable);
-        const requestedId = getPreselectedPlanId();
+        const requestedId = initial.planId;
         const preselected = filtered.find(plan => String(getPlanId(plan)) === String(requestedId));
         if (active) {
           setPlans(filtered);
@@ -369,32 +407,11 @@ export default function SellDailyPassPage({ onNavigate }) {
     return () => {
       active = false;
     };
-  }, []);
-
-  useEffect(() => {
-    const pending = getPendingSettleTarget();
-    if (
-      pending &&
-      (pending.receiptNo || pending.dailyPassId || pending.daily_pass_id) &&
-      Number(pending.remainingAmount ?? pending.remaining_amount ?? 0) > 0
-    ) {
-      const rem = Number(pending.remainingAmount ?? pending.remaining_amount ?? 0);
-      setSettleTarget({
-        ...pending,
-        dailyPassId: pending.dailyPassId ?? pending.daily_pass_id ?? null,
-        remainingAmount: rem,
-      });
-      setFullName(pending.fullName || pending.guest_name || '');
-      setPhone(pending.phone || pending.guest_phone || '09');
-      setStep(4);
-      setError('');
-    }
-  }, []);
+  }, [initial.planId]);
 
   useEffect(() => {
     let active = true;
     async function loadPromos() {
-      setLoadingPromos(true);
       try {
         const res = await fetchDailyPassPromotions();
         const list = Array.isArray(res) ? res : res?.data || res?.promotions || [];
@@ -418,33 +435,26 @@ export default function SellDailyPassPage({ onNavigate }) {
     const { stripeState, sessionId } = readStripeReturnParams();
     if (!stripeState) return;
 
-    let draft = null;
-    try {
-      const raw = sessionStorage.getItem(PENDING_STRIPE_KEY);
-      if (raw) draft = JSON.parse(raw);
-    } catch {
-      draft = null;
-    }
-
+    const draft = initial.draft;
     clearStripeReturnParams();
 
     if (stripeState === 'success' && draft) {
-      Promise.resolve(
-        createDailyPassSale({
-          ...draft,
-          paymentMethod: 'card',
-          paymentStatus: 'paid',
-          stripeReference: sessionId || draft.stripeReference || '',
-        })
-      ).then((created) => {
+      createDailyPassSale({
+        ...draft,
+        paymentMethod: 'card',
+        paymentStatus: 'paid',
+        stripeReference: sessionId || draft.stripeReference || '',
+      }).then((created) => {
         try {
           sessionStorage.removeItem(PENDING_STRIPE_KEY);
         } catch {
-          // ignore
+          // Ignore unavailable storage.
         }
         setError('');
         setCompletedSale(normalizeSaleRecord(created, draft));
         setShowSlip(false);
+      }).catch((saleError) => {
+        setError(saleError?.message || 'Could not save this daily pass. Check Payments before retrying.');
       });
       return;
     }
@@ -452,25 +462,9 @@ export default function SellDailyPassPage({ onNavigate }) {
     try {
       sessionStorage.removeItem(PENDING_STRIPE_KEY);
     } catch {
-      // ignore
+      // Ignore unavailable storage.
     }
-
-    if (draft) {
-      setFullName(draft.fullName || '');
-      setPhone(draft.phone || '09');
-      const draftPlanId = getPlanId(draft.plan);
-      if (draftPlanId) setSelectedPlanId(draftPlanId);
-      if (draft.joinedDate) setJoinedDate(draft.joinedDate);
-      setPaymentMethod('card');
-      setStep(4);
-    }
-
-    setError(
-      stripeState === 'failed'
-        ? 'Stripe payment failed (e.g. insufficient funds or card declined). No paid record was saved.'
-        : 'Stripe payment was not completed (cancelled or interrupted). No paid record was saved.'
-    );
-  }, []);
+  }, [initial.draft]);
 
   const selectedPlan = useMemo(
     () =>

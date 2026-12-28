@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 function toDateTimeLocal(value) {
   if (!value) return '';
@@ -23,27 +23,15 @@ export default function ClassForm({
   saving = false,
   error = '',
 }) {
-  const [form, setForm] = useState({
-    name: '',
-    trainerId: '',
-    startsAt: '',
-    endsAt: '',
-    capacity: 20,
-    location: '',
-    status: 'scheduled',
-  });
-
-  useEffect(() => {
-    setForm({
-      name: initialValues.name || '',
-      trainerId: initialValues.trainerId || '',
-      startsAt: toDateTimeLocal(initialValues.startsAt),
-      endsAt: toDateTimeLocal(initialValues.endsAt),
-      capacity: initialValues.capacity ?? 20,
-      location: initialValues.location || '',
-      status: initialValues.status || 'scheduled',
-    });
-  }, [initialValues]);
+  const [form, setForm] = useState(() => ({
+    name: initialValues.name || '',
+    trainerId: initialValues.trainerId || '',
+    startsAt: toDateTimeLocal(initialValues.startsAt),
+    endsAt: toDateTimeLocal(initialValues.endsAt),
+    capacity: initialValues.capacity ?? 20,
+    location: initialValues.location || '',
+    status: initialValues.status || 'scheduled',
+  }));
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -99,7 +87,7 @@ export default function ClassForm({
               key={trainer.trainerId}
               value={trainer.trainerId}
             >
-              {trainer.fullName || `Trainer #${trainer.trainerId}`}
+              {trainer.staff?.fullName || trainer.fullName || `Trainer #${trainer.trainerId}`}
             </option>
           ))}
         </select>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Button from '../../../components/ui/Button';
 import {
   buildMembershipPlanPayload,
@@ -21,13 +21,8 @@ export default function PlanForm({
   onCancel
 }) {
   const isEdit = Boolean(editingPlan);
-  const [form, setForm] = useState(() => toMembershipPlanFormValues(null, defaultDuration));
+  const [form, setForm] = useState(() => toMembershipPlanFormValues(editingPlan, defaultDuration));
   const [errors, setErrors] = useState({});
-
-  useEffect(() => {
-    setErrors({});
-    setForm(toMembershipPlanFormValues(editingPlan, defaultDuration));
-  }, [editingPlan, defaultDuration]);
 
   function handleStrictNumberKeyDown(e) {
     if (

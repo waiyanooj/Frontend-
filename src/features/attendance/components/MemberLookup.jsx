@@ -1,57 +1,20 @@
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { attendanceApi } from '../api/attendanceApi';
 
 function MemberLookup({ onMemberSelect, withAccessToken }) {
-  const [members, setMembers] = useState([]);
   const [query, setQuery] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    const search = query.trim();
-
-    if (search.length < 2) {
-      setMembers([]);
-      setError('');
-      setLoading(false);
-      return;
-    }
-
-    const controller = new AbortController();
-
-    async function fetchMembers() {
-      try {
-        setLoading(true);
-        setError('');
-
-        const response = await attendanceApi.getMembers({
-          search,
-          withAccessToken,
-          signal: controller.signal,
-        });
-
-        if (!controller.signal.aborted) {
-          setMembers(
-            Array.isArray(response.data) ? response.data : [],
-          );
-        }
-      } catch (err) {
-        if (err.name !== 'AbortError' && !controller.signal.aborted) {
-          setError(err.message || 'Failed to load members.');
-          setMembers([]);
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      }
-    }
-
-    fetchMembers();
-
-    return () => controller.abort();
-  }, [query, withAccessToken]);
+  const search = query.trim();
+  const memberSearch = useQuery({
+    queryKey: ['attendance', 'member-search', search],
+    enabled: search.length >= 2 && typeof withAccessToken === 'function',
+    queryFn: ({ signal }) => attendanceApi.getMembers({ search, withAccessToken, signal }),
+    gcTime: 0,
+  });
+  const members = Array.isArray(memberSearch.data?.data) ? memberSearch.data.data : [];
+  const loading = memberSearch.isFetching;
+  const error = memberSearch.error?.message;
 
   return (
     <div className="member-lookup-modern">

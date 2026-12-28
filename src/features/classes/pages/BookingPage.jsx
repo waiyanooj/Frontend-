@@ -1,13 +1,16 @@
 import EmptyState from '../../../components/common/EmptyState';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 
 import { useAuth } from '../../auth/hooks/useAuth';
 import { membersApi } from '../../members/api/membersApi';
-import classScheduleApi from '../api/classScheduleApi';
+import { useClassSchedulesQuery } from '../hooks/classesQueries.js';
 import bookingsApi from '../api/bookingsApi';
 import { normalizeMember } from '../../members/utils/memberNormalization';
 
 import './booking.css';
+
+const EMPTY_BOOKINGS = [];
 
 function getBookingId(booking) {
   return booking.bookingId ?? booking.id;
@@ -77,103 +80,56 @@ export default function BookingPage() {
   const canCreateBooking = ['Admin', 'Receptionist'].includes(role);
   const canCancelBooking = ['Admin', 'Receptionist'].includes(role);
 
-  const [bookings, setBookings] = useState([]);
-  const [classes, setClasses] = useState([]);
-  const [members, setMembers] = useState([]);
-
   const [selectedClass, setSelectedClass] = useState('');
   const [selectedMember, setSelectedMember] = useState(null);
   const [memberQuery, setMemberQuery] = useState('');
 
-  const [loading, setLoading] = useState(true);
-  const [searchingMembers, setSearchingMembers] = useState(false);
   const [saving, setSaving] = useState(false);
   const [cancellingId, setCancellingId] = useState(null);
 
-  const [error, setError] = useState('');
+  const [actionError, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const bookingList = useQuery({
+    queryKey: ['class-bookings', 'list'],
+    queryFn: ({ signal }) => bookingsApi.getAll({ withAccessToken, signal }),
+    enabled: typeof withAccessToken === 'function',
+    select: result => Array.isArray(result.data) ? result.data : EMPTY_BOOKINGS,
+  });
+  const schedule = useClassSchedulesQuery({
+    withAccessToken: canCreateBooking ? withAccessToken : undefined,
+  });
+  const search = memberQuery.trim();
+  const memberSearch = useQuery({
+    queryKey: ['class-bookings', 'member-search', search],
+    enabled: canCreateBooking && !selectedMember && search.length >= 2,
+    queryFn: ({ signal }) => membersApi.searchMembers(search, {
+      withAccessToken, page: 1, limit: 8, signal,
+    }),
+    select: result => (Array.isArray(result.data) ? result.data : [])
+      .map(normalizeMember)
+      .filter(member => String(member.status).toLowerCase() === 'active'),
+    gcTime: 0,
+  });
+  const members = selectedMember ? [] : memberSearch.data ?? [];
+  const searchingMembers = memberSearch.isFetching;
+  const bookings = bookingList.data ?? EMPTY_BOOKINGS;
+  const loading = bookingList.isFetching || schedule.isFetching;
+  const error = actionError || bookingList.error?.message || schedule.error?.message || memberSearch.error?.message;
+
+  function loadData() {
     setError('');
+    return Promise.all([
+      bookingList.refetch(),
+      ...(canCreateBooking ? [schedule.refetch()] : []),
+    ]);
+  }
 
-    try {
-      const [bookingResult, classData] = await Promise.all([
-        bookingsApi.getAll({ withAccessToken }),
-        classScheduleApi.getAll(),
-      ]);
-
-      setBookings(
-        Array.isArray(bookingResult.data) ? bookingResult.data : []
-      );
-
-      setClasses(Array.isArray(classData) ? classData : []);
-    } catch (err) {
-      setError(err.message || 'Unable to load bookings.');
-    } finally {
-      setLoading(false);
-    }
-  }, [withAccessToken]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
-  useEffect(() => {
-    const query = String(memberQuery || '').trim();
-
-    if (query.length < 2) {
-      setMembers([]);
-      setSearchingMembers(false);
-      return undefined;
-    }
-
-    const controller = new AbortController();
-
-    async function search() {
-      try {
-        setSearchingMembers(true);
-
-        const result = await membersApi.searchMembers(query, {
-          withAccessToken,
-          page: 1,
-          limit: 8,
-          signal: controller.signal,
-        });
-
-        if (!controller.signal.aborted) {
-          const rows = Array.isArray(result?.data) ? result.data : [];
-          setMembers(rows.map(normalizeMember));
-        }
-      } catch (err) {
-        if (!controller.signal.aborted) {
-          setMembers([]);
-          setError(err.message || 'Unable to search members.');
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setSearchingMembers(false);
-        }
-      }
-    }
-
-    search();
-
-    return () => controller.abort();
-  }, [memberQuery, withAccessToken]);
-
-  const availableClasses = useMemo(() => {
-    const now = Date.now();
-
-    return classes.filter((item) => {
-      return (
-        String(item.status || '').toLowerCase() === 'scheduled' &&
-        item.startsAt &&
-        new Date(item.startsAt).getTime() > now
-      );
-    });
-  }, [classes]);
+  const availableClasses = (schedule.data ?? []).filter(item =>
+    String(item.status).toLowerCase() === 'scheduled' &&
+    Date.parse(item.startsAt) > schedule.dataUpdatedAt
+  );
 
   const filteredBookings = useMemo(() => {
     if (statusFilter === 'all') return bookings;
@@ -200,6 +156,13 @@ export default function BookingPage() {
       return;
     }
 
+    const chosenClass = availableClasses.find(item => String(item.classId) === selectedClass);
+    if (!chosenClass) {
+      setSelectedClass('');
+      setError('This class is no longer available. Please choose another class.');
+      return;
+    }
+
     setSaving(true);
     setError('');
     setNotice('');
@@ -217,7 +180,6 @@ export default function BookingPage() {
       setSelectedClass('');
       setSelectedMember(null);
       setMemberQuery('');
-      setMembers([]);
 
       await loadData();
     } catch (err) {
@@ -374,12 +336,7 @@ export default function BookingPage() {
 
             {members.length > 0 && !selectedMember && (
               <div className="booking-member-results">
-                {members
-                  .filter(
-                    (member) =>
-                      String(member.status).toLowerCase() === 'active'
-                  )
-                  .map((member) => (
+                {members.map((member) => (
                     <button
                       type="button"
                       key={member.memberId}
@@ -387,7 +344,6 @@ export default function BookingPage() {
                       onClick={() => {
                         setSelectedMember(member);
                         setMemberQuery(member.fullName || '');
-                        setMembers([]);
                       }}
                     >
                       <span>
@@ -406,6 +362,7 @@ export default function BookingPage() {
 
             {memberQuery.trim().length >= 2 &&
               !searchingMembers &&
+              !memberSearch.isError &&
               members.length === 0 &&
               !selectedMember && (
                 <p className="muted">

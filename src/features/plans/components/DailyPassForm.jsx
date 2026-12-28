@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Button from '../../../components/ui/Button';
 import {
   DAILY_PASS_TIERS,
@@ -73,26 +73,18 @@ export default function DailyPassForm({
   onCancel
 }) {
   const isEdit = Boolean(editingPass);
-  const [form, setForm] = useState(EMPTY_DAILY_PASS);
+  const [form, setForm] = useState(() => {
+    if (!editingPass || typeof editingPass !== 'object') return EMPTY_DAILY_PASS;
+    return {
+      tier: toSafePrimitiveText(editingPass.tier || editingPass.name || '')
+        .trim()
+        .toLowerCase(),
+      price: toMoneyInput(editingPass.price),
+      facilitiesText: parseFacilitiesToText(editingPass.facilities ?? editingPass.benefits),
+      status: editingPass.status === 'inactive' ? 'inactive' : 'active'
+    };
+  });
   const [errors, setErrors] = useState({});
-
-  useEffect(() => {
-    setErrors({});
-    if (editingPass && typeof editingPass === 'object') {
-      const rawFacilities = editingPass.facilities ?? editingPass.benefits ?? [];
-
-      setForm({
-        tier: toSafePrimitiveText(editingPass.tier || editingPass.name || '')
-          .trim()
-          .toLowerCase(),
-        price: toMoneyInput(editingPass.price),
-        facilitiesText: parseFacilitiesToText(rawFacilities),
-        status: editingPass.status === 'inactive' ? 'inactive' : 'active'
-      });
-    } else {
-      setForm(EMPTY_DAILY_PASS);
-    }
-  }, [editingPass]);
 
   function handleChange(e) {
     const { name, value } = e.target;

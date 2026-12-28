@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { trainersApi } from '../api/trainersApi.js';
 import TrainerForm from '../components/TrainerForm.jsx';
 import Modal from '../../../components/ui/Modal.jsx';
@@ -24,58 +25,38 @@ export default function TrainerListPage() {
   const canEdit = canUpdate(role, 'trainers');
   const canRemove = canDelete(role, 'trainers');
 
-  const [trainers, setTrainers] = useState([]);
-  const [pagination, setPagination] = useState(null);
+  const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All');
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [actionError, setError] = useState('');
   const [selected, setSelected] = useState(null);
   const [adding, setAdding] = useState(false);
 
-  const fetchTrainers = useCallback(async (signal) => {
-    try {
-      setLoading(true);
-      setError('');
+  const search = query.trim();
+  const trainerList = useQuery({
+    queryKey: ['trainers', 'directory', search, filter, page],
+    enabled: canRead && typeof withAccessToken === 'function',
+    queryFn: ({ signal }) => trainersApi.getAll({
+      search,
+      status: filter === 'All' ? undefined : filter,
+      page,
+      limit: 8,
+    }, { withAccessToken, signal }),
+  });
+  const trainers = trainerList.data?.trainers ?? [];
+  const pagination = trainerList.data?.pagination;
+  const loading = trainerList.isFetching;
+  const error = actionError || trainerList.error?.message;
 
-      const data = await trainersApi.getAll({
-        search: query.trim(),
-        status: filter === 'All' ? undefined : filter,
-        page,
-        limit: 8,
-      }, { withAccessToken, signal });
-
-      if (!signal?.aborted) {
-        setTrainers(data.trainers);
-        setPagination(data.pagination || null);
-      }
-    } catch (err) {
-      if (!signal?.aborted) {
-        setError(err.message || 'Failed to load trainers.');
-        setTrainers([]);
-        setPagination(null);
-      }
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, [query, filter, page, withAccessToken]);
-
-  useEffect(() => {
-    if (!canRead) {
-      setLoading(false);
-      return undefined;
-    }
-
-    const controller = new AbortController();
-    fetchTrainers(controller.signal);
-
-    return () => controller.abort();
-  }, [fetchTrainers, canRead]);
+  function refreshTrainers() {
+    return queryClient.invalidateQueries({ queryKey: ['trainers'] });
+  }
 
   async function saveTrainer(payload) {
     setSaving(true);
+    setError('');
 
     try {
       if (selected) {
@@ -90,7 +71,7 @@ export default function TrainerListPage() {
 
       setAdding(false);
       setSelected(null);
-      await fetchTrainers();
+      await refreshTrainers();
     } finally {
       setSaving(false);
     }
@@ -110,7 +91,7 @@ export default function TrainerListPage() {
         { withAccessToken }
       );
 
-      await fetchTrainers();
+      await refreshTrainers();
     } catch (err) {
       setError(err.message || 'Unable to delete trainer.');
     }
@@ -186,6 +167,7 @@ export default function TrainerListPage() {
               placeholder="Search trainers..."
               value={query}
               onChange={(event) => {
+                setError('');
                 setQuery(event.target.value);
                 setPage(1);
               }}
@@ -196,6 +178,7 @@ export default function TrainerListPage() {
             aria-label="Filter trainer status"
             value={filter}
             onChange={(event) => {
+              setError('');
               setFilter(event.target.value);
               setPage(1);
             }}
