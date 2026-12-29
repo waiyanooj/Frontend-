@@ -1,27 +1,27 @@
 .booking-page {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--space-12);
 }
 
 .booking-heading {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-10);
 }
 
 .booking-eyebrow {
   color: var(--accent);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-bold);
   letter-spacing: 1.5px;
 }
 
 .booking-heading h1 {
-  margin: 10px 0;
-  font-size: 32px;
-  font-weight: 800;
+  margin: var(--space-5) 0;
+  font-size: var(--font-size-6xl);
+  font-weight: var(--weight-extrabold);
 }
 
 .booking-heading h1 span {
@@ -36,8 +36,8 @@
 
 .booking-refresh-button {
   padding: 10px 16px;
-  border: 1px solid var(--border-color, #333);
-  border-radius: 8px;
+  border: 1px solid var(--booking-border);
+  border-radius: var(--radius-md);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -51,27 +51,27 @@
 .booking-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--space-8);
 }
 
 .booking-stat-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 20px;
-  border: 1px solid var(--border-color, #333);
-  border-radius: 12px;
-  background: var(--panel-background, #171717);
+  gap: var(--space-6);
+  padding: var(--space-10);
+  border: 1px solid var(--booking-border);
+  border-radius: var(--radius-xl);
+  background: var(--booking-panel);
 }
 
 .booking-stat-card span {
-  color: var(--muted-color, #999);
-  font-size: 13px;
+  color: var(--booking-muted);
+  font-size: var(--font-size-md);
 }
 
 .booking-stat-card strong {
-  font-size: 28px;
-  font-weight: 800;
+  font-size: var(--font-size-5xl);
+  font-weight: var(--weight-extrabold);
 }
 
 .booking-page > .panel {
@@ -84,7 +84,7 @@
 }
 
 .booking-create-panel .panel-header {
-  margin-bottom: 20px;
+  margin-bottom: var(--space-10);
 }
 
 .booking-form {
@@ -97,9 +97,9 @@
 .booking-form > label {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 600;
+  gap: var(--space-4);
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-semibold);
 }
 
 .booking-form input,
@@ -107,10 +107,10 @@
 .booking-list-heading select {
   width: 100%;
   min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid var(--border-color, #444);
-  border-radius: 8px;
-  background: var(--input-background, #202020);
+  padding: var(--space-5) var(--space-6);
+  border: 1px solid var(--booking-control-border);
+  border-radius: var(--radius-md);
+  background: var(--booking-field);
   color: inherit;
 }
 
@@ -119,18 +119,18 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--border-color, #444);
-  border-radius: 10px;
+  border: 1px solid var(--booking-control-border);
+  border-radius: var(--radius-lg);
 }
 
 .booking-member-option {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-8);
   padding: 13px 15px;
   border: 0;
-  border-bottom: 1px solid var(--border-color, #333);
+  border-bottom: 1px solid var(--booking-border);
   background: transparent;
   color: inherit;
   text-align: left;
@@ -142,7 +142,7 @@
 }
 
 .booking-member-option:hover {
-  background: var(--hover-background, #292929);
+  background: var(--panel-raised);
 }
 
 .booking-member-option > span:first-child {
@@ -153,13 +153,13 @@
 
 .booking-member-option small,
 .booking-selected-member small {
-  color: var(--muted-color, #999);
+  color: var(--booking-muted);
 }
 
 .booking-member-option > span:last-child {
   color: var(--accent);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-bold);
 }
 
 .booking-selected-member {
@@ -167,10 +167,10 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
-  padding: 16px;
+  gap: var(--space-8);
+  padding: var(--space-8);
   border: 1px solid rgba(45, 180, 110, 0.35);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: rgba(45, 180, 110, 0.08);
 }
 
@@ -181,13 +181,13 @@
 }
 
 .booking-selected-member > div > span {
-  color: var(--muted-color, #999);
-  font-size: 12px;
+  color: var(--booking-muted);
+  font-size: var(--font-size-sm);
 }
 
 .booking-selected-member button {
-  padding: 8px 12px;
-  border: 1px solid var(--border-color, #444);
+  padding: var(--space-4) var(--space-6);
+  border: 1px solid var(--booking-control-border);
   border-radius: 7px;
   background: transparent;
   color: inherit;
@@ -198,20 +198,20 @@
   grid-column: 1 / -1;
   display: flex;
   justify-content: flex-end;
-  padding-top: 4px;
+  padding-top: var(--space-2);
 }
 
 .booking-list-heading {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-8);
   padding: 23px 23px 18px;
 }
 
 .booking-list-heading h2,
 .booking-create-panel h2 {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-4);
 }
 
 .booking-list-heading p,
@@ -233,8 +233,8 @@
   display: inline-flex;
   padding: 5px 10px;
   border-radius: 20px;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-bold);
   text-transform: capitalize;
 }
 
@@ -244,13 +244,13 @@
 }
 
 .booking-status-cancelled {
-  background: rgba(220, 70, 70, 0.12);
-  color: #e66a6a;
+  background: var(--attendance-cancelled-bg);
+  color: var(--booking-cancelled);
 }
 
 .booking-status-default {
-  background: rgba(150, 150, 150, 0.12);
-  color: #aaa;
+  background: var(--attendance-unknown-bg);
+  color: var(--attendance-unknown);
 }
 
 .booking-cancel-button {
@@ -258,7 +258,7 @@
   border: 1px solid rgba(220, 70, 70, 0.4);
   border-radius: 7px;
   background: transparent;
-  color: #e66a6a;
+  color: var(--booking-cancelled);
   cursor: pointer;
 }
 
@@ -285,7 +285,7 @@
   }
 
   .booking-create-panel {
-    padding: 18px;
+    padding: var(--space-9);
   }
 
   .booking-list-heading {

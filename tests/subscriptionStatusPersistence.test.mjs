@@ -4,8 +4,13 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 
-const backend = resolve(process.env.OTM_BACKEND_PATH || '../backend-gym');
-test('backend status-only update persists no date changes', { skip: !existsSync(`${backend}/package.json`) }, async () => {
+const backend = resolve(process.env.OTM_BACKEND_PATH || '../otm-gym-backend');
+test('backend status-only update persists no date changes', { skip: !existsSync(`${backend}/node_modules/sequelize`) }, async () => {
+  // Sequelize validates configuration on import. This test stubs both database operations.
+  Object.assign(process.env, {
+    NODE_ENV: 'test', DB_NAME: 'otm_stub', TEST_DB_NAME: 'otm_stub_test',
+    DB_HOST: '127.0.0.1', DB_PORT: '3306', DB_USER: 'stub', DB_PASSWORD: '',
+  });
   const requireBackend = createRequire(`${backend}/package.json`);
   const db = requireBackend('./src/models');
   const { updateSubscriptionStatusService } = requireBackend('./src/services/subscription.service');

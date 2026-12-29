@@ -40,6 +40,18 @@ test('staff access requires the backend email and password form', async t => {
     assert.doesNotMatch(html, /type="radio"/);
   });
 
+  await t.test('a rejected site origin gives safe guidance before staff re-enter credentials', () => {
+    const error = { status: 403, code: 'CSRF_REJECTED', message: 'private detail' };
+    const html = render({ recoverable: true, error });
+    assert.match(html, /role="alert"/);
+    assert.match(html, /Check the web address/);
+    assert.doesNotMatch(html, /private detail|Please sign in again|Invalid email or password/);
+
+    const otherFailure = render({ recoverable: true, error: { ...error, code: 'FORBIDDEN' } });
+    assert.match(otherFailure, /Unable to restore your session/);
+    assert.doesNotMatch(otherFailure, /Check the web address|private detail/);
+  });
+
   await t.test('restoring and recoverable sessions have accessible feedback', () => {
     const loading = render({ status: 'initializing' });
     assert.match(loading, /role="status"/);

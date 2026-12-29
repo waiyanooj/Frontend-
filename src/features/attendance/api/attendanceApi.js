@@ -61,7 +61,7 @@ export function createAttendanceApi(client = httpClient) {
       };
     },
 
-    // GET /api/members?search=John
+    // The member directory uses q. Attendance history uses search.
     async getMembers({
       withAccessToken,
       search,
@@ -70,7 +70,7 @@ export function createAttendanceApi(client = httpClient) {
       signal,
     } = {}) {
       const params = new URLSearchParams({
-        search: search.trim(),
+        q: search.trim(),
         page: String(page),
         limit: String(limit),
       });

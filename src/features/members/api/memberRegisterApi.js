@@ -1,50 +1,11 @@
+import { validateCheckout } from '../../payments/api/checkout.js';
 import { subscriptionDates } from '../../../lib/subscriptionRules.js';
 import money from '../../../utils/formatCurrency.js';
 import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
+import { finishPhotoChange } from './memberPhoto.js';
+import { memberNameError } from '../utils/memberNormalization.js';
 
 export const MM_PHONE_09_REGEX = /^09\d{9}$/;
-
-export const BILLING_MODES = [
-  {
-    id: 'one_time',
-    label: 'One Time Payment',
-    desc: 'Cash · Mobile Banking · Card (Stripe)',
-  },
-  {
-    id: 'auto_recurring',
-    label: 'Auto-Recurring',
-    desc: 'Card / Stripe recurring billing · Full payment',
-  },
-];
-
-export const ONE_TIME_PAYMENT_OPTIONS = [
-  { id: 'cash', label: 'Cash', desc: 'Front desk cash settlement' },
-  {
-    id: 'mobile_banking',
-    label: 'Mobile Banking',
-    desc: 'KPay · WavePay · AyaPay',
-  },
-  {
-    id: 'stripe_onetime',
-    label: 'Card (Stripe)',
-    desc: 'Pay via Stripe Checkout (Test Card)',
-  },
-];
-
-export const AUTO_PAYMENT_OPTIONS = [
-  {
-    id: 'card',
-    label: 'Card (Stripe)',
-    desc: 'Auto-recurring via Stripe Checkout',
-  },
-  {
-    id: 'visa',
-    label: 'Visa',
-    desc: 'Auto-recurring card billing',
-  },
-];
-
-export const MOBILE_WALLETS = ['KPay', 'WavePay', 'AyaPay'];
 
 const MM_DIGIT_MAP = {
   '၀': '0',
@@ -760,12 +721,8 @@ export function validateMemberFormInput({ full_name, phone, email }) {
   const digitsPhone = ensureStartsWith09(phone);
   const trimmedEmail = String(email || '').trim();
 
-  if (!trimmedName) {
-    return {
-      ok: false,
-      error: 'Full name is required and cannot be blank or spaces only.',
-    };
-  }
+  const nameError = memberNameError(full_name);
+  if (nameError) return { ok: false, error: nameError };
 
   if (!digitsPhone || digitsPhone === '09') {
     return {
@@ -948,6 +905,7 @@ async function reconcileRegistrationResponse({
 
 export async function submitMemberRegistration({
   form,
+  photoFile,
   selectedPlan,
   selectedPromo,
   pricing,
@@ -957,14 +915,13 @@ export async function submitMemberRegistration({
   save,
   authenticatedRequest = authenticatedApiRequest,
 }) {
-  const isAutoMode = form.billing_mode === 'auto_recurring';
+  validateCheckout(form.payment_method, form.billing_mode);
   const paidAtIso = new Date().toISOString();
   const paidDateIso = getTodayIso();
   const pendingRenewal = readPendingRenewalFromSession();
   const planSwitch = readPlanSwitchFromSession();
 
   const isManualRenewalUpdate =
-    !isAutoMode &&
     pendingRenewal &&
     pendingRenewal.mode === 'subscription_update' &&
     pendingRenewal.subscription_id;
@@ -998,23 +955,10 @@ export async function submitMemberRegistration({
 
   const paymentSuccess = !form.simulate_payment_fail;
 
-  const usesStripe =
-    form.payment_method === 'card' || form.payment_method === 'stripe_onetime';
-
-  const paymentMethodLabel =
-    form.payment_method === 'mobile_banking'
-      ? `Mobile Banking (${form.mobile_wallet})`
-      : form.payment_method === 'card'
-        ? 'Card (Stripe Auto-Billing)'
-        : form.payment_method === 'stripe_onetime'
-          ? 'Card (Stripe)'
-          : form.payment_method === 'visa'
-            ? 'Visa'
-            : 'Cash';
-  const apiPaymentMethod =
-    RECEIPT_PAYMENT_METHODS[form.payment_method] ||
-    form.payment_method ||
-    'cash';
+  const apiPaymentMethod = form.payment_method || 'cash';
+  const paymentMethodLabel = apiPaymentMethod === 'mobile_banking'
+    ? `Mobile Banking (${form.mobile_wallet})`
+    : 'Cash';
 
   const planId = getPlanId(selectedPlan);
   const promoId = getPromoId(selectedPromo);
@@ -1062,13 +1006,12 @@ export async function submitMemberRegistration({
     full_name: effectiveName,
     phone: effectivePhone,
     email: String(form.email || '').trim() || null,
-    image: form.image || null,
     plan_id: planId,
     promotion_id: promoId,
     promo_code: selectedPromo?.code || null,
     start_date: effectiveStartDate,
-    billing_mode: form.billing_mode,
-    billing_provider: isAutoMode ? 'stripe' : 'manual',
+    billing_mode: 'one_time',
+    billing_provider: 'manual',
     payment_method: apiPaymentMethod,
     mobile_provider:
       form.payment_method === 'mobile_banking' ? form.mobile_wallet : null,
@@ -1223,13 +1166,12 @@ export async function submitMemberRegistration({
       member: apiMemberObj,
       subscription: apiSubObj,
       payment: apiPayObj,
-      stripeCustomerId: usesStripe
-        ? apiMemberObj?.stripe_customer_id || null
-        : null,
+      stripeCustomerId: null,
     };
   }
 
   const isRegistrationComplete = normalized.isRegistrationComplete;
+  const photo = await finishPhotoChange(resolvedMemberId, photoFile, authenticatedRequest);
 
   if (typeof save === 'function') {
     if (apiMemberObj && resolvedMemberId != null) {
@@ -1239,15 +1181,13 @@ export async function submitMemberRegistration({
         member_id: resolvedMemberId,
         member_code: resolvedMemberCode,
         full_name: resolvedMemberName,
-        image: apiMemberObj.image || form.image || null,
+        image: photo.image ?? apiMemberObj.image ?? null,
         email: apiMemberObj.email || String(form.email || '').trim() || null,
         phone: resolvedMemberPhone,
         promo_code: resolvedPromoCode,
-        billing_mode: form.billing_mode,
-        auto_renew: isAutoMode,
-        next_billing_date: isAutoMode
-          ? apiSubObj?.end_date || effectivePricing.endDate
-          : null,
+        billing_mode: 'one_time',
+        auto_renew: false,
+        next_billing_date: null,
         stripe_customer_id: apiMemberObj.stripe_customer_id || null,
         status: apiMemberObj.status || 'active',
         created_at: apiMemberObj.created_at || paidAtIso,
@@ -1293,13 +1233,11 @@ export async function submitMemberRegistration({
         start_date: apiSubObj.start_date || effectiveStartDate,
         end_date: apiSubObj.end_date || effectivePricing.endDate,
         last_paid_date: apiSubObj.last_paid_date || paidDateIso,
-        next_billing_date: isAutoMode
-          ? apiSubObj.end_date || effectivePricing.endDate
-          : null,
+        next_billing_date: null,
         billing_provider:
-          apiSubObj.billing_provider || (isAutoMode ? 'stripe' : 'manual'),
-        billing_mode: form.billing_mode,
-        auto_renew: isAutoMode,
+          apiSubObj.billing_provider || 'manual',
+        billing_mode: 'one_time',
+        auto_renew: false,
         register_fee:
           apiSubObj.registration_fee_snapshot ??
           pendingRegistration?.registration_fee_snapshot ??
@@ -1383,17 +1321,15 @@ export async function submitMemberRegistration({
         promotion_id: apiSubObj?.promotion_id ?? promoId,
         promo_code: resolvedPromoCode,
         promo_code_snapshot: resolvedPromoCode,
-        billing_mode: form.billing_mode,
-        auto_renew: isAutoMode,
-        next_billing_date: isAutoMode
-          ? apiSubObj?.end_date || effectivePricing.endDate
-          : null,
+        billing_mode: 'one_time',
+        auto_renew: false,
+        next_billing_date: null,
         register_fee:
           apiSubObj?.registration_fee_snapshot ??
           pendingRegistration?.registration_fee_snapshot ??
           null,
         method: paymentMethodLabel,
-        provider: usesStripe ? 'Stripe' : paymentMethodLabel,
+        provider: paymentMethodLabel,
         payment_method: apiPayObj.payment_method || apiPaymentMethod,
         mobile_provider:
           apiPayObj.mobile_provider ??
@@ -1460,9 +1396,7 @@ export async function submitMemberRegistration({
       ? `လက်ရှိ Member (${resolvedMemberCode}) အတွက် Plan အသစ် (${resolvedPlanName}) နှင့် Subscription #${resolvedSubscriptionCode || resolvedSubscriptionId} ကို Register Fee ထပ်မယူဘဲ ပြောင်းလဲပြီးပါပြီ။`
       : isManualRenewalUpdate
         ? `ငွေပေးချေသည့်ရက် (${paidDate}) နှင့် သက်တမ်းစတင်ရက် (${effectiveStartDate} → ${apiSubObj?.end_date || effectivePricing.endDate}) ကို သီးခြားစီ သတ်မှတ်ပြီး Subscription update ပြီးပါပြီ။`
-        : isAutoMode
-          ? `ငွေပေးချေမှု အောင်မြင်ပြီး Start Date (${effectiveStartDate}) မှစ၍ Auto Subscription စတင်လည်ပတ်နေပါပြီ · member_code ထုတ်ပေးပြီးပါပြီ။`
-          : `ငွေပေးချေမှု အောင်မြင်ပြီး Start Date (${effectiveStartDate}) မှစ၍ member_code၊ payment နှင့် subscription record များ ထည့်သွင်းပြီးပါပြီ။`;
+        : `ငွေပေးချေမှု အောင်မြင်ပြီး Start Date (${effectiveStartDate}) မှစ၍ member_code၊ payment နှင့် subscription record များ ထည့်သွင်းပြီးပါပြီ။`;
   } else if (paymentStatus === 'pending') {
     title = isPlanSwitchMode
       ? 'Plan Change Payment Pending'
@@ -1490,6 +1424,7 @@ export async function submitMemberRegistration({
 
   return {
     type: isRegistrationComplete ? 'success' : 'warning',
+    photoWarning: photo.photoWarning,
     title,
     detail,
     isRegistrationComplete,
@@ -1523,9 +1458,7 @@ export async function submitMemberRegistration({
     member: apiMemberObj,
     subscription: apiSubObj,
     payment: apiPayObj,
-    stripeCustomerId: usesStripe
-      ? apiMemberObj?.stripe_customer_id || null
-      : null,
+    stripeCustomerId: null,
   };
 }
 

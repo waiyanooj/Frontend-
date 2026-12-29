@@ -5,15 +5,15 @@ import NotificationProvider from '../components/notifications/NotificationProvid
 import { DataProvider } from "../lib/dataStore";
 export default function Providers({ children }) {
   return (
-    <DataProvider>
       <AuthProvider>
         {/* Keep pending sign-in and errors mounted while the session cache resets. */}
         <RequireAuth>
           <AuthenticatedQueryProvider>
-            <NotificationProvider>{children}</NotificationProvider>
+            <DataProvider>
+              <NotificationProvider>{children}</NotificationProvider>
+            </DataProvider>
           </AuthenticatedQueryProvider>
         </RequireAuth>
       </AuthProvider>
-    </DataProvider>
   );
 }

@@ -247,6 +247,7 @@ test('full registration payment uses the authoritative 80,000 server response', 
   assert.equal(requests[0].path, '/members/register');
   assert.equal(requests[0].options.csrf, true);
   assert.equal(requests[0].options.json.full_name, 'Test Member');
+  assert.equal('image' in requests[0].options.json, false);
   assert.equal(requests[0].options.json.plan_id, 'PLAN-1');
   assert.equal(requests[0].options.json.paid_amount, 80000);
   assert.equal(requests[0].options.json.start_date, '2026-12-23');

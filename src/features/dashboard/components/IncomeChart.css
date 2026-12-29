@@ -12,12 +12,12 @@
 .revenue-axis-label,
 .revenue-axis-unit {
   fill: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   font-family: inherit;
 }
 
 .revenue-axis-unit {
-  font-size: 9px;
+  font-size: var(--font-size-3xs);
   letter-spacing: 1px;
 }
 
@@ -75,12 +75,12 @@
   place-items: center;
   width: 56px;
   height: 56px;
-  margin-bottom: 14px;
+  margin-bottom: var(--space-7);
   border: 1px solid var(--border);
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   color: var(--muted);
-  font-size: 24px;
+  font-size: var(--font-size-4xl);
 }
 
-.revenue-empty h3 { font-size: 16px; margin: 0 0 8px; }
-.revenue-empty p { margin: 0; color: var(--muted); font-size: 12px; }
+.revenue-empty h3 { font-size: var(--font-size-xl); margin: 0 0 var(--space-4); }
+.revenue-empty p { margin: 0; color: var(--muted); font-size: var(--font-size-sm); }

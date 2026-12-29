@@ -1,152 +1,72 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import PageHeader from '../../../components/common/PageHeader';
 import money from '../../../utils/formatCurrency';
-import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
-import { recordReceiptPrintViaApi } from '../api/paymentsApi';
+import { fetchReceipt, formatReceiptTimestamp, recordReceiptPrintViaApi } from '../api/paymentsApi';
 
-function getPaymentIdFromLocation() {
-  const hashQuery = window.location.hash.includes('?')
-    ? window.location.hash.split('?')[1]
-    : '';
-  const searchQuery = window.location.search.startsWith('?')
-    ? window.location.search.slice(1)
-    : '';
-  const params = new URLSearchParams(hashQuery || searchQuery);
-  return params.get('payment') || params.get('id') || '';
+function ReceiptLink({ row }) {
+  const id = row.payment_id ?? row.receipt_no;
+  return (
+    <a className="text-button" href={'#/receipt?payment=' + encodeURIComponent(id)}>
+      {row.receipt_no || id}
+    </a>
+  );
 }
 
 export default function ReceiptPage() {
-  const paymentId = getPaymentIdFromLocation();
-  const [payments, setPayments] = useState([]);
-  const [members, setMembers] = useState([]);
-  const [subscriptions, setSubscriptions] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const params = new URLSearchParams(location.hash.split('?')[1] || location.search);
+  const id = params.get('payment') || params.get('id') || '';
   const [printError, setPrintError] = useState('');
+  const [printing, setPrinting] = useState(false);
+  const { data, isPending, error } = useQuery({
+    queryKey: ['receipt', id],
+    queryFn: ({ signal }) => fetchReceipt(id, signal),
+    retry: false,
+    gcTime: 0,
+  });
+  if (isPending) return <p role="status">Loading receipt…</p>;
+  if (error) return <p role="alert">{error.message || 'Unable to load the receipt.'}</p>;
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([
-      authenticatedApiRequest('get', '/payments'),
-      authenticatedApiRequest('get', '/members'),
-      authenticatedApiRequest('get', '/subscriptions'),
-    ])
-      .then(([paymentData, memberData, subscriptionData]) => {
-        const readList = (data, key) =>
-          Array.isArray(data) ? data : data?.data || data?.[key] || [];
-        const paymentRows = readList(paymentData, 'payments');
-        const memberRows = readList(memberData, 'members');
-        const subscriptionRows = readList(subscriptionData, 'subscriptions');
-        if (active) {
-          setPayments(paymentRows);
-          setMembers(memberRows);
-          setSubscriptions(subscriptionRows);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setPayments([]);
-          setMembers([]);
-          setSubscriptions([]);
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const payment = payments.find((item) =>
-    [item?.id, item?.payment_id, item?.receipt_no]
-      .filter((value) => value != null)
-      .some((value) => String(value) === String(paymentId))
-  );
-
-  if (!payment) {
-    return loading ? (
-      <p>Loading receipt…</p>
-    ) : (
-      <p role="alert">Receipt not found.</p>
-    );
-  }
-
-  const matchedSubscription = payment.subscription_id
-    ? subscriptions.find(
-        (sub) => String(sub?.id) === String(payment.subscription_id)
-      )
-    : null;
-
-  const matchedMember = matchedSubscription?.member_id
-    ? members.find(
-        (mem) => String(mem?.id) === String(matchedSubscription.member_id)
-      )
-    : null;
-
-  const planOrPassTitle =
-    payment.pass_name_snapshot ||
-    payment.plan_name_snapshot ||
-    matchedSubscription?.plan_name_snapshot ||
-    'Daily Pass / Membership payment';
-
-  const customerName =
-    payment.guest_name ||
-    payment.customer_name ||
-    matchedMember?.full_name ||
-    'Walk-in Guest';
-
-  const promoCode = payment.promo_code || payment.promo_code_snapshot || '';
-  const receiptCode = payment.receipt_no || payment.id || payment.payment_id;
-  const formattedDate = payment.paid_at
-    ? new Date(payment.paid_at).toLocaleString()
-    : new Date().toLocaleString();
-
+  const { payment, original, settlements } = data;
   async function handlePrintReceipt() {
-    window.print();
-    if (!payment.receipt_no) return;
+    setPrinting(true);
+    setPrintError('');
     try {
+      window.print();
       await recordReceiptPrintViaApi(payment.receipt_no);
-      setPayments((current) =>
-        current.map((row) =>
-          row.receipt_no === payment.receipt_no
-            ? {
-                ...row,
-                receipt_printed: 1
-              }
-            : row
-        )
-      );
-      setPrintError('');
-    } catch (error) {
-      setPrintError(
-        `Receipt printed, but the receipt print status could not be updated: ${
-          error?.message || 'Unknown error'
-        }`
-      );
+    } catch (err) {
+      setPrintError('Could not confirm receipt printing. ' + err.message);
+    } finally {
+      setPrinting(false);
     }
   }
 
   return (
     <>
-      <PageHeader title="Payment receipt" description={receiptCode} />
+      <PageHeader title="Payment receipt" description={payment.receipt_no} />
       <section className="panel payment-receipt">
         <h2>IRONPULSE FITNESS</h2>
-        <p>Receipt: {receiptCode}</p>
-        <p>{planOrPassTitle}</p>
-        {promoCode && <p>Promotion: {promoCode}</p>}
-        <p>{customerName}</p>
-        <p>{formattedDate}</p>
-        <h2>{money(payment.amount ?? 0)}</h2>
-        <p>
-          {payment.payment_method || payment.method || 'Cash'}
-          {payment.mobile_provider ? ` · ${payment.mobile_provider}` : ''}
-        </p>
+        <p>Receipt {payment.receipt_no} · {payment.status}</p>
+        <p>{payment.item_name}</p>
+        {payment.promo_code && <p>Promotion {payment.promo_code}</p>}
+        <p>{payment.payer_name}</p>
+        <p>{formatReceiptTimestamp(payment.paid_at || payment.created_at)}</p>
+        <h2>{money(payment.paid_amount)}</h2>
+        <p>{payment.payment_method}{payment.mobile_provider && ' · ' + payment.mobile_provider}</p>
+        <p>Balance due {money(payment.remaining_amount)}</p>
+        {original && <p>Original payment <ReceiptLink row={original} /></p>}
+        {settlements.length > 0 && (
+          <>
+            <h3>Settlement receipts</h3>
+            {settlements.map(row => (
+              <p key={row.payment_id}>
+                <ReceiptLink row={row} /> · {formatReceiptTimestamp(row.paid_at)} · {money(row.amount)}
+              </p>
+            ))}
+          </>
+        )}
         {printError && <p role="alert">{printError}</p>}
-        <button
-          type="button"
-          className="button primary"
-          onClick={handlePrintReceipt}
-        >
+        <button type="button" className="button primary" disabled={printing} onClick={handlePrintReceipt}>
           Print receipt
         </button>
       </section>

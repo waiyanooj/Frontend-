@@ -2,21 +2,17 @@ import {useRef,useState} from 'react';
 import {DataContext} from './dataContext';
 import {migrateData,applyWorkflow} from './model.js';
 
-function loadData() {
-  let saved = null;
-  try {
-    saved = JSON.parse(localStorage.getItem('ironpulse-data-v2') || localStorage.getItem('ironpulse-data-v1') || 'null');
-  } catch {
-    // Start with a fresh store if the saved data cannot be read.
-  }
-  return migrateData(saved, { demoMode: false });
-}
-
 export function DataProvider({children}) {
- const [data,setData]=useState(loadData);
- const [storageError,setStorageError]=useState('');
+ // Keep intermediate checkout records within this authenticated session.
+ // Browser records from earlier backends can reuse the same numeric IDs.
+ const [data,setData]=useState(() => migrateData(null, { demoMode: false }));
  const current=useRef(data);
- function update(fn){const next=fn(current.current);try{localStorage.setItem('ironpulse-data-v2',JSON.stringify(next))}catch{setStorageError('Browser storage is unavailable. Changes will last only for this session.')}current.current=next;setData(next);return next}
+ function update(fn) {
+   const next = fn(current.current);
+   current.current = next;
+   setData(next);
+   return next;
+ }
  function save(key, row) {
   if (!row || typeof row !== 'object') return current.current;
   const now = new Date().toISOString();
@@ -47,5 +43,5 @@ export function DataProvider({children}) {
   });
 }
  function workflow(action,values,user){return update(old=>applyWorkflow(old,action,values,user))}
- return <DataContext.Provider value={{data,save,update,workflow,storageError}}>{children}</DataContext.Provider>;
+ return <DataContext.Provider value={{data,save,update,workflow}}>{children}</DataContext.Provider>;
 }

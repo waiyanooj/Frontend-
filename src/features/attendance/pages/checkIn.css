@@ -17,7 +17,7 @@ main.page-content:has(> .attendance-page) {
   max-width: none;
   margin: 0;
   padding: 0;
-  color: #f2f2f2;
+  color: var(--checkin-text);
   box-sizing: border-box;
 }
 
@@ -28,24 +28,24 @@ main.page-content:has(> .attendance-page) {
 }
 
 .attendance-page .page-heading h1 {
-  color: #f5f5f5;
-  font-size: 28px;
+  color: var(--checkin-heading);
+  font-size: var(--font-size-5xl);
   font-weight: 750;
   letter-spacing: -0.8px;
 }
 
 .attendance-page .page-heading p {
   color: #888b87;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 /* SHARED */
 
 .attendance-label {
   display: block;
-  color: #b7ed55;
-  font-size: 9px;
-  font-weight: 800;
+  color: var(--checkin-accent);
+  font-size: var(--font-size-3xs);
+  font-weight: var(--weight-extrabold);
   letter-spacing: 1.5px;
 }
 
@@ -54,15 +54,15 @@ main.page-content:has(> .attendance-page) {
   width: 7px;
   height: 7px;
   flex-shrink: 0;
-  background: #b7ed55;
-  border-radius: 50%;
+  background: var(--checkin-accent);
+  border-radius: var(--radius-circle);
   box-shadow: 0 0 9px rgba(183, 237, 85, 0.4);
 }
 
 /* OVERVIEW */
 
 .attendance-overview {
-  margin-bottom: 20px;
+  margin-bottom: var(--space-10);
 }
 
 .overview-heading {
@@ -74,17 +74,17 @@ main.page-content:has(> .attendance-page) {
 
 .overview-heading h2 {
   margin: 5px 0 0;
-  color: #f2f2f2;
-  font-size: 16px;
-  font-weight: 700;
+  color: var(--checkin-text);
+  font-size: var(--font-size-xl);
+  font-weight: var(--weight-bold);
 }
 
 .overview-live {
   display: flex;
   align-items: center;
-  gap: 8px;
-  color: #92958e;
-  font-size: 9px;
+  gap: var(--space-4);
+  color: var(--checkin-caption);
+  font-size: var(--font-size-3xs);
   font-weight: 750;
   letter-spacing: 1px;
 }
@@ -102,15 +102,15 @@ main.page-content:has(> .attendance-page) {
   align-items: center;
   gap: 15px;
   min-width: 0;
-  padding: 18px;
-  background: #141514;
-  border: 1px solid #30332e;
+  padding: var(--space-9);
+  background: var(--checkin-panel);
+  border: 1px solid var(--checkin-border);
   border-radius: 11px;
-  transition: border-color 0.2s ease, background 0.2s ease;
+  transition: border-color var(--duration-normal) ease, background var(--duration-normal) ease;
 }
 
 .attendance-stat-card:hover {
-  background: #191b17;
+  background: var(--surface-olive);
   border-color: #515b43;
 }
 
@@ -125,10 +125,10 @@ main.page-content:has(> .attendance-page) {
   width: 49px;
   height: 49px;
   flex-shrink: 0;
-  color: #b7ed55;
+  color: var(--checkin-accent);
   background: #242a1b;
   border: 1px solid #3b472b;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .stat-content {
@@ -137,14 +137,14 @@ main.page-content:has(> .attendance-page) {
 
 .stat-content span {
   display: block;
-  margin-bottom: 6px;
+  margin-bottom: var(--space-3);
   color: #a1a49d;
-  font-size: 11px;
+  font-size: var(--font-size-xs);
 }
 
 .stat-content strong {
   display: block;
-  color: #fff;
+  color: var(--white);
   font-size: 27px;
   font-weight: 750;
   line-height: 1;
@@ -153,8 +153,8 @@ main.page-content:has(> .attendance-page) {
 .stat-content small {
   display: block;
   margin-top: 7px;
-  color: #747870;
-  font-size: 10px;
+  color: var(--checkin-hint);
+  font-size: var(--font-size-2xs);
 }
 
 /* MAIN GRID */
@@ -162,16 +162,16 @@ main.page-content:has(> .attendance-page) {
 .attendance-main-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
-  gap: 16px;
+  gap: var(--space-8);
   align-items: stretch;
-  margin-bottom: 18px;
+  margin-bottom: var(--space-9);
 }
 
 .attendance-card {
   min-width: 0;
-  padding: 22px;
-  background: #141514;
-  border: 1px solid #30332e;
+  padding: var(--space-11);
+  background: var(--checkin-panel);
+  border: 1px solid var(--checkin-border);
   border-radius: 11px;
   box-sizing: border-box;
 }
@@ -187,7 +187,7 @@ main.page-content:has(> .attendance-page) {
       rgba(183, 237, 85, 0.055),
       transparent 34%
     ),
-    #141514;
+    var(--checkin-panel);
 }
 
 .checkin-visual {
@@ -206,8 +206,8 @@ main.page-content:has(> .attendance-page) {
 }
 
 .checkin-visual h2 {
-  margin: 6px 0;
-  color: #f5f5f5;
+  margin: var(--space-3) 0;
+  color: var(--checkin-heading);
   font-size: 23px;
   font-weight: 750;
   letter-spacing: -0.7px;
@@ -215,8 +215,8 @@ main.page-content:has(> .attendance-page) {
 
 .checkin-visual p {
   margin: 0;
-  color: #92958e;
-  font-size: 11px;
+  color: var(--checkin-caption);
+  font-size: var(--font-size-xs);
 }
 
 .checkin-watermark {
@@ -238,7 +238,7 @@ main.page-content:has(> .attendance-page) {
 .member-search-area {
   position: relative;
   z-index: 2;
-  margin-bottom: 16px;
+  margin-bottom: var(--space-8);
 }
 
 .member-lookup-modern {
@@ -249,7 +249,7 @@ main.page-content:has(> .attendance-page) {
   display: block;
   margin-bottom: 9px;
   color: #a8aaa4;
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   font-weight: 650;
 }
 
@@ -260,16 +260,16 @@ main.page-content:has(> .attendance-page) {
   width: 100%;
   height: 45px;
   padding: 0 13px;
-  background: #0d0e0c;
-  border: 1px solid #41463a;
-  border-radius: 8px;
+  background: var(--ink);
+  border: 1px solid var(--checkin-button-border);
+  border-radius: var(--radius-md);
   box-sizing: border-box;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: border-color var(--duration-normal) ease, box-shadow var(--duration-normal) ease;
 }
 
 .member-search-box:focus-within {
-  border-color: #b7ed55;
-  box-shadow: 0 0 0 3px rgba(183, 237, 85, 0.08);
+  border-color: var(--checkin-accent);
+  box-shadow: 0 0 0 3px var(--checkin-accent-soft);
 }
 
 .member-search-icon {
@@ -278,7 +278,7 @@ main.page-content:has(> .attendance-page) {
   width: 18px;
   height: 18px;
   flex-shrink: 0;
-  color: #92978a;
+  color: var(--checkin-label);
 }
 
 .member-search-icon svg {
@@ -298,12 +298,12 @@ main.page-content:has(> .attendance-page) {
   width: 100%;
   height: 100%;
   padding: 0;
-  color: #f2f2f2;
+  color: var(--checkin-text);
   background: transparent;
   border: none;
   outline: none;
   box-shadow: none;
-  font-size: 11px;
+  font-size: var(--font-size-xs);
 }
 
 .member-search-box input:focus {
@@ -317,8 +317,8 @@ main.page-content:has(> .attendance-page) {
 
 .member-search-hint {
   margin: 7px 0 0;
-  color: #747870;
-  font-size: 9px;
+  color: var(--checkin-hint);
+  font-size: var(--font-size-3xs);
 }
 
 .member-search-loading {
@@ -326,8 +326,8 @@ main.page-content:has(> .attendance-page) {
   height: 15px;
   flex-shrink: 0;
   border: 2px solid #3a3d35;
-  border-top-color: #b7ed55;
-  border-radius: 50%;
+  border-top-color: var(--checkin-accent);
+  border-radius: var(--radius-circle);
   animation: member-search-spin 0.7s linear infinite;
 }
 
@@ -340,17 +340,17 @@ main.page-content:has(> .attendance-page) {
 .member-lookup-error,
 .member-search-empty {
   margin-top: 11px;
-  padding: 12px;
+  padding: var(--space-6);
   color: #c7c9c3;
-  background: #1a1c18;
+  background: var(--checkin-result);
   border: 1px solid #373b32;
   border-radius: 7px;
-  font-size: 11px;
+  font-size: var(--font-size-xs);
 }
 
 .member-lookup-error {
-  color: #e4aaaa;
-  border-color: #604040;
+  color: var(--checkin-error);
+  border-color: var(--checkin-error-border);
 }
 
 .member-search-results {
@@ -368,14 +368,14 @@ main.page-content:has(> .attendance-page) {
   gap: 11px;
   width: 100%;
   min-width: 0;
-  padding: 10px;
-  color: #eee;
+  padding: var(--space-5);
+  color: var(--checkin-name);
   text-align: left;
-  background: #1a1c18;
+  background: var(--checkin-result);
   border: 1px solid #34382f;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: 0.2s ease;
+  transition: var(--duration-normal) ease;
 }
 
 .member-search-result:hover {
@@ -389,11 +389,11 @@ main.page-content:has(> .attendance-page) {
   width: 37px;
   height: 37px;
   flex-shrink: 0;
-  color: #d4edaa;
-  background: #29321e;
-  border: 1px solid #465433;
-  border-radius: 8px;
-  font-size: 10px;
+  color: var(--checkin-avatar);
+  background: var(--checkin-avatar-bg);
+  border: 1px solid var(--checkin-avatar-border);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-2xs);
   font-weight: 750;
 }
 
@@ -405,15 +405,15 @@ main.page-content:has(> .attendance-page) {
 .member-result-info strong {
   display: block;
   margin-bottom: 5px;
-  color: #eee;
-  font-size: 11px;
+  color: var(--checkin-name);
+  font-size: var(--font-size-xs);
 }
 
 .member-result-info span {
   display: block;
   overflow: hidden;
-  color: #898d83;
-  font-size: 10px;
+  color: var(--checkin-muted);
+  font-size: var(--font-size-2xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -422,18 +422,18 @@ main.page-content:has(> .attendance-page) {
   flex-shrink: 0;
   padding: 5px 8px;
   border-radius: 5px;
-  font-size: 9px;
+  font-size: var(--font-size-3xs);
   font-weight: 750;
 }
 
 .member-result-status.active {
-  color: #c5ed8a;
-  background: #26331a;
+  color: var(--checkin-active);
+  background: var(--checkin-active-bg);
 }
 
 .member-result-status.inactive {
   color: #d5a3a3;
-  background: #302020;
+  background: var(--checkin-inactive-bg);
 }
 
 /* SELECTED MEMBER */
@@ -441,8 +441,8 @@ main.page-content:has(> .attendance-page) {
 .selected-member-card {
   position: relative;
   z-index: 1;
-  padding: 16px;
-  background: #10120f;
+  padding: var(--space-8);
+  background: var(--checkin-inset);
   border: 1px solid #394332;
   border-radius: 9px;
 }
@@ -450,7 +450,7 @@ main.page-content:has(> .attendance-page) {
 .member-profile {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-6);
   min-width: 0;
 }
 
@@ -460,11 +460,11 @@ main.page-content:has(> .attendance-page) {
   width: 45px;
   height: 45px;
   flex-shrink: 0;
-  color: #d4edaa;
-  background: #29321e;
-  border: 1px solid #465433;
+  color: var(--checkin-avatar);
+  background: var(--checkin-avatar-bg);
+  border: 1px solid var(--checkin-avatar-border);
   border-radius: 9px;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   font-weight: 750;
 }
 
@@ -476,35 +476,35 @@ main.page-content:has(> .attendance-page) {
 .member-profile-info h3 {
   margin: 5px 0 4px;
   color: #f3f3f3;
-  font-size: 14px;
+  font-size: var(--font-size-base);
 }
 
 .member-profile-info p {
   margin: 0;
-  color: #898d83;
-  font-size: 10px;
+  color: var(--checkin-muted);
+  font-size: var(--font-size-2xs);
 }
 
 .member-details {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-top: 16px;
-  padding: 14px 0;
-  border-top: 1px solid #2d3328;
-  border-bottom: 1px solid #2d3328;
+  gap: var(--space-6);
+  margin-top: var(--space-8);
+  padding: var(--space-7) 0;
+  border-top: 1px solid var(--checkin-divider);
+  border-bottom: 1px solid var(--checkin-divider);
 }
 
 .member-details span {
   display: block;
-  margin-bottom: 6px;
+  margin-bottom: var(--space-3);
   color: #80857a;
-  font-size: 10px;
+  font-size: var(--font-size-2xs);
 }
 
 .member-details strong {
-  color: #e7e9e3;
-  font-size: 11px;
+  color: var(--checkin-value);
+  font-size: var(--font-size-xs);
   overflow-wrap: anywhere;
 }
 
@@ -516,7 +516,7 @@ main.page-content:has(> .attendance-page) {
   justify-content: center;
   padding: 5px 9px;
   border-radius: 5px;
-  font-size: 9px;
+  font-size: var(--font-size-3xs);
   font-weight: 750;
   white-space: nowrap;
 }
@@ -524,13 +524,13 @@ main.page-content:has(> .attendance-page) {
 .status-active,
 .status-inside {
   color: #c3ed89;
-  background: #26331a;
-  border: 1px solid #465c2d;
+  background: var(--checkin-active-bg);
+  border: 1px solid var(--checkin-active-border);
 }
 
 .status-inactive {
   color: #d9a5a5;
-  background: #302020;
+  background: var(--checkin-inactive-bg);
   border: 1px solid #563333;
 }
 
@@ -544,17 +544,17 @@ main.page-content:has(> .attendance-page) {
 
 .checkin-action {
   display: grid;
-  gap: 10px;
-  margin-top: 14px;
+  gap: var(--space-5);
+  margin-top: var(--space-7);
 }
 
 .action-message {
   padding: 10px 11px;
   color: #969a90;
-  background: #191c16;
+  background: var(--checkin-field);
   border: 1px solid #353b2d;
-  border-radius: 6px;
-  font-size: 10px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-2xs);
   line-height: 1.5;
 }
 
@@ -569,23 +569,23 @@ main.page-content:has(> .attendance-page) {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: var(--space-5);
   width: 100%;
   min-height: 43px;
   padding: 10px 15px;
-  color: #10130b;
-  background: #b7ed55;
-  border: 1px solid #b7ed55;
+  color: var(--checkin-accent-ink);
+  background: var(--checkin-accent);
+  border: 1px solid var(--checkin-accent);
   border-radius: 7px;
-  font-size: 11px;
-  font-weight: 800;
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-extrabold);
   cursor: pointer;
-  transition: 0.2s ease;
+  transition: var(--duration-normal) ease;
 }
 
 .attendance-action-button:hover:not(:disabled) {
-  background: #c8f47b;
-  border-color: #c8f47b;
+  background: var(--checkin-accent-hover);
+  border-color: var(--checkin-accent-hover);
 }
 
 .attendance-action-button.checkout-action {
@@ -613,7 +613,7 @@ main.page-content:has(> .attendance-page) {
   justify-content: center;
   gap: 9px;
   min-height: 170px;
-  color: #81857b;
+  color: var(--checkin-empty);
   text-align: center;
 }
 
@@ -622,50 +622,50 @@ main.page-content:has(> .attendance-page) {
   place-items: center;
   width: 49px;
   height: 49px;
-  margin-bottom: 4px;
-  color: #b7ed55;
-  background: #252d1b;
+  margin-bottom: var(--space-2);
+  color: var(--checkin-accent);
+  background: var(--checkin-selected-bg);
   border: 1px solid #414e30;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .checkin-empty h3,
 .attendance-empty strong {
   margin: 0;
   color: #e8eae5;
-  font-size: 13px;
+  font-size: var(--font-size-md);
 }
 
 .checkin-empty p,
 .attendance-empty span {
   margin: 0;
-  color: #81857b;
-  font-size: 10px;
+  color: var(--checkin-empty);
+  font-size: var(--font-size-2xs);
 }
 
 .attendance-empty {
-  font-size: 11px;
+  font-size: var(--font-size-xs);
 }
 
 /* FEEDBACK */
 
 .attendance-feedback {
-  margin-top: 12px;
+  margin-top: var(--space-6);
   padding: 11px 13px;
   border-radius: 7px;
-  font-size: 11px;
+  font-size: var(--font-size-xs);
 }
 
 .attendance-feedback.success {
-  color: #c5ed8a;
+  color: var(--checkin-active);
   background: #202b17;
   border: 1px solid #455b2e;
 }
 
 .attendance-feedback.error {
-  color: #e4aaaa;
+  color: var(--checkin-error);
   background: #2b1c1c;
-  border: 1px solid #604040;
+  border: 1px solid var(--checkin-error-border);
 }
 
 /* LIVE FLOOR MONITOR */
@@ -674,32 +674,32 @@ main.page-content:has(> .attendance-page) {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 14px;
-  margin-bottom: 20px;
+  gap: var(--space-7);
+  margin-bottom: var(--space-10);
 }
 
 .section-heading h2 {
-  margin: 6px 0;
+  margin: var(--space-3) 0;
   color: #f4f4f2;
-  font-size: 18px;
+  font-size: var(--font-size-2xl);
   font-weight: 750;
   letter-spacing: -0.4px;
 }
 
 .section-heading p {
   margin: 0;
-  color: #898d83;
-  font-size: 10px;
+  color: var(--checkin-muted);
+  font-size: var(--font-size-2xs);
   line-height: 1.6;
 }
 
 .inside-counter {
   padding: 7px 10px;
-  color: #c5ed8a;
-  background: #26331a;
-  border: 1px solid #465c2d;
+  color: var(--checkin-active);
+  background: var(--checkin-active-bg);
+  border: 1px solid var(--checkin-active-border);
   border-radius: 5px;
-  font-size: 9px;
+  font-size: var(--font-size-3xs);
   font-weight: 750;
   white-space: nowrap;
 }
@@ -725,8 +725,8 @@ main.page-content:has(> .attendance-page) {
 .small-avatar {
   width: 37px;
   height: 37px;
-  border-radius: 8px;
-  font-size: 10px;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-2xs);
 }
 
 .active-member-info {
@@ -738,32 +738,32 @@ main.page-content:has(> .attendance-page) {
   display: block;
   margin-bottom: 5px;
   overflow: hidden;
-  color: #eee;
-  font-size: 11px;
+  color: var(--checkin-name);
+  font-size: var(--font-size-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .active-member-info span {
   display: block;
-  color: #858a7e;
-  font-size: 9px;
+  color: var(--history-muted);
+  font-size: var(--font-size-3xs);
 }
 
 .small-checkout-button {
   flex-shrink: 0;
   padding: 7px 10px;
   color: #d9ddd2;
-  background: #252821;
-  border: 1px solid #41463a;
+  background: var(--checkin-button);
+  border: 1px solid var(--checkin-button-border);
   border-radius: 5px;
-  font-size: 9px;
+  font-size: var(--font-size-3xs);
   cursor: pointer;
 }
 
 .small-checkout-button:hover:not(:disabled) {
-  color: #c5ed8a;
-  background: #303827;
+  color: var(--checkin-active);
+  background: var(--checkin-button-hover);
   border-color: #64794a;
 }
 
@@ -786,20 +786,20 @@ main.page-content:has(> .attendance-page) {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-4);
   min-height: 36px;
-  padding: 0 12px;
+  padding: 0 var(--space-6);
   color: #d7dbd0;
-  background: #252821;
-  border: 1px solid #41463a;
-  border-radius: 6px;
-  font-size: 10px;
+  background: var(--checkin-button);
+  border: 1px solid var(--checkin-button-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-2xs);
   cursor: pointer;
 }
 
 .refresh-button:hover:not(:disabled) {
-  color: #c5ed8a;
-  background: #303827;
+  color: var(--checkin-active);
+  background: var(--checkin-button-hover);
 }
 
 .refresh-button:disabled {
@@ -813,12 +813,12 @@ main.page-content:has(> .attendance-page) {
   display: grid;
   grid-template-columns: minmax(190px, 1.6fr) repeat(3, minmax(120px, 1fr)) auto;
   align-items: end;
-  gap: 10px;
+  gap: var(--space-5);
   padding: 13px;
-  margin-bottom: 12px;
-  background: #10120f;
-  border: 1px solid #30342c;
-  border-radius: 8px;
+  margin-bottom: var(--space-6);
+  background: var(--checkin-inset);
+  border: 1px solid var(--history-border);
+  border-radius: var(--radius-md);
 }
 
 .history-search-field {
@@ -827,15 +827,15 @@ main.page-content:has(> .attendance-page) {
   gap: 9px;
   min-width: 0;
   height: 38px;
-  padding: 0 10px;
-  color: #92978a;
-  background: #191c16;
-  border: 1px solid #3a3f33;
-  border-radius: 6px;
+  padding: 0 var(--space-5);
+  color: var(--checkin-label);
+  background: var(--checkin-field);
+  border: 1px solid var(--checkin-field-border);
+  border-radius: var(--radius-sm);
 }
 
 .history-search-field:focus-within {
-  border-color: #9fca50;
+  border-color: var(--checkin-focus);
 }
 
 .history-search-field input {
@@ -843,11 +843,11 @@ main.page-content:has(> .attendance-page) {
   min-width: 0;
   height: 100%;
   padding: 0;
-  color: #eee;
+  color: var(--checkin-name);
   background: transparent;
   border: none;
   outline: none;
-  font-size: 10px;
+  font-size: var(--font-size-2xs);
 }
 
 .history-search-field input:focus {
@@ -861,13 +861,13 @@ main.page-content:has(> .attendance-page) {
 .history-filter-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
 .history-filter-field span {
-  color: #92978a;
-  font-size: 9px;
+  color: var(--checkin-label);
+  font-size: var(--font-size-3xs);
 }
 
 .history-filter-field input,
@@ -875,47 +875,47 @@ main.page-content:has(> .attendance-page) {
   width: 100%;
   min-width: 0;
   height: 38px;
-  padding: 0 8px;
+  padding: 0 var(--space-4);
   color: #e3e5df;
-  background: #191c16;
-  border: 1px solid #3a3f33;
-  border-radius: 6px;
+  background: var(--checkin-field);
+  border: 1px solid var(--checkin-field-border);
+  border-radius: var(--radius-sm);
   outline: none;
-  font-size: 10px;
+  font-size: var(--font-size-2xs);
   box-sizing: border-box;
 }
 
 .history-filter-field input:focus,
 .history-filter-field select:focus {
-  border-color: #9fca50;
+  border-color: var(--checkin-focus);
 }
 
 .history-reset-button {
   height: 38px;
   padding: 0 13px;
   color: #d0d3ca;
-  background: #252821;
-  border: 1px solid #41463a;
-  border-radius: 6px;
-  font-size: 10px;
+  background: var(--checkin-button);
+  border: 1px solid var(--checkin-button-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-2xs);
   cursor: pointer;
 }
 
 .history-reset-button:hover {
-  color: #c5ed8a;
-  background: #303827;
+  color: var(--checkin-active);
+  background: var(--checkin-button-hover);
 }
 
 /* RESULTS */
 
 .history-results {
-  margin: 12px 0;
-  color: #858a7e;
-  font-size: 10px;
+  margin: var(--space-6) 0;
+  color: var(--history-muted);
+  font-size: var(--font-size-2xs);
 }
 
 .history-results strong {
-  color: #e7e9e3;
+  color: var(--checkin-value);
 }
 
 /* TABLE */
@@ -923,8 +923,8 @@ main.page-content:has(> .attendance-page) {
 .attendance-table-wrap {
   width: 100%;
   overflow-x: auto;
-  border: 1px solid #30342c;
-  border-radius: 8px;
+  border: 1px solid var(--history-border);
+  border-radius: var(--radius-md);
 }
 
 .attendance-table {
@@ -935,13 +935,13 @@ main.page-content:has(> .attendance-page) {
 }
 
 .attendance-table thead {
-  background: #20231d;
+  background: var(--schedule-raised);
 }
 
 .attendance-table th {
   padding: 13px 15px;
   color: #a0a497;
-  font-size: 9px;
+  font-size: var(--font-size-3xs);
   font-weight: 750;
   letter-spacing: 0.8px;
   text-transform: uppercase;
@@ -952,12 +952,12 @@ main.page-content:has(> .attendance-page) {
   padding: 12px 15px;
   color: #c8cbc2;
   border-top: 1px solid #2d3129;
-  font-size: 10px;
+  font-size: var(--font-size-2xs);
   white-space: nowrap;
 }
 
 .attendance-table tbody tr {
-  transition: background 0.15s ease;
+  transition: background var(--duration-fast) ease;
 }
 
 .attendance-table tbody tr:hover {
@@ -967,12 +967,12 @@ main.page-content:has(> .attendance-page) {
 .history-member-cell {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-5);
 }
 
 .history-member-cell strong {
   color: #ededeb;
-  font-size: 10px;
+  font-size: var(--font-size-2xs);
 }
 
 
@@ -1001,7 +1001,7 @@ main.page-content:has(> .attendance-page) {
   );
 
   scrollbar-width: thin;
-  scrollbar-color: #555b4c transparent;
+  scrollbar-color: var(--checkin-scrollbar) transparent;
 }
 
 .member-search-results::-webkit-scrollbar {
@@ -1013,12 +1013,12 @@ main.page-content:has(> .attendance-page) {
 }
 
 .member-search-results::-webkit-scrollbar-thumb {
-  background: #555b4c;
-  border-radius: 10px;
+  background: var(--checkin-scrollbar);
+  border-radius: var(--radius-lg);
 }
 
 .member-search-results::-webkit-scrollbar-thumb:hover {
-  background: #b7ed55;
+  background: var(--checkin-accent);
 }
 
 
@@ -1027,12 +1027,12 @@ main.page-content:has(> .attendance-page) {
 
 .selected-member-card {
   background: #20271a !important;
-  border: 1px solid #819d4d !important;
+  border: 1px solid var(--checkin-selected-border) !important;
   box-shadow:
     inset 0 2px 8px rgba(0, 0, 0, 0.28),
-    0 0 0 1px rgba(183, 237, 85, 0.08) !important;
+    0 0 0 1px var(--checkin-accent-soft) !important;
   transform: translateY(1px);
-  transition: all 0.2s ease;
+  transition: all var(--duration-normal) ease;
 }
 
 .selected-member-card .member-profile {
@@ -1042,20 +1042,20 @@ main.page-content:has(> .attendance-page) {
 .selected-member-card .attendance-avatar {
   background: #354525;
   border-color: #637c3c;
-  color: #d5f4a4;
+  color: var(--checkin-selected);
 }
 
 .selected-member-card .member-profile-info h3 {
-  color: #d5f4a4;
+  color: var(--checkin-selected);
 }
 
 .selected-member-card .member-details {
-  border-color: #46513a;
+  border-color: var(--checkin-selected-divider);
 }
 
 .selected-member-card .checkin-action .action-message {
   background: #191f14;
-  border-color: #46513a;
+  border-color: var(--checkin-selected-divider);
 }
 
 
@@ -1067,15 +1067,15 @@ main.page-content:has(> .attendance-page) {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: var(--space-7);
   padding: 16px 4px 2px;
-  margin-top: 12px;
-  border-top: 1px solid #30342c;
+  margin-top: var(--space-6);
+  border-top: 1px solid var(--history-border);
 }
 
 .pagination-info {
-  color: #858a7e;
-  font-size: 10px;
+  color: var(--history-muted);
+  font-size: var(--font-size-2xs);
 }
 
 .pagination-info strong {
@@ -1085,7 +1085,7 @@ main.page-content:has(> .attendance-page) {
 .pagination-controls {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
 }
 
 .pagination-controls button {
@@ -1095,25 +1095,25 @@ main.page-content:has(> .attendance-page) {
   height: 32px;
   padding: 0 9px;
   color: #bfc3b7;
-  background: #191c16;
+  background: var(--checkin-field);
   border: 1px solid #393e32;
-  border-radius: 6px;
-  font-size: 10px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-2xs);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--duration-normal) ease;
 }
 
 .pagination-controls button:hover:not(:disabled) {
-  color: #c5ed8a;
-  border-color: #819d4d;
-  background: #252d1b;
+  color: var(--checkin-active);
+  border-color: var(--checkin-selected-border);
+  background: var(--checkin-selected-bg);
 }
 
 .pagination-controls button.current-page {
-  color: #10130b;
-  background: #b7ed55;
-  border-color: #b7ed55;
-  font-weight: 800;
+  color: var(--checkin-accent-ink);
+  background: var(--checkin-accent);
+  border-color: var(--checkin-accent);
+  font-weight: var(--weight-extrabold);
 }
 
 .pagination-controls button:disabled {
@@ -1161,7 +1161,7 @@ main.page-content:has(> .attendance-page) {
   }
 
   .attendance-card {
-    padding: 16px;
+    padding: var(--space-8);
   }
 
   .history-filters {
@@ -1183,7 +1183,7 @@ main.page-content:has(> .attendance-page) {
   }
 
   .checkin-visual h2 {
-    font-size: 20px;
+    font-size: var(--font-size-3xl);
   }
 
   .member-details {

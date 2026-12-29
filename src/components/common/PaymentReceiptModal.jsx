@@ -433,11 +433,11 @@ export default function PaymentReceiptModal({
       receipt_printed: 1,
     };
     printReceiptElement(nextPrintItem);
-    onPrint?.({ ...item, receipt_printed: 1 });
     setPrintError({ receiptNo: item.receipt_no, message: '' });
     setIsSavingPrint(true);
     try {
       await recordReceiptPrintViaApi(item.receipt_no);
+      onPrint?.({ ...item, receipt_printed: 1 });
     } catch (error) {
       setPrintError({
         receiptNo: item.receipt_no,

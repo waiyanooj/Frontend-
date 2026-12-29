@@ -12,6 +12,7 @@ import { initialStaffFormValues, prepareStaffPayload } from './staffFormState.js
 import { sanitizeStaffPhoneInput, sanitizeStaffSalaryInput } from '../utils/staffValidation.js';
 import {
   STAFF_EMAIL_MAX_LENGTH,
+  STAFF_POSITIONS,
 } from '../utils/staffConstants.js';
 
 function accountFieldForMode(mode) {
@@ -164,7 +165,7 @@ export default function StaffForm({
         <legend>Employment information</legend>
         <label>
           Position <small>required</small>
-          <input
+          <select
             name="position"
             value={values.position}
             onChange={change}
@@ -172,7 +173,15 @@ export default function StaffForm({
             required
             aria-invalid={Boolean(errors.position)}
             aria-describedby={errors.position ? 'staff-position-error' : undefined}
-          />
+          >
+            <option value="" disabled>Select position</option>
+            {STAFF_POSITIONS.map((position) => (
+              <option key={position} value={position}>{position}</option>
+            ))}
+            {initialValues.position && !STAFF_POSITIONS.includes(initialValues.position) && (
+              <option value={initialValues.position}>{initialValues.position}</option>
+            )}
+          </select>
           {errors.position && <small id="staff-position-error">{errors.position}</small>}
         </label>
         <label>

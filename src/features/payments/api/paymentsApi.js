@@ -25,7 +25,7 @@ function cleanStr(val) {
   return s;
 }
 
-function parsePendingReg(row) {
+export function parsePendingReg(row) {
   let raw =
     row?.pending_registration_data ??
     row?.pendingRegistrationData ??
@@ -54,13 +54,6 @@ function parsePendingReg(row) {
 export async function fetchPaymentsFromApi() {
   const json = await authenticatedApiRequest('get', '/payments');
   return Array.isArray(json) ? json : json?.data || json?.payments || [];
-}
-
-export async function fetchStripeNotificationsFromApi() {
-  const json = await authenticatedApiRequest('get', '/stripe/notifications');
-  return Array.isArray(json)
-    ? json
-    : json?.data || json?.notifications || [];
 }
 
 export async function settlePaymentViaApi(paymentId, payload = {}) {
@@ -284,6 +277,43 @@ export function normalizeSettlementResponse(apiRes) {
     originalPayment,
     member,
     subscription,
+  };
+}
+
+export async function fetchReceipt(identifier, signal, request = authenticatedApiRequest) {
+  const key = String(identifier ?? '').trim();
+  if (!key || key === '.' || key === '..') throw new Error('A receipt number or payment ID is required.');
+  const detail = await request('get', '/receipts/' + encodeURIComponent(key), { signal });
+  const row = detail?.receipt;
+  if (!row || ![row.payment_id, row.receipt_no].some(id => id != null && String(id) === key)) {
+    throw new Error('The returned receipt does not match the requested payment.');
+  }
+  const subscription = detail.subscription ?? row.subscription;
+  const dailyPass = detail.dailyPass ?? row.dailyPass;
+  let guestName = row.guest_name ?? dailyPass?.guest_name;
+  if (row.payment_type === 'daily' && row.guest_id && row.receipt_no && !guestName && !row.guest) {
+    // OTM includes the guest on payment search, but omits it on receipt detail.
+    const path = '/payments?payment_type=daily&q=' + encodeURIComponent(row.receipt_no);
+    try {
+      const { data } = await request('get', path, { signal });
+      const match = data.find(item => item.receipt_no === row.receipt_no &&
+        String(item.payment_id) === String(row.payment_id) && String(item.guest_id) === String(row.guest_id));
+      guestName = match?.guest_name ?? match?.guest?.fullName;
+    } catch (error) {
+      if (signal?.aborted || [401, 403].includes(error.status)) throw error;
+      // The receipt is still usable with the guest ID if the lookup is unavailable.
+    }
+  }
+  const payment = normalizePaymentRecord({
+    ...row,
+    member: detail.member ?? row.member,
+    guest_name: guestName,
+    item_name_snapshot: row.item_name_snapshot || subscription?.plan_name_snapshot || dailyPass?.pass_name_snapshot,
+  });
+  return {
+    payment,
+    original: detail.settledFromPayment ?? row.settledFromPayment,
+    settlements: detail.settlementPayments ?? [],
   };
 }
 
@@ -545,12 +575,20 @@ export function getOutstandingBalance(row = {}, allRows = []) {
   return Math.max(0, originalRemaining - settledAmount);
 }
 
+export function isPendingRegistration(row) {
+  return row?.payment_type === 'registration' && !row.member_id && !row.subscription_id &&
+    !row.settled_from_payment_id && ['partial', 'pending', 'unpaid'].includes(row.status) &&
+    Number(row.remaining_amount) > 0;
+}
+
 export function canManualSettleRow(row = {}, allRows = []) {
+  if (row.settled_from_payment_id) return false;
   if (isStripeAutoRow(row)) return false;
   if (String(row?.payment_type || '').toLowerCase() === 'daily') return false;
 
   const status = String(row?.status || '').trim().toLowerCase();
-  if (status && !['unpaid', 'partial'].includes(status)) return false;
+  if (status && !['unpaid', 'partial'].includes(status) &&
+      !(status === 'pending' && (row.registration_pending || parsePendingReg(row).full_name))) return false;
 
   const due = getOutstandingBalance(row, allRows);
   if (due != null) return due > 0;

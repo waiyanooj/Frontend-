@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from '../../components/ui/Icon';
-import { useData } from '../../lib/useData';
+import { useQuery } from '@tanstack/react-query';
 import formatCurrency from '../../utils/formatCurrency';
-import formatDateTime, { today } from '../../utils/formatDateTime';
-import { plansApi } from '../plans/api/plansApi';
+import formatDateTime from '../../utils/formatDateTime';
+import { classTime, getPublicCatalog, offerBenefit, offerTargets } from './publicCatalog';
 import LogoutButton from '../auth/components/LogoutButton';
 import { programmes } from './memberContent';
 import { memberHome, memberSections } from './memberRoutes';
@@ -151,106 +151,118 @@ function MemberSection({ id, title, background, children }) {
   );
 }
 
+function CatalogList({ section, label, children, className = 'member-grid' }) {
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ['public-catalog', section],
+    queryFn: ({ signal }) => getPublicCatalog(section, signal),
+    networkMode: 'always',
+    refetchInterval: section === 'classes' ? 60_000 : false,
+  });
+  if (isPending) return <p role="status">Loading {label}…</p>;
+  if (isError) {
+    return (
+      <p role="status">Unable to load {label}.
+        <button type="button" className="member-retry" onClick={() => refetch()}>Try again</button>
+      </p>
+    );
+  }
+  if (!data.length) return <p>No {label} available right now.</p>;
+  return <div className={className}>{data.map(item => children(item))}</div>;
+}
+
+function PlanCard({ plan, daily = false }) {
+  return (
+    <article className="member-card member-plan">
+      <span className="member-kicker">{plan.tier}</span>
+      <h3>{daily ? 'Daily pass' : plan.name}</h3>
+      <div className="member-plan-rate">
+        <p className="member-price">{formatCurrency(plan.price)}</p>
+        <p>{daily ? '1 day' : plan.duration_months + (Number(plan.duration_months) === 1 ? ' month' : ' months')}</p>
+      </div>
+      {plan.facilities?.length > 0 && (
+        <ul>{plan.facilities.map((facility, index) => <li key={index}>{facility}</li>)}</ul>
+      )}
+    </article>
+  );
+}
+
 function Plans() {
-  const { data } = useData();
-  const plans = data.plans.filter(plan => plan.status === 'Active');
-  const [registrationFee, setRegistrationFee] = useState(null);
-  const [settingsError, setSettingsError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    plansApi.getMembershipSettings().then((settings) => {
-      const fee = Number(settings?.registration_fee);
-      if (!Number.isSafeInteger(fee) || fee < 0) {
-        throw new Error('Membership settings returned an invalid registration fee.');
-      }
-      if (active) setRegistrationFee(fee);
-    }).catch((error) => {
-      if (active) {
-        setSettingsError(
-          error.message || 'Registration fee information is unavailable.'
-        );
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   return (
     <MemberSection
       id="member-plans"
-      title={<>Plan <em>Information</em></>}
+      title={<>Membership <em>Plans</em></>}
       background={<BackgroundVideo className="member-plans-video" src={plansVideo} poster={plansPoster} label="boxing video" />}
     >
-      {plans.length ? (
-        <div className="member-grid">
-          {plans.map(plan => (
-            <article className="member-card member-plan" key={plan.id}>
-              {plan.tier && <span className="member-kicker">{plan.tier}</span>}
-              <h3>{plan.name}</h3>
-              <div className="member-plan-rate">
-                <p className="member-price">{formatCurrency(plan.price)}</p>
-                <p>{plan.duration_months} {Number(plan.duration_months) === 1 ? 'month' : 'months'}</p>
-              </div>
-              {plan.description && <p>{plan.description}</p>}
-              {registrationFee !== null && (
-                <p>
-                  Registration fee{' '}
-                  {registrationFee > 0
-                    ? formatCurrency(registrationFee)
-                    : 'Free'}
-                </p>
-              )}
-              {plan.facilities?.trim() && (
-                <ul>{plan.facilities.split(/\r?\n/).filter(line => line.trim()).map((line, index) => <li key={index}>{line}</li>)}</ul>
-              )}
-            </article>
-          ))}
-        </div>
-      ) : <p>There are no membership plans available at the moment.</p>}
-      {settingsError && (
-        <p role="status">Registration fee information is currently unavailable.</p>
-      )}
+      <CatalogList section="plans" label="membership plans">
+        {plan => <PlanCard key={plan.id} plan={plan} />}
+      </CatalogList>
+      <h2 className="member-catalog-title">Daily passes</h2>
+      <CatalogList section="passes" label="daily passes">
+        {plan => <PlanCard key={plan.id} plan={plan} daily />}
+      </CatalogList>
       <a className="button primary member-action" href="#member-location">Visit the Gym <Icon name="chevron" size={18} /></a>
     </MemberSection>
   );
 }
 
 function Promotion() {
-  const { data } = useData();
-  const date = today();
-  const activePlans = data.plans.filter(plan => plan.status === 'Active');
-  const offers = data.promotions.filter(offer =>
-    offer.status === 'Active' &&
-    date >= offer.valid_from &&
-    date <= offer.valid_until &&
-    (!offer.plan_id || activePlans.some(plan => plan.id === offer.plan_id)) &&
-    (!Number(offer.max_uses) || data.subscriptions.filter(subscription => subscription.promotion_id === offer.id).length < Number(offer.max_uses))
-  );
-
   return (
-    <MemberSection id="member-promotion" title={<>Gym <em>Promotion</em></>}>
-      {offers.length ? (
-        <div className="member-offers">
-          {offers.map(offer => (
-            <article className="member-offer" key={offer.id}>
-              <div className="member-offer-value">
-                <Icon name="promotions" size={25} />
-                <p>{offer.discount_type === 'Percentage' ? `${offer.discount_value}%` : formatCurrency(offer.discount_value)} <span>off</span></p>
-              </div>
-              <div className="member-offer-info">
-                <h3>{offer.name}</h3>
-                {offer.bonus_days > 0 && <p>{offer.bonus_days} bonus days</p>}
-                {offer.plan_id && <p>Available for {activePlans.find(plan => plan.id === offer.plan_id).name}.</p>}
-                <p>Valid through {formatDateTime(offer.valid_until)}.</p>
-                <p className="member-offer-code">Show this code at the gym <strong>{offer.code}</strong></p>
-              </div>
-            </article>
-          ))}
-        </div>
-      ) : <p>There are no active promotions right now.</p>}
+    <MemberSection id="member-promotion" title={<>Gym <em>Offers</em></>}>
+      <CatalogList section="promotions" label="active offers" className="member-offers">
+        {offer => (
+          <article className="member-offer" key={offer.id}>
+            <div className="member-offer-value">
+              <Icon name="promotions" size={25} />
+              <p>{offerBenefit(offer)}</p>
+            </div>
+            <div className="member-offer-info">
+              <h3>{offer.title}</h3>
+              <p>{offerTargets[offer.applicable_to]}</p>
+              {offer.description?.map((line, index) => <p key={index}>{line}</p>)}
+              {offer.end_date && <p>Valid through {formatDateTime(offer.end_date)}.</p>}
+              {offer.code && <p className="member-offer-code">Show this code at the gym <strong>{offer.code}</strong></p>}
+            </div>
+          </article>
+        )}
+      </CatalogList>
       <a className="button primary member-action" href="#member-plans">View Plans <Icon name="chevron" size={18} /></a>
+    </MemberSection>
+  );
+}
+
+function Classes() {
+  return (
+    <MemberSection id="member-classes" title={<>Upcoming <em>Classes</em></>}>
+      <CatalogList section="classes" label="upcoming classes">
+        {session => (
+          <article className="member-card member-plan" key={session.id}>
+            <span className="member-kicker">{classTime(session)} MMT</span>
+            <h3>{session.name}</h3>
+            <p>With {session.trainer.name}</p>
+            {session.location && <p>{session.location}</p>}
+            <p>{session.available_seats > 0
+              ? session.available_seats + ' of ' + session.capacity + ' seats available'
+              : 'Fully booked'}</p>
+          </article>
+        )}
+      </CatalogList>
+    </MemberSection>
+  );
+}
+
+function Trainers() {
+  return (
+    <MemberSection id="member-trainers" title={<>Our <em>Trainers</em></>}>
+      <CatalogList section="trainers" label="trainers">
+        {trainer => (
+          <article className="member-card member-plan" key={trainer.id}>
+            {trainer.specialty && <span className="member-kicker">{trainer.specialty}</span>}
+            <h3>{trainer.name}</h3>
+            {trainer.bio && <p>{trainer.bio}</p>}
+            <p>{formatCurrency(trainer.session_rate)} per session</p>
+          </article>
+        )}
+      </CatalogList>
     </MemberSection>
   );
 }
@@ -276,7 +288,7 @@ function Location() {
   );
 }
 
-export default function MemberSite({ route, storageError, onExit }) {
+export default function MemberSite({ route, onExit }) {
   const requestedId = route.replace(/^member\//, 'member-');
   const targetId = memberSections.find(section => section.id === requestedId)?.id ?? memberHome;
   const [visibleId, setVisibleId] = useState(targetId);
@@ -354,10 +366,11 @@ export default function MemberSite({ route, storageError, onExit }) {
         </div>
       </header>
       <main className="member-main" id="member-content" tabIndex={-1}>
-        {storageError && <div className="member-container"><div className="alert" role="status">{storageError}</div></div>}
         <Home />
         <Promotion />
         <Plans />
+        <Classes />
+        <Trainers />
         <Location />
       </main>
       <footer className="member-footer">

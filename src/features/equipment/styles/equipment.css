@@ -12,14 +12,14 @@
 }
 
 .equipment-field-error {
-  color: #ff8390;
-  font-size: 12px;
-  font-weight: 400;
+  color: var(--danger);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-regular);
 }
 
 .equipment-name small {
   display: block;
-  margin-top: 4px;
+  margin-top: var(--space-2);
   max-width: 340px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -30,20 +30,20 @@
 .equipment-next {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .equipment-actions {
   display: flex;
-  gap: 4px;
+  gap: var(--space-2);
 }
 
 .equipment-actions .danger {
-  color: #ff8390;
+  color: var(--danger);
 }
 
 .equipment-actions .danger:hover {
-  color: #ffc0c7;
+  color: var(--danger-hover);
 }
 
 @media (max-width: 700px) {

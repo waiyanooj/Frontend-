@@ -34,15 +34,15 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
 }
 .dashboard-finance .exec-filter-bar { margin-left: auto; }
 .dashboard-finance .exec-mode-group { gap: 3px; }
 .dashboard-finance .exec-mode-btn {
   border: 1px solid var(--control-border);
-  padding: 8px;
+  padding: var(--space-4);
   background: var(--field);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   color: var(--muted);
 }
 .dashboard-finance .exec-mode-btn:is(:hover, .is-active) {
@@ -54,21 +54,21 @@
 .dashboard-totals {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
-  gap: 14px;
+  gap: var(--space-7);
   margin: 0 20px 12px;
-  font-size: 13px;
+  font-size: var(--font-size-md);
   color: var(--muted);
 }
 .dashboard-totals dd {
-  margin: 6px 0 0;
-  font-weight: 700;
-  font-size: 16px;
+  margin: var(--space-3) 0 0;
+  font-weight: var(--weight-bold);
+  font-size: var(--font-size-xl);
   color: var(--text);
   overflow-wrap: anywhere;
 }
 .dashboard-totals > :first-child dd { color: var(--accent); }
 .dashboard-finance .exec-svg { display: block; width: 100%; max-height: 280px; }
 .dashboard-finance .exec-grid-line { stroke: var(--border); }
-.dashboard-finance .exec-svg text { fill: var(--muted); font-size: 16px; }
+.dashboard-finance .exec-svg text { fill: var(--muted); font-size: var(--font-size-xl); }
 .dashboard-finance .exec-axis-label { fill: var(--text); }
 .dashboard-grid:has(> .dashboard-finance:only-child) { grid-template-columns: minmax(0, 1fr); }

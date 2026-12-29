@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import Modal from '../../../components/ui/Modal';
+import MemberAvatar from './MemberAvatar';
 import {
-  getInitials,
   normalizePhoneSearch,
   formatMoneyAmount,
 } from '../utils/memberHelpers';
@@ -142,11 +142,7 @@ export default function MemberHistoryModal({
         <div className="mlp-history-profile">
           <div className="mlp-history-identity">
             <div className="mlp-history-avatar">
-              {member.image ? (
-                <img src={member.image} alt={member.full_name || 'Member'} />
-              ) : (
-                <span>{getInitials(member.full_name)}</span>
-              )}
+              <MemberAvatar member={member} className="" />
             </div>
             <div>
               <strong className="mlp-history-name">

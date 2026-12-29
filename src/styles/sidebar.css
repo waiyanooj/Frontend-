@@ -26,7 +26,7 @@
   align-items: center;
   padding: 0 14px 0 17px;
   min-height: 74px;
-  gap: 8px;
+  gap: var(--space-4);
 }
 .sidebar-heading .brand {
   flex: 1;
@@ -36,8 +36,8 @@
   display: block;
   margin-top: 3px;
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-medium);
   letter-spacing: normal;
 }
 .sidebar nav {
@@ -55,23 +55,23 @@
 }
 .sidebar .nav-group + .nav-group {
   border-top: 1px solid var(--border);
-  margin-top: 12px;
-  padding-top: 8px;
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
 }
 .sidebar .nav-label {
   text-transform: uppercase;
-  margin: 8px 0;
+  margin: var(--space-4) 0;
   padding-left: 13px;
   line-height: 14px;
   letter-spacing: 1.5px;
   white-space: nowrap;
 }
 .sidebar .nav-item {
-  margin: 2px 0;
+  margin: var(--space-1) 0;
   padding: 9px 12px;
   gap: 11px;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--font-size-base);
+  font-weight: var(--weight-medium);
   line-height: 20px;
   min-height: 40px;
   color: #cecfca;
@@ -96,7 +96,7 @@
   color: var(--accent);
 }
 .sidebar :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-ring);
   outline-offset: -2px;
 }
 .nav-toggle {
@@ -118,7 +118,7 @@
 .sidebar .nav-submenu .nav-item {
   min-height: 34px;
   padding: 7px 10px;
-  font-size: 13px;
+  font-size: var(--font-size-md);
   color: var(--muted);
 }
 .sidebar .nav-submenu .nav-item:hover {
@@ -131,11 +131,11 @@
   left: -11px;
 }
 .sidebar .sidebar-bottom {
-  padding: 14px 16px;
-  gap: 8px;
+  padding: var(--space-7) var(--space-8);
+  gap: var(--space-4);
 }
 .sidebar .sidebar-bottom strong {
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 .sidebar .sidebar-bottom .sidebar-detail {
   flex: 1;
@@ -157,7 +157,7 @@
     --nav-motion: 180ms ease;
   }
   .app-shell:has(> .sidebar:hover, > .sidebar :focus-visible) {
-    --nav-width: 244px;
+    --nav-width: var(--sidebar-width);
   }
   .sidebar {
     container: sidebar / inline-size;

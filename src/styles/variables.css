@@ -1,23 +1,273 @@
 :root {
-  font-family: Inter, "Segoe UI", sans-serif;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  --text: #f5f5f2;
+  /* App surfaces and text */
   --bg: #121212;
   --shell: #181818;
   --panel: #222222;
   --panel-raised: #292929;
-  --field: #181818;
+  --surface-olive: #191b17;
+  --field: var(--shell);
   --border: #373934;
   --control-border: #494d43;
+  --text: #f5f5f2;
+  --text-secondary: #d7d8d1;
   --muted: #abaaa4;
+  --white: #ffffff;
+  --white-4: rgba(255, 255, 255, 0.04);
+  --white-5: rgba(255, 255, 255, 0.05);
+  --white-6: rgba(255, 255, 255, 0.06);
+  --white-8: rgba(255, 255, 255, 0.08);
+  --white-14: rgba(255, 255, 255, 0.14);
+  --white-16: rgba(255, 255, 255, 0.16);
+  --white-faint: #ffffff06;
+  --overlay: #0009;
+  --ink: #0d0e0c;
+
+  /* Brand */
   --accent: #b4f45e;
   --accent-hover: #c8fa87;
   --accent-ink: #172008;
   --accent-soft: #b4f45e17;
+  --accent-tint: rgba(180, 244, 94, 0.14);
+  --accent-highlight: rgba(180, 244, 94, 0.16);
   --accent-border: #465831;
+  --brand-surface: #22291b;
+  --brand-gradient-end: #4f6c2f;
+  --brand-text: #ced8bf;
+  --brand-muted: #a4bf83;
+
+  /* Badges, notices and validation */
   --green: #a8d981;
+  --green-bg: #252e1b;
+  --green-border: #465a34;
+  --red: #f18c99;
+  --red-bg: #41232c;
+  --red-border: #643440;
+  --warning: #e5bd79;
+  --warning-bg: #393020;
+  --warning-border: #54432b;
+  --success: #9be3bc;
+  --success-bg: #183b2b;
+  --success-border: #36654e;
+  --error: #ffb4bf;
+  --error-bg: #46212b;
+  --error-border: #813b49;
+  --danger: #ff8390;
+  --danger-hover: #ffc0c7;
+  --invalid: #ff6373;
+  --invalid-border: rgba(255, 99, 115, 0.35);
+
+  /* Forms, tables and detail cards */
+  --data-text: #f5f5f6;
+  --data-heading: #f8fafc;
+  --data-label: #e3e4ea;
+  --data-caption: #c5c8d2;
+  --data-code: #e5e7eb;
+  --data-secondary: #e2e8f0;
+  --data-subtle: #cbd5e1;
+  --data-panel: #121318;
+  --data-field: #111217;
+  --data-card: #14151c;
+  --data-note: #161820;
+  --data-notice: #17181f;
+  --data-raised: #1c1d23;
+  --data-chip: #23252e;
+  --data-border: #353740;
+  --data-border-hover: #3d404c;
+  --data-panel-border: #2e303a;
+  --data-field-border: #2e323e;
+  --data-card-border: #2b2e38;
+  --data-note-border: #2a2c35;
+  --data-inset-border: #2b2d36;
+  --data-preview-border: #292b33;
+  --data-chip-border: #353844;
+  --filter-reset: #f3c64f;
+  --data-divider: #262934;
+  --timeline-panel: #1a1c23;
+  --timeline-border: #272932;
+
+  /* Plans, subscriptions and payments */
+  --promo-text: #6ee7b7;
+  --promo-bg: rgba(16, 185, 129, 0.12);
+  --promo-border: rgba(52, 211, 153, 0.35);
+  --info: #93c5fd;
+  --info-bg: rgba(37, 99, 235, 0.16);
+  --info-border: rgba(147, 197, 253, 0.4);
+  --paid-bg: #183b2b66;
+  --paid-border: #2b4d3e;
+  --paid-heading: #bcefd2;
+  --partial: #fcd34d;
+  --partial-bg: rgba(217, 119, 6, 0.16);
+  --partial-border: rgba(245, 158, 11, 0.4);
+  --failed: #fca5a5;
+  --failed-border: rgba(248, 113, 113, 0.45);
+  --unpaid-bg: rgba(148, 163, 184, 0.14);
+  --unpaid-border: rgba(148, 163, 184, 0.35);
+  --amount-due: #e27885;
+  --confirmed: #48e59b;
+  --confirmed-bg: rgba(24, 68, 49, 0.45);
+  --confirmed-border: rgba(72, 229, 155, 0.28);
+  --pending: #fde68a;
+  --pending-strong: #fef3c7;
+  --pending-border: rgba(251, 191, 36, 0.45);
+  --pending-accent: #fbbf24;
+  --payment-note: #ffe699;
+  --payment-warning: #7c5a1d;
+  --share-viber: #7360f2;
+  --share-email: #d97706;
+
+  /* Class schedule and staff attendance */
+  --schedule-panel: #181b16;
+  --schedule-raised: #20231d;
+  --schedule-field: #12150f;
+  --schedule-border: #2b3027;
+  --schedule-muted: #92988b;
+  --schedule-placeholder: #777e70;
+  --schedule-text: #f2f4ed;
+  --schedule-accent: #c5f36b;
+  --schedule-accent-ink: #15190f;
+  --schedule-accent-hover: #d6ff87;
+  --schedule-accent-soft: #c5f36b15;
+  --schedule-accent-glow: #c5f36b80;
+  --schedule-accent-border: #657d3d;
+  --schedule-success-bg: #242d1b;
+  --schedule-error: #ffb6b6;
+  --schedule-error-bg: #3a1d1d;
+  --schedule-error-border: #713333;
+  --attendance-late: #f0b65c;
+  --attendance-absent: #f08080;
+  --attendance-cancelled-bg: rgba(220, 70, 70, 0.12);
+  --attendance-unknown: #aaa;
+  --attendance-unknown-bg: rgba(150, 150, 150, 0.12);
+
+  /* Class booking */
+  --booking-panel: #171717;
+  --booking-field: #202020;
+  --booking-border: #333;
+  --booking-control-border: #444;
+  --booking-muted: #999;
+  --booking-cancelled: #e66a6a;
+
+  /* Member check-in and visit history */
+  --checkin-accent: #b7ed55;
+  --checkin-accent-ink: #10130b;
+  --checkin-accent-hover: #c8f47b;
+  --checkin-accent-soft: rgba(183, 237, 85, 0.08);
+  --checkin-heading: #f5f5f5;
+  --checkin-text: #f2f2f2;
+  --checkin-name: #eee;
+  --checkin-value: #e7e9e3;
+  --checkin-label: #92978a;
+  --checkin-muted: #898d83;
+  --checkin-caption: #92958e;
+  --checkin-hint: #747870;
+  --checkin-empty: #81857b;
+  --checkin-panel: #141514;
+  --checkin-border: #30332e;
+  --checkin-inset: #10120f;
+  --checkin-result: #1a1c18;
+  --checkin-field: #191c16;
+  --checkin-field-border: #3a3f33;
+  --checkin-focus: #9fca50;
+  --checkin-button: #252821;
+  --checkin-button-border: #41463a;
+  --checkin-button-hover: #303827;
+  --checkin-avatar: #d4edaa;
+  --checkin-avatar-bg: #29321e;
+  --checkin-avatar-border: #465433;
+  --checkin-active: #c5ed8a;
+  --checkin-active-bg: #26331a;
+  --checkin-active-border: #465c2d;
+  --checkin-inactive-bg: #302020;
+  --checkin-error: #e4aaaa;
+  --checkin-error-border: #604040;
+  --checkin-selected: #d5f4a4;
+  --checkin-selected-bg: #252d1b;
+  --checkin-selected-border: #819d4d;
+  --checkin-selected-divider: #46513a;
+  --checkin-divider: #2d3328;
+  --checkin-scrollbar: #555b4c;
+  --history-muted: #858a7e;
+  --history-border: #30342c;
+
+  /* Sign-in and member site */
+  --auth-bg: #111211;
+  --member-black: #10110f;
+  --member-surface: var(--surface-olive);
+  --member-line: #35392f;
+  --member-text: #f4f5ed;
+  --member-muted: #b7b9af;
+  --member-transparent: #10110f00;
+  --member-shade: #10110fa6;
+  --member-fade: #10110f16;
+  --member-offer-divider: #4c651f;
+  --member-display: Impact, "Arial Narrow", "Segoe UI", sans-serif;
+
+  /* Typography */
+  --font-sans: Inter, "Segoe UI", sans-serif;
+  --font-mono: monospace;
+  --font-size-3xs: 9px;
+  --font-size-2xs: 10px;
+  --font-size-xs: 11px;
+  --font-size-sm: 12px;
+  --font-size-md: 13px;
+  --font-size-base: 14px;
+  --font-size-lg: 15px;
+  --font-size-xl: 16px;
+  --font-size-2xl: 18px;
+  --font-size-3xl: 20px;
+  --font-size-4xl: 24px;
+  --font-size-5xl: 28px;
+  --font-size-6xl: 32px;
+  --data-size-xs: 10.5px;
+  --data-size-sm: 11.5px;
+  --data-size-md: 12.5px;
+  --data-size-lg: 13.5px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-extrabold: 800;
+
+  /* Spacing in 2px steps */
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 10px;
+  --space-6: 12px;
+  --space-7: 14px;
+  --space-8: 16px;
+  --space-9: 18px;
+  --space-10: 20px;
+  --space-11: 22px;
+  --space-12: 24px;
+  --space-14: 28px;
+  --space-16: 32px;
+
+  /* Corners */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
   --radius: 16px;
+  --radius-pill: 999px;
+  --radius-circle: 50%;
+
+  /* Controls and overlays */
+  --focus-ring: 2px solid var(--accent);
+  --shadow-popover: 0 18px 48px #0008;
+  --shadow-share: 0 14px 32px rgba(0, 0, 0, 0.55);
+  --shadow-dialog: 0 30px 100px var(--overlay);
+  --duration-fast: 0.15s;
+  --duration-normal: 0.2s;
+  --sidebar-width: 244px;
+  --dashboard-header-height: 78px;
+
+  font-family: var(--font-sans);
+  color: var(--text);
+  background: var(--bg);
+  font-synthesis: none;
   color-scheme: dark;
 }

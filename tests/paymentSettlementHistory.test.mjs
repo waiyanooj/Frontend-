@@ -1,6 +1,11 @@
 import { test } from 'node:test';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createServer } from 'vite';
+import react from '@vitejs/plugin-react';
 import {
   fetchVerificationQueue,
+  isPaymentReviewView,
   reviewPayment,
   verifyPayments,
 } from '../src/features/payments/api/verificationApi.js';
@@ -10,6 +15,41 @@ import {
   getOutstandingBalance,
   normalizePaymentRecord,
 } from '../src/features/payments/api/paymentsApi.js';
+
+test('only Admin and Accountant can enter the OTM verification queue', () => {
+  const hash = '#/payments?view=verification';
+  assert.equal(isPaymentReviewView('accountant', false), true);
+  assert.equal(isPaymentReviewView('admin', false, '#/payments'), false);
+  assert.equal(isPaymentReviewView('admin', false, hash), true);
+  assert.equal(isPaymentReviewView('admin', true, hash), false);
+  assert.equal(isPaymentReviewView('receptionist', false, hash), false);
+  assert.equal(isPaymentReviewView('trainer', false, hash), false);
+});
+
+test('payment ledger exposes the review view for OTM reviewers only', async t => {
+  const server = await createServer({
+    configFile: false, plugins: [react()], appType: 'custom', logLevel: 'silent',
+    server: { middlewareMode: true, hmr: false },
+  });
+  t.after(() => server.close());
+  const { default: Payments } = await server.ssrLoadModule('/src/features/payments/pages/PaymentListPage.jsx');
+  const { AuthContext } = await server.ssrLoadModule('/src/features/auth/context/authContext.js');
+  const original = globalThis.location;
+  t.after(() => {
+    if (original === undefined) delete globalThis.location;
+    else globalThis.location = original;
+  });
+  function render(role, hash) {
+    globalThis.location = { hash };
+    return renderToStaticMarkup(React.createElement(AuthContext.Provider, { value: { user: { role } } },
+      React.createElement(Payments)));
+  }
+  const queue = '#/payments?view=verification';
+  assert.match(render('Admin', '#/payments'), /Review payments/);
+  assert.match(render('Admin', queue), /Payment review queue/);
+  assert.match(render('Accountant', '#/payments'), /Payment review queue/);
+  assert.doesNotMatch(render('Receptionist', queue), /Review payments|Payment review queue/);
+});
 
 test('a completed settlement leaves the original receipt values historical', () => {
   const original = normalizePaymentRecord({

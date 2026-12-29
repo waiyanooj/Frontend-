@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canManualSettleRow,
+  isPendingRegistration,
   getOutstandingBalance,
   normalizePaymentRecord,
 } from '../src/features/payments/api/paymentsApi.js';
@@ -14,6 +15,18 @@ const payment = {
   status: 'partial',
 };
 const settlement = { settled_from_payment_id: 41, amount: 2500, status: 'paid' };
+
+test('pending registrations include unpaid originals only until settlement issues the membership', () => {
+  const row = { ...payment, payment_type: 'registration', pending_registration_data: { full_name: 'Test Member' } };
+  for (const status of ['pending', 'partial']) {
+    assert.equal(isPendingRegistration({ ...row, status }), true);
+    assert.equal(canManualSettleRow(normalizePaymentRecord({ ...row, status })), true);
+  }
+  for (const fields of [{ status: 'failed' }, { member_id: 3 }, { payment_type: 'membership' },
+    { remaining_amount: '0.00' }, { settled_from_payment_id: 21 }]) {
+    assert.equal(isPendingRegistration({ ...row, ...fields }), false);
+  }
+});
 
 test('the server balance already includes linked settlements', () => {
   for (const row of [payment, normalizePaymentRecord(payment)]) {

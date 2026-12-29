@@ -62,10 +62,12 @@ async function parseResponse(response, responseType) {
 
 function createHttpError(status, payload) {
   const error = payload?.error;
+  const detail = error?.message ?? payload?.message ?? (typeof error === 'string' ? error : '');
   return new ApiHttpError({
     status,
-    code: error?.code || 'HTTP_ERROR',
-    message: error?.message || `Request failed with status ${status}.`,
+    code: error?.code || payload?.code || 'HTTP_ERROR',
+    message: status < 500 && typeof detail === 'string' && detail.trim()
+      ? detail : `Request failed with status ${status}.`,
     data: payload,
   });
 }
@@ -129,7 +131,7 @@ export function createApiClient({ baseUrl = API_BASE_URL, fetchImpl = globalThis
 
     let payload;
     try {
-      payload = await parseResponse(response, responseType);
+      payload = await parseResponse(response, response.ok ? responseType : 'json');
     } catch (error) {
       if (!response.ok) throw createHttpError(response.status);
       throw new ApiResponseParseError({ status: response.status, cause: error });

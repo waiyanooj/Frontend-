@@ -9,8 +9,14 @@ export const ELIGIBLE_USERS_QUERY_STALE_TIME = 0;
 const DEFAULT_LIST_LIMIT = STAFF_PAGE_LIMIT;
 const LOOKUP_LIMIT = ELIGIBLE_ACCOUNT_PAGE_LIMIT;
 
-function normalizedListQuery({ search = '', status = '', page = 1, limit = DEFAULT_LIST_LIMIT } = {}) {
-  return { search: String(search).trim(), status: String(status), page: Number(page) || 1, limit: Number(limit) || DEFAULT_LIST_LIMIT };
+function normalizedListQuery({ search = '', status = '', account = 'all', page = 1, limit = DEFAULT_LIST_LIMIT } = {}) {
+  return {
+    search: String(search).trim(),
+    status: String(status),
+    ...(account === 'all' ? {} : { account }),
+    page: Number(page) || 1,
+    limit: Number(limit) || DEFAULT_LIST_LIMIT,
+  };
 }
 
 export function staffListQueryKey(query) { return ['staff', 'list', normalizedListQuery(query)]; }

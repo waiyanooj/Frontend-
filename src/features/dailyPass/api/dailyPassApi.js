@@ -1,9 +1,9 @@
-﻿const STORAGE_KEY = 'ironpulse_daily_pass_records_v1';
+﻿import { validateCheckout } from '../../payments/api/checkout.js';
+import { isDailyPassPlanAvailable } from '../utils/dailyPassPlans.js';
 import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 import { buildDailyPassPlanPayload } from '../../../lib/planInput.js';
 
 const PLANS_STORAGE_KEY = 'ironpulse_daily_pass_plans_v1';
-export const SETTLE_TARGET_STORAGE_KEY = 'ironpulse_daily_pass_settle_target_v1';
 
 const MM_DIGIT_MAP = {
   '\u1040': '0',
@@ -140,7 +140,7 @@ export function calculatePassPricing({ plan, promo, joinedDate, today }) {
   if (promo && basePrice > 0) {
     if (benefitType === 'discount_percent' || benefitType === 'percent') {
       const pct = Number(promo.discount_percent ?? promo.discountValue ?? 0);
-      discountAmount = Math.round((basePrice * pct) / 100);
+      discountAmount = Math.round(basePrice * pct) / 100;
     } else {
       const amt = Number(promo.discount_amount ?? promo.discountValue ?? 0);
       discountAmount = amt;
@@ -148,7 +148,7 @@ export function calculatePassPricing({ plan, promo, joinedDate, today }) {
   }
 
   discountAmount = Math.max(0, Math.min(basePrice, discountAmount));
-  const finalAmount = Math.max(0, basePrice - discountAmount);
+  const finalAmount = Math.max(0, Math.round((basePrice - discountAmount) * 100) / 100);
   const duration = Math.max(1, Number(plan?.duration_days ?? plan?.durationDays ?? 1));
   const validUntilDate = addDaysISO(
     effectiveJoinedDate,
@@ -163,29 +163,6 @@ export function calculatePassPricing({ plan, promo, joinedDate, today }) {
     validUntilDate,
     bonusDays,
   };
-}
-
-function readRawRecords() {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return [];
-  }
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeRawRecords(list) {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-  } catch {
-    // ignore storage errors
-  }
 }
 
 function normalizeDbDailyPassRecord(row, fallback = {}) {
@@ -261,6 +238,8 @@ function normalizeDbDailyPassRecord(row, fallback = {}) {
     dp.validUntilDate ||
     row?.valid_until_date ||
     row?.validUntilDate ||
+    pay?.guest_active_until ||
+    guest.activeUntil ||
     fallback.validUntilDate ||
     '';
   const receiptPrinted = Math.max(
@@ -275,6 +254,7 @@ function normalizeDbDailyPassRecord(row, fallback = {}) {
   return {
     ...fallback,
     ...dp,
+    ...pay,
     ...row,
     payment_id: pay?.payment_id ?? row?.payment_id ?? null,
     daily_pass_id: row?.daily_pass_id ?? dp.daily_pass_id ?? dp.id ?? null,
@@ -324,10 +304,6 @@ function normalizeDbDailyPassRecord(row, fallback = {}) {
   };
 }
 
-export function getRecords() {
-  return readRawRecords();
-}
-
 function readApiList(payload, keys) {
   let value = payload;
   for (let depth = 0; depth < 5; depth += 1) {
@@ -364,417 +340,42 @@ export async function fetchDailyPasses(params = {}) {
   if (!Array.isArray(list)) {
     throw new Error('Daily Pass records endpoint returned an unrecognized response.');
   }
-  const localRecords = readRawRecords();
-  const normalized = list.map((item) => {
-    const receiptNo =
-      item?.payment?.receipt_no ||
-      item?.receipt_no ||
-      item?.receiptNo ||
-      item?.passCode ||
-      '';
-    const fallback = localRecords.find(
-      (record) =>
-        String(record?.receipt_no || record?.passCode || '') ===
-        String(receiptNo)
-    );
-    return normalizeDbDailyPassRecord(item, fallback);
+  return list.map((item) => normalizeDbDailyPassRecord(item));
+}
+
+export async function createDailyPassSale(payload, request = authenticatedApiRequest) {
+  const { plan, paymentMethod = 'cash', fullName, phone, joinedDate, promo } = payload;
+  validateCheckout(paymentMethod);
+  if (!isDailyPassPlanAvailable(plan)) {
+    throw new Error('Select an active, announced daily pass.');
+  }
+  const amount = Number(payload.paidAmount);
+  if (!Number.isFinite(amount) || amount <= 0 || amount !== Number(payload.finalAmount)) {
+    throw new Error('Daily passes must be paid in full.');
+  }
+  const isMobile = paymentMethod === 'mobile_banking';
+  const response = await request('post', '/payments/daily-pass/checkout', {
+    json: {
+      guest_name: fullName.trim(),
+      guest_phone: phone.trim(),
+      plan_id: plan.daily_pass_id ?? plan.plan_id ?? plan.id,
+      pass_name: plan.name || plan.tier,
+      visit_date: joinedDate,
+      promo_code: promo?.code || null,
+      paid_amount: amount,
+      payment_method: paymentMethod,
+      mobile_provider: isMobile ? payload.mobileProvider : null,
+      reference_id: isMobile ? payload.referenceId?.trim() || null : null,
+      payment_proof_url: isMobile ? payload.slipImagePreview || null : null,
+      status: 'paid',
+    },
+    csrf: true,
   });
-  if (normalized.length > 0) {
-    writeRawRecords(normalized);
+  const result = response?.data ?? response;
+  const payment = result?.payment;
+  if (!payment?.payment_id || !payment.receipt_no || payment.status !== 'paid' ||
+      payment.payment_type !== 'daily' || Number(payment.remaining_amount) !== 0) {
+    throw new Error('Sale was not confirmed. Check Payments before retrying.');
   }
-  return normalized;
-}
-
-export function setPendingSettleTarget(target) {
-  if (typeof window === 'undefined' || !window.sessionStorage) return;
-  try {
-    if (!target) {
-      window.sessionStorage.removeItem(SETTLE_TARGET_STORAGE_KEY);
-      return;
-    }
-    window.sessionStorage.setItem(
-      SETTLE_TARGET_STORAGE_KEY,
-      JSON.stringify(target)
-    );
-  } catch {
-    // ignore storage errors
-  }
-}
-
-export function getPendingSettleTarget() {
-  if (typeof window === 'undefined' || !window.sessionStorage) return null;
-  try {
-    const raw = window.sessionStorage.getItem(SETTLE_TARGET_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-export function clearPendingSettleTarget() {
-  setPendingSettleTarget(null);
-}
-
-export function lookupGuest({ fullName = '', phone = '' } = {}) {
-  const cleanPhone = String(phone || '').trim();
-  const cleanName = String(fullName || '').trim().toLowerCase();
-  const records = readRawRecords();
-
-  if (cleanName.length < 2 || cleanPhone.length < 6) {
-    return {
-      found: false,
-      visitCount: 0,
-      guestId: null,
-      fullName,
-      phone,
-    };
-  }
-
-  const matches = records.filter((r) => {
-    const rowPhone = String(r.phone || r.guest_phone || '').trim();
-    const rowName = String(r.fullName || r.guest_name || '').trim().toLowerCase();
-    return rowPhone === cleanPhone && rowName === cleanName;
-  });
-
-  const latest = matches[0] || null;
-
-  return {
-    found: matches.length > 0,
-    visitCount: matches.length,
-    guestId: matches.length > 0 && latest?.guest_id ? latest.guest_id : null,
-    fullName: latest?.fullName || fullName,
-    phone: latest?.phone || phone,
-  };
-}
-
-function getNextReceiptSeq(records) {
-  let maxSeq = 201;
-  for (const row of records) {
-    const rawNo = String(row.receipt_no || row.passCode || '');
-    const match = rawNo.match(/(\d+)$/);
-    if (match) {
-      const n = Number(match[1]);
-      if (!Number.isNaN(n) && n >= maxSeq) {
-        maxSeq = n + 1;
-      }
-    }
-  }
-  return Math.max(maxSeq, records.length + 202);
-}
-
-function getNextGuestSeq(records) {
-  let maxGuest = 12;
-  for (const row of records) {
-    const gId = String(row.guest_id || '');
-    const match = gId.match(/(\d+)$/);
-    if (match) {
-      const n = Number(match[1]);
-      if (!Number.isNaN(n) && n > maxGuest) {
-        maxGuest = n;
-      }
-    }
-  }
-  return maxGuest + 1;
-}
-
-function buildLocalSaleRecord(existing, payload) {
-  const {
-    fullName,
-    phone,
-    plan,
-    joinedDate,
-    validUntilDate,
-    bonusDays = 0,
-    promo = null,
-    basePrice = 0,
-    discountAmount = 0,
-    finalAmount = 0,
-    paidAmount = null,
-    paymentMethod = 'cash',
-    mobileProvider = '',
-    paymentStatus = 'paid',
-    referenceId = '',
-    slipImageName = '',
-    slipImagePreview = '',
-    stripeReference = '',
-  } = payload;
-
-  const seq = getNextReceiptSeq(existing);
-  const receiptNo = `RCP-DP-${seq}`;
-  const passCode = receiptNo;
-  const nowIso = new Date().toISOString();
-  const effectiveDate = joinedDate || getTodayISO();
-  const lookup = lookupGuest({ fullName, phone });
-  const resolvedGuestId =
-    lookup.found && lookup.guestId
-      ? lookup.guestId
-      : `GUEST-${String(getNextGuestSeq(existing)).padStart(2, '0')}`;
-
-  const netFinal = Math.max(0, Number(finalAmount ?? 0));
-  const resolvedPaid = Math.min(
-    netFinal,
-    Math.max(0, Number(paidAmount ?? netFinal))
-  );
-  const remainingAmount = Math.max(0, netFinal - resolvedPaid);
-  const derivedStatus = remainingAmount > 0 ? 'partial' : paymentStatus || 'paid';
-
-  return {
-    receipt_no: receiptNo,
-    passCode,
-    daily_pass_id: `DP-${seq}`,
-    guest_id: resolvedGuestId,
-    guest_name: String(fullName || '').trim(),
-    fullName: String(fullName || '').trim(),
-    guest_phone: String(phone || '').trim(),
-    phone: String(phone || '').trim(),
-    planId: plan?.plan_id ?? plan?.id ?? '',
-    planName: plan?.name || 'Daily Pass',
-    pass_name: plan?.name || 'Daily Pass',
-    item_name_snapshot: plan?.name || 'Daily Pass',
-    joinedDate: effectiveDate,
-    visit_date: effectiveDate,
-    pass_date: effectiveDate,
-    validUntilDate: validUntilDate || effectiveDate,
-    valid_until_date: validUntilDate || effectiveDate,
-    bonusDays: Number(bonusDays || 0),
-    bonus_days: Number(bonusDays || 0),
-    promo_code_snapshot: promo?.code || null,
-    base_amount_snapshot: Number(basePrice ?? netFinal),
-    discount_amount_snapshot: Number(discountAmount ?? 0),
-    paid_amount_snapshot: resolvedPaid,
-    remaining_amount: remainingAmount,
-    amount: resolvedPaid,
-    payment_method: paymentMethod || 'cash',
-    mobile_provider:
-      paymentMethod === 'mobile_banking' ? mobileProvider || 'KPay' : '',
-    reference_id:
-      paymentMethod === 'mobile_banking' ? String(referenceId || '').trim() : '',
-    slip_image_name:
-      paymentMethod === 'mobile_banking' ? slipImageName || '' : '',
-    slip_image_preview:
-      paymentMethod === 'mobile_banking' ? slipImagePreview || '' : '',
-    stripe_reference:
-      paymentMethod === 'card' ? String(stripeReference || '').trim() : '',
-    receipt_printed: 0,
-    print_count: 0,
-    paid_at: nowIso,
-    createdAt: nowIso,
-    status: derivedStatus,
-    payment_history:
-      resolvedPaid > 0
-        ? [
-            {
-              date: effectiveDate,
-              paidAt: nowIso,
-              amount: resolvedPaid,
-              paymentMethod: paymentMethod || 'cash',
-              mobileProvider:
-                paymentMethod === 'mobile_banking'
-                  ? mobileProvider || 'KPay'
-                  : '',
-              referenceId: String(referenceId || '').trim(),
-              note: 'Initial payment',
-            },
-          ]
-        : [],
-  };
-}
-
-export async function createDailyPassSale(payload) {
-  const existing = readRawRecords();
-  const fallbackRecord = buildLocalSaleRecord(existing, payload);
-
-  const apiPayload = {
-    // The payments endpoint creates a Payment row as part of checkout, so it
-    // requires the receipt and payment classification alongside the pass data.
-    receipt_no: fallbackRecord.receipt_no,
-    receiptNo: fallbackRecord.receipt_no,
-    payment_type: 'daily',
-    paymentType: 'daily',
-    fullName: fallbackRecord.fullName,
-    full_name: fallbackRecord.fullName,
-    guest_name: fallbackRecord.fullName,
-    guestPhone: fallbackRecord.phone,
-    phone: fallbackRecord.phone,
-    guest_phone: fallbackRecord.phone,
-    plan_id: payload.plan?.plan_id ?? payload.plan?.id ?? null,
-    pass_name: fallbackRecord.planName,
-    visit_date: fallbackRecord.visit_date,
-    valid_until_date: fallbackRecord.valid_until_date,
-    bonus_days: fallbackRecord.bonus_days,
-    promo_code: payload.promo?.code || null,
-    base_amount: fallbackRecord.base_amount_snapshot,
-    paid_amount: fallbackRecord.paid_amount_snapshot,
-    payment_method: fallbackRecord.payment_method,
-    paymentMethod: fallbackRecord.payment_method,
-    mobile_provider: fallbackRecord.mobile_provider || null,
-    reference_id: fallbackRecord.reference_id || null,
-    payment_proof_url: fallbackRecord.slip_image_preview || null,
-    stripe_payment_intent_id: fallbackRecord.stripe_reference || null,
-    status: fallbackRecord.status,
-  };
-
-  const response = await apiRequest('/payments/daily-pass/checkout', {
-    method: 'POST',
-    body: JSON.stringify(apiPayload),
-  });
-  const created = response?.data || response;
-  const finalRecord = normalizeDbDailyPassRecord(created, fallbackRecord);
-
-  const nextList = [finalRecord, ...existing];
-  writeRawRecords(nextList);
-  return finalRecord;
-}
-
-export async function settleDailyPassBalance({
-  receiptNo = '',
-  dailyPassId = '',
-  topUpAmount = 0,
-  paymentMethod = 'cash',
-  mobileProvider = '',
-  referenceId = '',
-  paidDate = '',
-}) {
-  const targetReceipt = String(receiptNo || '').trim();
-  const targetPassId = String(dailyPassId || '').trim();
-  const rawTopUp = Number(
-    toEnglishDigits(String(topUpAmount ?? 0)).replace(/[^0-9.]/g, '')
-  );
-
-  if (!targetReceipt && !targetPassId) return null;
-  if (Number.isNaN(rawTopUp) || rawTopUp <= 0) return null;
-
-  const currentList = readRawRecords();
-  let updatedRecord = null;
-  const nowIso = new Date().toISOString();
-  const effectivePayDate = paidDate || getTodayISO();
-
-  const nextList = currentList.map((row) => {
-    const rCode = String(row.receipt_no || row.passCode || '').trim();
-    const pId = String(row.daily_pass_id || row.id || '').trim();
-    const isMatch =
-      (targetReceipt && rCode === targetReceipt) ||
-      (targetPassId && pId === targetPassId);
-
-    if (!isMatch) return row;
-
-    const baseAmt = Number(
-      row.base_amount_snapshot ??
-        (Number(row.paid_amount_snapshot ?? row.amount ?? 0) +
-          Number(row.discount_amount_snapshot ?? 0))
-    );
-    const discountAmt = Number(row.discount_amount_snapshot ?? 0);
-    const netPayable = Math.max(0, baseAmt - discountAmt);
-
-    const prevPaid = Number(row.paid_amount_snapshot ?? row.amount ?? 0);
-    const currentRemaining =
-      row.remaining_amount != null
-        ? Math.max(0, Number(row.remaining_amount))
-        : Math.max(0, netPayable - prevPaid);
-
-    const appliedTopUp = Math.min(currentRemaining, rawTopUp);
-    const nextPaidTotal = Math.min(netPayable, prevPaid + appliedTopUp);
-    const nextRemaining = Math.max(0, netPayable - nextPaidTotal);
-    const nextStatus = nextRemaining === 0 ? 'paid' : 'partial';
-
-    const prevHistory = Array.isArray(row.payment_history)
-      ? row.payment_history
-      : [];
-
-    updatedRecord = {
-      ...row,
-      paid_amount_snapshot: nextPaidTotal,
-      amount: nextPaidTotal,
-      remaining_amount: nextRemaining,
-      status: nextStatus,
-      payment_method: paymentMethod || row.payment_method || 'cash',
-      mobile_provider:
-        paymentMethod === 'mobile_banking'
-          ? mobileProvider || row.mobile_provider || 'KPay'
-          : row.mobile_provider || '',
-      reference_id:
-        paymentMethod === 'mobile_banking'
-          ? String(referenceId || '').trim() || row.reference_id || ''
-          : row.reference_id || '',
-      last_topup_at: nowIso,
-      payment_history: [
-        ...prevHistory,
-        {
-          date: effectivePayDate,
-          paidAt: nowIso,
-          amount: appliedTopUp,
-          paymentMethod: paymentMethod || row.payment_method || 'cash',
-          mobileProvider:
-            paymentMethod === 'mobile_banking' ? mobileProvider || 'KPay' : '',
-          referenceId: String(referenceId || '').trim(),
-          remainingAfter: nextRemaining,
-          note:
-            nextRemaining === 0
-              ? 'Final balance settled'
-              : 'Partial balance top-up',
-        },
-      ],
-    };
-
-    return updatedRecord;
-  });
-
-  if (updatedRecord) {
-    try {
-      const res = await apiRequest('/payments/settle', {
-        method: 'POST',
-        body: JSON.stringify({
-          receipt_no: updatedRecord.receipt_no || targetReceipt || null,
-          daily_pass_id: updatedRecord.daily_pass_id || targetPassId || null,
-          settle_amount: rawTopUp,
-          amount: rawTopUp,
-          payment_method: paymentMethod || 'cash',
-          mobile_provider:
-            paymentMethod === 'mobile_banking' ? mobileProvider || 'KPay' : null,
-          reference_id: String(referenceId || '').trim() || null,
-        }),
-      });
-      if (res?.data || res?.payment) {
-        updatedRecord = normalizeDbDailyPassRecord(res?.data || res, updatedRecord);
-      }
-    } catch {
-      // Keep local updated record if backend settle endpoint is offline
-    }
-
-    const finalList = nextList.map((item) =>
-      String(item.receipt_no || item.passCode) ===
-      String(updatedRecord.receipt_no || updatedRecord.passCode)
-        ? updatedRecord
-        : item
-    );
-    writeRawRecords(finalList);
-  }
-
-  return updatedRecord;
-}
-
-export function recordSlipPrint(receiptNo) {
-  if (!receiptNo) return null;
-
-  const currentList = readRawRecords();
-  let updatedRecord = null;
-
-  const nextList = currentList.map((row) => {
-    const code = row.receipt_no || row.passCode;
-    if (code !== receiptNo) return row;
-
-    const nextCount = Number(row.print_count || 0) + 1;
-    updatedRecord = {
-      ...row,
-      receipt_printed: 1,
-      print_count: nextCount,
-    };
-    return updatedRecord;
-  });
-
-  if (updatedRecord) {
-    writeRawRecords(nextList);
-  }
-
-  return updatedRecord;
+  return normalizeDbDailyPassRecord(result, { fullName, phone, joinedDate });
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useData } from '../../../lib/useData';
+import { loadAllMembers } from '../../members/api/membersApi';
 import { useAuth } from '../../auth/hooks/useAuth';
 import money from '../../../utils/formatCurrency';
 import Icon from '../../../components/ui/Icon';
@@ -7,6 +7,7 @@ import Modal from '../../../components/ui/Modal';
 import {
   PAYMENT_METHODS,
   canManualSettleRow,
+  isPendingRegistration,
   getOutstandingBalance,
   isStripeAutoRow,
   normalizePaymentRecord,
@@ -15,10 +16,7 @@ import {
 import PaymentCategoryTable from '../components/PaymentCategoryTable';
 import PaymentReceiptModal from '../../../components/common/PaymentReceiptModal';
 import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
-import { fetchVerificationQueue, reviewPayment, verifyPayments } from '../api/verificationApi.js';
-import {
-  recordSlipPrint as recordDailyPassSlipPrint,
-} from '../../dailyPass/api/dailyPassApi';
+import { fetchVerificationQueue, isPaymentReviewView, reviewPayment, verifyPayments } from '../api/verificationApi.js';
 import '../../dailyPass/pages/DailyPass.css';
 import './PaymentListPage.css';
 
@@ -39,19 +37,6 @@ function getPaymentRowKey(row) {
   return String(row?.payment_id ?? row?.id ?? row?.receipt_no ?? '');
 }
 
-function parsePendingReg(raw) {
-  if (!raw) return null;
-  if (typeof raw === 'object') return raw;
-  if (typeof raw === 'string') {
-    try {
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' ? parsed : null;
-    } catch {
-      return null;
-    }
-  }
-  return null;
-}
 
 function readApiList(payload, keys) {
   let value = payload;
@@ -200,14 +185,13 @@ function readPaymentPreset() {
   }
 }
 
-export default function PaymentListPage({ onNavigate }) {
-  const { save } = useData();
+export default function PaymentListPage({ onNavigate, pendingRegistrations = false }) {
   const { user } = useAuth();
   const today = useMemo(() => getTodayISO(), []);
   const currentMonth = useMemo(() => getCurrentMonthISO(), []);
   const userRole = String(user?.role || '').trim().toLowerCase();
   const isAdmin = userRole === 'admin';
-  const isAccountant = userRole === 'accountant';
+  const reviewView = isPaymentReviewView(userRole, pendingRegistrations, globalThis.location?.hash);
 
   const [apiPayments, setApiPayments] = useState(null);
   const [apiDailyPasses, setApiDailyPasses] = useState(null);
@@ -216,11 +200,13 @@ export default function PaymentListPage({ onNavigate }) {
   const [loadingSync, setLoadingSync] = useState(true);
   const [syncError, setSyncError] = useState('');
 
-  const rawPayments = useMemo(() => apiPayments ?? [], [apiPayments]);
+  const rawPayments = useMemo(() => pendingRegistrations
+    ? (apiPayments ?? []).filter(isPendingRegistration)
+    : apiPayments ?? [], [apiPayments, pendingRegistrations]);
   const members = useMemo(() => apiMembers ?? [], [apiMembers]);
 
   const [preset] = useState(readPaymentPreset);
-  const [activeTab, setActiveTab] = useState(preset.tab);
+  const [activeTab, setActiveTab] = useState(pendingRegistrations ? 'membership' : preset.tab);
   const [reviewScope, setReviewScope] = useState(preset.query ? 'all' : 'needs_review');
   const [billingFilter, setBillingFilter] = useState('ALL');
   const [selectedDate, setSelectedDate] = useState('');
@@ -229,7 +215,7 @@ export default function PaymentListPage({ onNavigate }) {
   const [methodFilter, setMethodFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [verificationFilter, setVerificationFilter] = useState('All');
-  const [query, setQuery] = useState(preset.query);
+  const [query, setQuery] = useState(pendingRegistrations ? '' : preset.query);
   const [selected, setSelected] = useState(null);
   const [notice, setNotice] = useState('');
   const [printedOverrides, setPrintedOverrides] = useState({});
@@ -238,13 +224,25 @@ export default function PaymentListPage({ onNavigate }) {
 
   const syncPaymentsFromBackend = useCallback((signal) => {
     const request = (method, path) => authenticatedApiRequest(method, path, { signal });
+    if (pendingRegistrations) {
+      return request('get', '/payments?payment_type=registration').then((response) => {
+        if (signal?.aborted) return;
+        if (!Array.isArray(response?.data)) throw new Error('Invalid registration payments response.');
+        setApiPayments(response.data);
+        setSyncError('');
+      }).catch(error => {
+        if (!signal?.aborted) setSyncError(error.message);
+      }).finally(() => {
+        if (!signal?.aborted) setLoadingSync(false);
+      });
+    }
     const endpoints = [
       ['Payments', request('get', '/payments'), ['payments']],
-      isAccountant
+      reviewView
         ? ['Review queue', fetchVerificationQueue(request), ['payments']]
         : ['Daily Pass payments', request('get', '/payments?payment_type=daily'),
           ['payments', 'dailyPasses', 'daily_passes', 'records']],
-      ['Members', request('get', '/members'), ['members']],
+      ['Members', loadAllMembers({ signal }), ['members']],
       ['Subscriptions', request('get', '/subscriptions'), ['subscriptions']],
     ];
     return Promise.allSettled(endpoints.map(([, promise]) => promise)).then((results) => {
@@ -263,7 +261,7 @@ export default function PaymentListPage({ onNavigate }) {
         }
         return list;
       });
-      if (isAccountant && supplementalRows) {
+      if (reviewView && supplementalRows) {
         const ledger = new Map((payments || []).map((row) => [getPaymentRowKey(row), row]));
         for (const row of supplementalRows) {
           const key = getPaymentRowKey(row);
@@ -273,13 +271,13 @@ export default function PaymentListPage({ onNavigate }) {
       } else if (payments) {
         setApiPayments(payments);
       }
-      if (!isAccountant && supplementalRows) setApiDailyPasses(supplementalRows);
+      if (!reviewView && supplementalRows) setApiDailyPasses(supplementalRows);
       if (members) setApiMembers(members);
       if (subscriptions) setApiSubscriptions(subscriptions);
       setSyncError(errors.join(' \u00b7 '));
       setLoadingSync(false);
     });
-  }, [isAccountant]);
+  }, [reviewView, pendingRegistrations]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -297,7 +295,7 @@ export default function PaymentListPage({ onNavigate }) {
     methodFilter !== 'All' ||
     statusFilter !== 'All' ||
     verificationFilter !== 'All' ||
-    (isAccountant && reviewScope !== 'needs_review');
+    (reviewView && reviewScope !== 'needs_review');
 
   useEffect(() => {
     try {
@@ -453,7 +451,7 @@ export default function PaymentListPage({ onNavigate }) {
 
   const matchesAccountantScope = useCallback(
     (item) => {
-      if (!isAccountant) return true;
+      if (!reviewView) return true;
       const vStatus = String(item.verification_status || 'pending').toLowerCase();
       if (reviewScope === 'needs_review') {
         return vStatus === 'pending' || vStatus === 'flagged';
@@ -463,7 +461,7 @@ export default function PaymentListPage({ onNavigate }) {
       }
       return true;
     },
-    [isAccountant, reviewScope]
+    [reviewView, reviewScope]
   );
 
   const tabPayments = useMemo(() => {
@@ -475,7 +473,7 @@ export default function PaymentListPage({ onNavigate }) {
       const paymentTypeMatches =
         item.payment_type === activeTab ||
         (activeTab === 'membership' &&
-          (isAdmin || isAccountant) &&
+          (isAdmin || reviewView) &&
           item.payment_type === 'registration');
       if (!paymentTypeMatches) return false;
 
@@ -501,14 +499,14 @@ export default function PaymentListPage({ onNavigate }) {
         }
       }
 
-      if (!isAccountant && activeTab === 'membership' && billingFilter !== 'ALL') {
+      if (!reviewView && activeTab === 'membership' && billingFilter !== 'ALL') {
         if (item.billing_mode !== billingFilter) return false;
       }
       if (methodFilter !== 'All' && item.payment_method !== methodFilter) {
         return false;
       }
       if (
-        !isAccountant &&
+        !reviewView &&
         statusFilter !== 'All' &&
         item.status !== statusFilter.toLowerCase()
       ) {
@@ -536,7 +534,7 @@ export default function PaymentListPage({ onNavigate }) {
         item.stripe_payment_intent_id,
         item.paid_date,
         item.status,
-        ...(isAdmin || isAccountant
+        ...(isAdmin || reviewView
           ? [
               item.created_by_name,
               item.created_by_role,
@@ -565,7 +563,7 @@ export default function PaymentListPage({ onNavigate }) {
     verificationFilter,
     query,
     isAdmin,
-    isAccountant,
+    reviewView,
   ]);
 
   const tabCounts = useMemo(() => {
@@ -587,7 +585,7 @@ export default function PaymentListPage({ onNavigate }) {
       membership: dateFiltered.filter(
         (p) =>
           p.payment_type === 'membership' ||
-          ((isAdmin || isAccountant) && p.payment_type === 'registration')
+          ((isAdmin || reviewView) && p.payment_type === 'registration')
       ).length,
       daily: dateFiltered.filter((p) => p.payment_type === 'daily').length,
       class: dateFiltered.filter((p) => p.payment_type === 'class').length,
@@ -599,11 +597,11 @@ export default function PaymentListPage({ onNavigate }) {
     selectedDate,
     monthFilter,
     isAdmin,
-    isAccountant,
+    reviewView,
   ]);
 
   async function submitVerificationAction(paymentId, action, note) {
-    if (!isAccountant || verificationBusy || loadingSync) return;
+    if (!reviewView || verificationBusy || loadingSync) return;
     setVerificationBusy(true);
     setNotice('');
     try {
@@ -623,7 +621,7 @@ export default function PaymentListPage({ onNavigate }) {
   }
 
   async function bulkVerifySelected() {
-    if (!isAccountant || !selectedVerificationIds.length || verificationBusy) return;
+    if (!reviewView || !selectedVerificationIds.length || verificationBusy) return;
     setVerificationBusy(true);
     setNotice('');
     try {
@@ -681,7 +679,7 @@ export default function PaymentListPage({ onNavigate }) {
   }
 
   function handleSettleRemaining(row) {
-    if (isAccountant || isAdmin) return;
+    if (!isAdmin && userRole !== 'receptionist') return;
     if (isStripeAutoRow(row) || row.billing_mode === 'auto_recurring') {
       setNotice(
         'Stripe / Card / Auto-Recurring payments ကို manual Settle လုပ်လို့ မရပါ။'
@@ -697,108 +695,14 @@ export default function PaymentListPage({ onNavigate }) {
         Number(row.net_payable || 0) - Number(row.paid_amount || 0)
       );
     if (effectiveDue <= 0) return;
-    const rowMember =
-      members.find((member) => {
-        const memberIds = [member.member_id, member.id, member.member_code]
-          .filter((value) => value != null && value !== '')
-          .map(String);
-        return (
-          (row.member_id != null &&
-            memberIds.includes(String(row.member_id))) ||
-          (row.member_code && memberIds.includes(String(row.member_code))) ||
-          (row.payer_code && memberIds.includes(String(row.payer_code))) ||
-          ((row.payer_phone || row.member_phone || row.phone) &&
-            String(member.phone || '').replace(/\D/g, '') ===
-              String(row.payer_phone || row.member_phone || row.phone).replace(
-                /\D/g,
-                ''
-              ))
-        );
-      }) || null;
-    const pendingReg =
-      parsePendingReg(row.pending_registration) ||
-      parsePendingReg(row.pendingRegistration) ||
-      parsePendingReg(row.pending_registration_data) ||
-      null;
     try {
-      if (typeof window !== 'undefined' && window.sessionStorage) {
-        window.sessionStorage.setItem(
-          'member_register_settle',
-          JSON.stringify({
-            payment_id: row.payment_id ?? row.id ?? '',
-            id: row.id ?? row.payment_id ?? '',
-            receipt_no: row.receipt_no || '',
-            payment_type: row.payment_type || 'membership',
-            member_id: row.member_id || '',
-            member_code:
-              row.member_code && row.member_code !== EM_DASH
-                ? row.member_code
-                : row.payer_code && row.payer_code !== EM_DASH
-                  ? row.payer_code
-                  : '',
-            subscription_id: row.subscription_id || '',
-            payer_name:
-              pendingReg?.full_name ||
-              rowMember?.full_name ||
-              rowMember?.name ||
-              (row.payer_name && row.payer_name !== EM_DASH
-                ? row.payer_name
-                : '') ||
-              (row.member_name && row.member_name !== EM_DASH
-                ? row.member_name
-                : '') ||
-              '',
-            payer_phone:
-              pendingReg?.phone ||
-              rowMember?.phone ||
-              (row.payer_phone && row.payer_phone !== EM_DASH
-                ? row.payer_phone
-                : '') ||
-              (row.member_phone && row.member_phone !== EM_DASH
-                ? row.member_phone
-                : '') ||
-              (row.phone && row.phone !== EM_DASH ? row.phone : '') ||
-              '',
-            payer_email:
-              pendingReg?.email || rowMember?.email || row.email || '',
-            item_name:
-              pendingReg?.plan_name_snapshot ||
-              row.item_name ||
-              row.planName ||
-              'Membership Plan',
-            plan_id: pendingReg?.plan_id || row.plan_id || '',
-            promotion_id: pendingReg?.promotion_id || row.promotion_id || '',
-            promo_code:
-              row.promo_code ||
-              row.promo_code_snapshot ||
-              pendingReg?.promo_code_snapshot ||
-              '',
-            start_date: pendingReg?.start_date || row.start_date || '',
-            end_date: pendingReg?.end_date || row.end_date || '',
-            final_price:
-              row.final_price ||
-              row.base_amount ||
-              pendingReg?.final_amount_snapshot ||
-              0,
-            register_fee:
-              row.register_fee || pendingReg?.registration_fee_snapshot || 0,
-            discount_amount:
-              row.discount_amount || pendingReg?.discount_amount_snapshot || 0,
-            registration_pending: Boolean(
-              row.registration_pending ||
-                row.registrationPending ||
-                pendingReg
-            ),
-            pending_registration: pendingReg,
-            pending_registration_data: pendingReg,
-            paid_amount: Number(row.paid_amount ?? row.amount ?? 0),
-            remaining_amount: effectiveDue,
-          })
-        );
-        window.sessionStorage.setItem('member_register_step', 'payment');
-      }
+      window.sessionStorage.setItem('member_register_settle', JSON.stringify({
+        payment_id: row.payment_id ?? row.id,
+        receipt_no: row.receipt_no,
+      }));
     } catch {
-      // Ignore storage errors
+      setNotice('Unable to open this payment. Please allow session storage and try again.');
+      return;
     }
     navigateToRoute('member-register', '#/member-register');
   }
@@ -896,20 +800,8 @@ export default function PaymentListPage({ onNavigate }) {
   }
 
   function handlePrintReceipt(item) {
-    let nextCount = (Number(item.print_count) || 0) + 1;
+    const nextCount = (Number(item.print_count) || 0) + 1;
     const pid = getPaymentRowKey(item);
-    const receiptKey = item.receipt_no || pid;
-    if (
-      item.payment_type === 'daily' &&
-      receiptKey &&
-      receiptKey !== EM_DASH
-    ) {
-      const localRecord = recordDailyPassSlipPrint(String(receiptKey));
-      if (localRecord) {
-        nextCount = Math.max(nextCount, Number(localRecord.print_count) || 0);
-      }
-    }
-
     const updatePrintedState = (printCount) => {
       const updated = {
         ...item,
@@ -928,13 +820,6 @@ export default function PaymentListPage({ onNavigate }) {
     };
 
     updatePrintedState(nextCount);
-    if (typeof save === 'function') {
-      save('payments', {
-        ...item,
-        receipt_printed: 1,
-        print_count: nextCount,
-      });
-    }
     setNotice(`Receipt ${item.receipt_no} slip printed (${nextCount}x).`);
   }
 
@@ -964,16 +849,18 @@ export default function PaymentListPage({ onNavigate }) {
     <section className="payp-page">
       <div className="page-heading">
         <div>
-          <h2>Payments</h2>
+          <h2>{pendingRegistrations ? 'Pending registrations' : 'Payments'}</h2>
           <p className="muted">
-            {isAccountant
+            {pendingRegistrations
+              ? 'Collect the outstanding balance to issue a membership.'
+              : reviewView
               ? reviewScope === 'needs_review'
-                ? 'Accountant review queue · Pending and flagged payments'
+                ? 'Payment review queue · Pending and flagged payments'
                 : reviewScope === 'verified'
                   ? `Verified payments · ${monthFilter || 'All months'} audit & reconciliation`
                   : `All payments ledger · ${monthFilter || 'All months'} reconciliation`
               : isAdmin
-                ? 'Read-only payment ledger · Verification audit'
+                ? 'Payment ledger · Verification audit'
                 : isPromoMode
                   ? `Promotion: ${promoFilter} (All Dates)`
                   : selectedDate === today
@@ -984,6 +871,11 @@ export default function PaymentListPage({ onNavigate }) {
             {loadingSync ? ' · Syncing…' : ''}
           </p>
         </div>
+        {isAdmin && !pendingRegistrations && (
+          <a className="button secondary" href={reviewView ? '#/payments' : '#/payments?view=verification'}>
+            {reviewView ? 'Payment ledger' : 'Review payments'}
+          </a>
+        )}
       </div>
 
       {syncError && (
@@ -992,7 +884,7 @@ export default function PaymentListPage({ onNavigate }) {
         </div>
       )}
 
-      <div className="payp-segmented-wrap">
+      {!pendingRegistrations && <div className="payp-segmented-wrap">
         <div
           className="payp-segmented"
           role="tablist"
@@ -1040,7 +932,7 @@ export default function PaymentListPage({ onNavigate }) {
             Class ({tabCounts.class})
           </button>
         </div>
-      </div>
+      </div>}
 
       {notice && (
         <div className="payp-notice" role="status">
@@ -1048,10 +940,10 @@ export default function PaymentListPage({ onNavigate }) {
         </div>
       )}
 
-      {isAccountant ? (
+      {reviewView ? (
         <div
           className="payp-filter-card payp-accountant-card"
-          aria-label="Accountant verification and filters"
+          aria-label="Payment verification and filters"
         >
           <div className="payp-review-toolbar payp-toolbar--embedded">
             <div className="payp-review-summary">
@@ -1062,7 +954,7 @@ export default function PaymentListPage({ onNavigate }) {
               </span>
             </div>
             <div className="payp-review-actions">
-              <div className="payp-segmented" role="group" aria-label="Accountant review scope">
+              <div className="payp-segmented" role="group" aria-label="Payment review scope">
                 <button
                   type="button"
                   className={`payp-seg-btn ${reviewScope === 'needs_review' ? 'is-active' : ''}`}
@@ -1313,9 +1205,9 @@ export default function PaymentListPage({ onNavigate }) {
         loading={loadingSync}
         loadError={syncError}
         allPayments={allPayments}
-        isAdmin={isAdmin || isAccountant}
+        isAdmin={isAdmin || reviewView}
         role={userRole}
-        isAccountant={isAccountant}
+        reviewView={reviewView}
         verificationBusy={verificationBusy || loadingSync}
         selectedVerificationIds={selectedVerificationIds}
         onToggleVerification={(id) =>
@@ -1362,8 +1254,8 @@ export default function PaymentListPage({ onNavigate }) {
         item={selected}
         allPayments={allPayments}
         onClose={() => setSelected(null)}
-        onPrint={isAccountant ? undefined : handlePrintReceipt}
-        hidePrintShare={isAccountant || isAdmin}
+        onPrint={reviewView ? undefined : handlePrintReceipt}
+        hidePrintShare={reviewView || isAdmin}
       />
 
       {proofPreviewRow && (() => {

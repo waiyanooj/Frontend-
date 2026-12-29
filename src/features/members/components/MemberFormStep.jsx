@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { PHOTO_HINT, PHOTO_TYPES } from '../api/memberPhoto';
 
 function normalizePhoneDigits(val = '') {
   return String(val).replace(/\D/g, '');
@@ -71,6 +72,7 @@ function formatPromoOptionLabel(promo) {
 
 export default function MemberFormStep({
   form,
+  photoUrl,
   errors = {},
   submitError = '',
   activePromos = [],
@@ -141,8 +143,8 @@ export default function MemberFormStep({
 
       <div className="mrf-photo-box">
         <div className="mrf-photo-preview">
-          {form?.image ? (
-            <img src={form.image} alt="Member preview" />
+          {photoUrl ? (
+            <img src={photoUrl} alt="Member preview" />
           ) : (
             <span>No Photo</span>
           )}
@@ -151,12 +153,12 @@ export default function MemberFormStep({
         <div className="mrf-photo-controls">
           <strong>Member Photo</strong>
           <small className="muted">
-            Choose an image file. Remove or replace anytime before saving.
+            {PHOTO_HINT} For a partial registration, add the photo after settlement.
           </small>
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept={PHOTO_TYPES}
             onChange={onImageFile}
             className="mrf-file-input"
           />
@@ -166,9 +168,9 @@ export default function MemberFormStep({
               className="button secondary"
               onClick={onReplaceImage}
             >
-              {form?.image ? 'Change Photo' : 'Upload Photo'}
+              {photoUrl ? 'Change Photo' : 'Upload Photo'}
             </button>
-            {form?.image && (
+            {photoUrl && (
               <button
                 type="button"
                 className="button secondary"

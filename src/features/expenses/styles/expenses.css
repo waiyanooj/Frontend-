@@ -12,15 +12,15 @@
 }
 
 .expense-field-error {
-  color: #ff8390;
-  font-size: 12px;
-  font-weight: 400;
+  color: var(--danger);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-regular);
 }
 
 .expense-month {
   flex-direction: row;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-5);
 }
 
 .expense-summary .expense-stats {
@@ -43,8 +43,8 @@
 .expense-filters label {
   flex-direction: row;
   align-items: center;
-  gap: 8px;
-  font-weight: 400;
+  gap: var(--space-4);
+  font-weight: var(--weight-regular);
   color: var(--muted);
 }
 
@@ -62,20 +62,20 @@
 .expense-amount {
   font-variant-numeric: tabular-nums;
   font-weight: 550;
-  color: #e3e4ea;
+  color: var(--data-label);
 }
 
 .expense-actions {
   display: flex;
-  gap: 4px;
+  gap: var(--space-2);
 }
 
 .expense-actions .danger {
-  color: #ff8390;
+  color: var(--danger);
 }
 
 .expense-actions .danger:hover {
-  color: #ffc0c7;
+  color: var(--danger-hover);
 }
 
 .expense-footer-total {
@@ -83,8 +83,8 @@
 }
 
 .expense-footer-total strong {
-  color: #e3e4ea;
-  font-weight: 600;
+  color: var(--data-label);
+  font-weight: var(--weight-semibold);
 }
 
 @media (max-width: 700px) {

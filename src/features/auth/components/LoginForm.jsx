@@ -3,6 +3,15 @@ import { useAuth } from '../hooks/useAuth';
 import { MEMBER_ROLE } from '../../../constants/roles';
 import { memberHome } from '../../member/memberRoutes';
 
+function signInErrorMessage(error, { restoring = false } = {}) {
+  if (error?.status === 403 && error.code === 'CSRF_REJECTED') {
+    return 'The server could not verify this site. Check the web address or contact your administrator.';
+  }
+  if (restoring) return 'Unable to restore your session. Please sign in again.';
+  if (error?.status === 401) return 'Invalid email or password.';
+  return 'Unable to sign in. Please try again.';
+}
+
 function FieldIcon({ name }) {
   const paths = {
     email: 'M3 5h18v14H3z M3 6l9 7 9-7',
@@ -40,7 +49,7 @@ export default function LoginForm({ submitting, setSubmitting }) {
       changeMemberPreview(false);
       location.hash = session.user.role === MEMBER_ROLE ? memberHome : '/dashboard';
     } catch (loginError) {
-      setError(loginError?.status === 401 ? 'Invalid email or password.' : 'Unable to sign in. Please try again.');
+      setError(signInErrorMessage(loginError));
     } finally {
       setPassword('');
       setSubmitting(false);
@@ -73,7 +82,7 @@ export default function LoginForm({ submitting, setSubmitting }) {
       </div>
       {(error || (recoverable && sessionError)) && (
         <p className="auth-message is-error" role="alert">
-          {error || 'Unable to restore your session. Please sign in again.'}
+          {error || signInErrorMessage(sessionError, { restoring: true })}
         </p>
       )}
       <button className="auth-submit" type="submit" disabled={submitting}>

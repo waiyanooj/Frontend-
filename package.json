@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:api": "npm --prefix ../otm-gym-backend run dev",
     "build": "vite build",
     "lint": "eslint .",
     "test": "node --test tests/*.test.mjs",

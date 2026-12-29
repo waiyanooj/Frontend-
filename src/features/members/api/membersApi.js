@@ -23,7 +23,7 @@ export function createMembersApi(client = httpClient) {
         limit: String(limit),
       });
 
-      if (query) params.set('search', query);
+      if (query) params.set('q', query);
 
       return withAccessToken(
         (accessToken, requestSignal) =>
@@ -34,48 +34,27 @@ export function createMembersApi(client = httpClient) {
         { signal }
       );
     },
-
-    async createMember(data, { withAccessToken, signal } = {}) {
-      return withAccessToken(
-        (accessToken, requestSignal) =>
-          client.post('/members', {
-            json: data,
-            accessToken,
-            csrf: true,
-            signal: requestSignal || signal,
-          }),
-        { signal }
-      );
-    },
-
-    async updateMember(id, data, { withAccessToken, signal } = {}) {
-      return withAccessToken(
-        (accessToken, requestSignal) =>
-          client.put(`/members/${encodeURIComponent(id)}`, {
-            json: data,
-            accessToken,
-            csrf: true,
-            signal: requestSignal || signal,
-          }),
-        { signal }
-      );
-    },
-
-    async deleteMember(id, { withAccessToken, signal } = {}) {
-      return withAccessToken(
-        (accessToken, requestSignal) =>
-          client.delete(`/members/${encodeURIComponent(id)}`, {
-            accessToken,
-            csrf: true,
-            signal: requestSignal || signal,
-          }),
-        { signal }
-      );
-    },
   };
 }
 
 export const membersApi = createMembersApi();
+
+export async function loadAllMembers({ withAccessToken, signal } = {}) {
+  const members = [];
+  for (let page = 1; ; page++) {
+    signal?.throwIfAborted();
+    const response = withAccessToken
+      ? await membersApi.searchMembers('', { withAccessToken, page, limit: 100, signal })
+      : await authenticatedApiRequest('get', '/members?page=' + page + '&limit=100', { signal });
+    const { data, total, limit } = response;
+    if (!Array.isArray(data) || !Number.isSafeInteger(total) || total < 0 ||
+        !Number.isSafeInteger(limit) || limit < 1 || response.page !== page) {
+      throw new Error('Invalid member directory response.');
+    }
+    members.push(...data);
+    if (!data.length || page * limit >= total) return members;
+  }
+}
 
 function readApiList(payload, keys) {
   let value = payload;
@@ -107,9 +86,8 @@ export async function loadMemberDirectory({ withAccessToken, signal }) {
   async function loadList([label, path, keys]) {
     try {
       let payload;
-      if (withAccessToken && path === '/members') {
-        payload = await membersApi.searchMembers('', { withAccessToken, limit: 100, signal });
-      } else if (withAccessToken) {
+      if (path === '/members') return await loadAllMembers({ withAccessToken, signal });
+      if (withAccessToken) {
         payload = await withAccessToken(
           (accessToken) => httpClient.get(path, { accessToken, signal }), { signal }
         );
@@ -118,19 +96,6 @@ export async function loadMemberDirectory({ withAccessToken, signal }) {
       }
       const rows = readApiList(payload, keys);
       if (!rows) throw new Error('Response did not contain a record list');
-      const totalPages = Number(payload?.pagination?.totalPages);
-      if (path === '/members' && withAccessToken && Number.isSafeInteger(totalPages) && totalPages > 1) {
-        // The directory filters across pages, but the members API returns one page at a time.
-        const all = [...rows];
-        for (let page = 2; page <= totalPages; page += 1) {
-          signal?.throwIfAborted();
-          const next = await membersApi.searchMembers('', { withAccessToken, page, limit: 100, signal });
-          const records = readApiList(next, keys);
-          if (!records?.length) break;
-          all.push(...records);
-        }
-        return all;
-      }
       return rows;
     } catch (error) {
       errors.push(label + ': ' + (error?.message || 'request failed'));
@@ -143,25 +108,18 @@ export async function loadMemberDirectory({ withAccessToken, signal }) {
 }
 
 export async function saveDirectoryMember(id, member, { withAccessToken, statusOnly }) {
-  if (withAccessToken && member.memberId != null) {
-    const changes = statusOnly
-      ? { status: member.status }
-      : {
-          fullName: member.full_name,
-          phone: member.phone,
-          email: member.email || null,
-          image: member.image || null,
-        };
-    await membersApi.updateMember(id, changes, { withAccessToken });
-  } else {
-    const path = '/members/' + encodeURIComponent(id) + (statusOnly ? '/status' : '');
-    const json = statusOnly ? { status: member.status, updated_by: member.updated_by } : member;
-    if (withAccessToken) {
-      await withAccessToken((accessToken) =>
-        httpClient.patch(path, { accessToken, csrf: true, json })
-      );
-    } else {
-      await authenticatedApiRequest('patch', path, { json, csrf: true });
-    }
+  const path = '/members/' + encodeURIComponent(id) + (statusOnly ? '/status' : '');
+  const json = statusOnly ? { status: member.status } : {
+    full_name: member.full_name,
+    phone: member.phone,
+    email: member.email || null,
+  };
+  const response = withAccessToken
+    ? await withAccessToken((accessToken, signal) =>
+      httpClient.patch(path, { accessToken, signal, csrf: true, json }))
+    : await authenticatedApiRequest('patch', path, { json, csrf: true });
+  if (String(response?.member?.member_id) !== String(id)) {
+    throw new Error('The server did not confirm the member update.');
   }
+  return response.member;
 }

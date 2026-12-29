@@ -1,35 +1,29 @@
 .staff-attendance-page {
-  --staff-green: #c5f36b;
-  --staff-panel: #181b16;
-  --staff-border: #2b3027;
-  --staff-muted: #92988b;
-  --staff-text: #f2f4ed;
-
   width: 100%;
   min-width: 0;
-  color: var(--staff-text);
+  color: var(--schedule-text);
   padding-bottom: 30px;
 }
 
 main.page-content:has(> .staff-attendance-page) {
   width: 100%;
   max-width: none;
-  padding: 28px;
+  padding: var(--space-14);
 }
 
 .staff-attendance-heading {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  gap: 20px;
+  gap: var(--space-10);
   margin-bottom: 27px;
 }
 
 .staff-attendance-eyebrow,
 .staff-section-label {
-  color: var(--staff-muted);
-  font-size: 10px;
-  font-weight: 800;
+  color: var(--schedule-muted);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--weight-extrabold);
   letter-spacing: 1.7px;
 }
 
@@ -37,16 +31,16 @@ main.page-content:has(> .staff-attendance-page) {
   display: flex;
   align-items: center;
   gap: 9px;
-  margin-bottom: 12px;
+  margin-bottom: var(--space-6);
 }
 
 .staff-attendance-eyebrow span,
 .staff-attendance-footer i {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
-  background: var(--staff-green);
-  box-shadow: 0 0 10px #c5f36b80;
+  border-radius: var(--radius-circle);
+  background: var(--schedule-accent);
+  box-shadow: 0 0 10px var(--schedule-accent-glow);
 }
 
 .staff-attendance-heading h1 {
@@ -58,43 +52,43 @@ main.page-content:has(> .staff-attendance-page) {
 }
 
 .staff-attendance-heading h1 span {
-  color: var(--staff-green);
+  color: var(--schedule-accent);
 }
 
 .staff-attendance-heading p {
-  margin: 10px 0 0;
-  color: var(--staff-muted);
-  font-size: 13px;
+  margin: var(--space-5) 0 0;
+  color: var(--schedule-muted);
+  font-size: var(--font-size-md);
 }
 
 .staff-add-button {
   min-height: 43px;
-  padding: 0 18px;
+  padding: 0 var(--space-9);
   border: 0;
-  border-radius: 8px;
-  background: var(--staff-green);
-  color: #15190f;
-  font-size: 12px;
-  font-weight: 800;
+  border-radius: var(--radius-md);
+  background: var(--schedule-accent);
+  color: var(--schedule-accent-ink);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-extrabold);
   cursor: pointer;
 }
 
 .staff-add-button:hover {
-  background: #d6ff87;
+  background: var(--schedule-accent-hover);
   transform: translateY(-1px);
 }
 
 .staff-view-notice {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-5);
   padding: 13px 16px;
-  margin-bottom: 20px;
+  margin-bottom: var(--space-10);
   border: 1px solid #485b31;
   border-radius: 9px;
-  background: #242d1b;
-  color: var(--staff-green);
-  font-size: 12px;
+  background: var(--schedule-success-bg);
+  color: var(--schedule-accent);
+  font-size: var(--font-size-sm);
 }
 
 .staff-view-notice span {
@@ -104,43 +98,43 @@ main.page-content:has(> .staff-attendance-page) {
 .staff-page-alert {
   padding: 13px 16px;
   margin-bottom: 17px;
-  border: 1px solid #713333;
-  border-radius: 8px;
-  background: #3a1d1d;
-  color: #ffb6b6;
-  font-size: 12px;
+  border: 1px solid var(--schedule-error-border);
+  border-radius: var(--radius-md);
+  background: var(--schedule-error-bg);
+  color: var(--schedule-error);
+  font-size: var(--font-size-sm);
 }
 
 .staff-page-alert button {
-  margin-left: 10px;
+  margin-left: var(--space-5);
   border: 0;
   background: transparent;
-  color: var(--staff-green);
+  color: var(--schedule-accent);
   cursor: pointer;
 }
 
 .staff-attendance-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 28px;
+  gap: var(--space-7);
+  margin-bottom: var(--space-14);
 }
 
 .staff-attendance-stat {
   min-width: 0;
   padding: 19px;
-  border: 1px solid var(--staff-border);
+  border: 1px solid var(--schedule-border);
   border-radius: 11px;
-  background: var(--staff-panel);
+  background: var(--schedule-panel);
 }
 
 .staff-stat-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  color: var(--staff-muted);
-  font-size: 12px;
+  gap: var(--space-4);
+  color: var(--schedule-muted);
+  font-size: var(--font-size-sm);
 }
 
 .staff-stat-icon {
@@ -148,15 +142,15 @@ main.page-content:has(> .staff-attendance-page) {
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 8px;
-  background: #c5f36b15;
-  color: var(--staff-green);
-  font-size: 16px;
+  border-radius: var(--radius-md);
+  background: var(--schedule-accent-soft);
+  color: var(--schedule-accent);
+  font-size: var(--font-size-xl);
 }
 
 .staff-stat-icon.warning {
   background: #f0b65c15;
-  color: #f0b65c;
+  color: var(--attendance-late);
 }
 
 .staff-attendance-stat strong {
@@ -169,49 +163,49 @@ main.page-content:has(> .staff-attendance-page) {
 .staff-attendance-stat small {
   display: block;
   margin-top: 7px;
-  color: var(--staff-muted);
-  font-size: 10px;
+  color: var(--schedule-muted);
+  font-size: var(--font-size-2xs);
 }
 
 .staff-attendance-panel {
   min-width: 0;
   overflow: hidden;
-  margin-bottom: 22px;
-  border: 1px solid var(--staff-border);
-  border-radius: 12px;
-  background: var(--staff-panel);
+  margin-bottom: var(--space-11);
+  border: 1px solid var(--schedule-border);
+  border-radius: var(--radius-xl);
+  background: var(--schedule-panel);
 }
 
 .staff-panel-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-8);
   padding: 21px 22px 15px;
 }
 
 .staff-panel-heading h2 {
   margin: 7px 0 5px;
-  font-size: 18px;
+  font-size: var(--font-size-2xl);
   letter-spacing: -0.4px;
 }
 
 .staff-panel-heading p {
   margin: 0;
-  color: var(--staff-muted);
-  font-size: 12px;
+  color: var(--schedule-muted);
+  font-size: var(--font-size-sm);
 }
 
 .staff-today-label {
-  color: var(--staff-green);
-  font-size: 12px;
-  font-weight: 700;
+  color: var(--schedule-accent);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-bold);
 }
 
 .staff-table-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-5);
   padding: 12px 22px;
 }
 
@@ -222,14 +216,14 @@ main.page-content:has(> .staff-attendance-page) {
   flex: 1;
   max-width: 330px;
   height: 39px;
-  padding: 0 12px;
-  border: 1px solid var(--staff-border);
-  border-radius: 8px;
-  background: #12150f;
+  padding: 0 var(--space-6);
+  border: 1px solid var(--schedule-border);
+  border-radius: var(--radius-md);
+  background: var(--schedule-field);
 }
 
 .staff-search-box > span {
-  color: var(--staff-muted);
+  color: var(--schedule-muted);
   font-size: 22px;
 }
 
@@ -239,38 +233,38 @@ main.page-content:has(> .staff-attendance-page) {
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--staff-text);
-  font-size: 11px;
+  color: var(--schedule-text);
+  font-size: var(--font-size-xs);
 }
 
 .staff-search-box input::placeholder {
-  color: #777e70;
+  color: var(--schedule-placeholder);
 }
 
 .staff-date-filter {
   height: 39px;
-  padding: 0 10px;
-  border: 1px solid var(--staff-border);
-  border-radius: 8px;
-  background: #12150f;
-  color: var(--staff-text);
+  padding: 0 var(--space-5);
+  border: 1px solid var(--schedule-border);
+  border-radius: var(--radius-md);
+  background: var(--schedule-field);
+  color: var(--schedule-text);
   color-scheme: dark;
-  font-size: 11px;
+  font-size: var(--font-size-xs);
 }
 
 .staff-refresh-button {
   height: 39px;
   padding: 0 13px;
-  border: 1px solid var(--staff-border);
-  border-radius: 8px;
-  background: #20231d;
-  color: var(--staff-green);
-  font-size: 11px;
+  border: 1px solid var(--schedule-border);
+  border-radius: var(--radius-md);
+  background: var(--schedule-raised);
+  color: var(--schedule-accent);
+  font-size: var(--font-size-xs);
   cursor: pointer;
 }
 
 .staff-refresh-button:hover {
-  border-color: var(--staff-green);
+  border-color: var(--schedule-accent);
 }
 
 .staff-refresh-button:disabled {
@@ -293,14 +287,14 @@ main.page-content:has(> .staff-attendance-page) {
 .staff-attendance-table td {
   padding: 14px 17px;
   text-align: left;
-  border-bottom: 1px solid var(--staff-border);
-  font-size: 12px;
+  border-bottom: 1px solid var(--schedule-border);
+  font-size: var(--font-size-sm);
 }
 
 .staff-attendance-table th {
-  background: #20231d;
-  color: var(--staff-muted);
-  font-size: 10px;
+  background: var(--schedule-raised);
+  color: var(--schedule-muted);
+  font-size: var(--font-size-2xs);
   font-weight: 750;
   letter-spacing: 0.7px;
   text-transform: uppercase;
@@ -316,15 +310,15 @@ main.page-content:has(> .staff-attendance-page) {
 
 .staff-attendance-table td strong {
   display: block;
-  color: var(--staff-text);
-  font-weight: 700;
+  color: var(--schedule-text);
+  font-weight: var(--weight-bold);
 }
 
 .staff-id-label {
   display: block;
-  margin-top: 4px;
-  color: var(--staff-muted);
-  font-size: 10px;
+  margin-top: var(--space-2);
+  color: var(--schedule-muted);
+  font-size: var(--font-size-2xs);
 }
 
 .staff-attendance-status {
@@ -332,8 +326,8 @@ main.page-content:has(> .staff-attendance-page) {
   align-items: center;
   padding: 5px 9px;
   border-radius: 20px;
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--font-size-2xs);
+  font-weight: var(--weight-bold);
   text-transform: capitalize;
   white-space: nowrap;
 }
@@ -350,7 +344,7 @@ main.page-content:has(> .staff-attendance-page) {
 }
 
 .staff-attendance-status-absent {
-  color: #f08080;
+  color: var(--attendance-absent);
   background: #8b28281f;
 }
 
@@ -362,18 +356,18 @@ main.page-content:has(> .staff-attendance-page) {
 .staff-action-button {
   padding: 7px 12px;
   border: 0;
-  border-radius: 6px;
-  background: var(--staff-green);
-  color: #15190f;
-  font-size: 10px;
-  font-weight: 800;
+  border-radius: var(--radius-sm);
+  background: var(--schedule-accent);
+  color: var(--schedule-accent-ink);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--weight-extrabold);
   cursor: pointer;
 }
 
 .staff-action-button.secondary {
-  border: 1px solid #657d3d;
+  border: 1px solid var(--schedule-accent-border);
   background: #27311f;
-  color: var(--staff-green);
+  color: var(--schedule-accent);
 }
 
 .staff-action-button:disabled {
@@ -382,18 +376,18 @@ main.page-content:has(> .staff-attendance-page) {
 }
 
 .staff-completed-label {
-  color: var(--staff-green);
-  font-size: 10px;
-  font-weight: 700;
+  color: var(--schedule-accent);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--weight-bold);
 }
 
 .staff-delete-button {
   padding: 6px 10px;
   border: 1px solid #704040;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: #3a2020;
   color: #f19b9b;
-  font-size: 10px;
+  font-size: var(--font-size-2xs);
   cursor: pointer;
 }
 
@@ -403,34 +397,34 @@ main.page-content:has(> .staff-attendance-page) {
 
 .staff-empty-state {
   padding: 35px 15px;
-  color: var(--staff-muted);
+  color: var(--schedule-muted);
   text-align: center;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 .staff-pagination {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-6);
   padding: 15px 20px;
-  color: var(--staff-muted);
-  font-size: 11px;
+  color: var(--schedule-muted);
+  font-size: var(--font-size-xs);
 }
 
 .staff-pagination > div {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-5);
 }
 
 .staff-pagination button {
   padding: 7px 11px;
-  border: 1px solid var(--staff-border);
-  border-radius: 6px;
-  background: #20231d;
-  color: var(--staff-text);
-  font-size: 10px;
+  border: 1px solid var(--schedule-border);
+  border-radius: var(--radius-sm);
+  background: var(--schedule-raised);
+  color: var(--schedule-text);
+  font-size: var(--font-size-2xs);
   cursor: pointer;
 }
 
@@ -440,24 +434,24 @@ main.page-content:has(> .staff-attendance-page) {
 }
 
 .staff-pagination > div > span {
-  color: var(--staff-green);
+  color: var(--schedule-accent);
 }
 
 .staff-attendance-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-6);
   padding: 14px 2px;
-  color: var(--staff-muted);
-  font-size: 10px;
+  color: var(--schedule-muted);
+  font-size: var(--font-size-2xs);
 }
 
 .staff-attendance-footer > span:first-child {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-weight: 800;
+  gap: var(--space-4);
+  font-weight: var(--weight-extrabold);
   letter-spacing: 1px;
 }
 
@@ -490,12 +484,12 @@ main.page-content:has(> .staff-attendance-page) {
   .staff-panel-heading {
     align-items: flex-start;
     flex-direction: column;
-    padding: 18px;
+    padding: var(--space-9);
   }
 
   .staff-table-toolbar {
     flex-wrap: wrap;
-    padding: 12px;
+    padding: var(--space-6);
   }
 
   .staff-search-box {
@@ -520,7 +514,7 @@ main.page-content:has(> .staff-attendance-page) {
 
 @container workspace (max-width: 420px) {
   .staff-attendance-summary {
-    gap: 8px;
+    gap: var(--space-4);
   }
 
   .staff-attendance-stat {
@@ -528,6 +522,6 @@ main.page-content:has(> .staff-attendance-page) {
   }
 
   .staff-attendance-stat strong {
-    font-size: 24px;
+    font-size: var(--font-size-4xl);
   }
 }

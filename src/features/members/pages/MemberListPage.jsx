@@ -1,6 +1,9 @@
 import EmptyState from '../../../components/common/EmptyState';
 import { useEffect, useMemo, useState } from 'react';
-import { useData } from '../../../lib/useData';
+import { useQueryClient } from '@tanstack/react-query';
+import { canAccess, canUpdate } from '../../../config/permissions';
+import MemberAvatar from '../components/MemberAvatar';
+import { finishPhotoChange } from '../api/memberPhoto';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { loadMemberDirectory, saveDirectoryMember } from '../api/membersApi';
 import ExportButton from '../../../components/common/ExportButton';
@@ -13,7 +16,6 @@ import MemberCardModal from '../components/MemberCardModal';
 import {
   toEnglishDigits,
   normalizePhoneSearch,
-  getInitials,
   formatJoinedDate,
   getTodayIso,
   getDaysRemaining,
@@ -21,7 +23,6 @@ import {
 import './MemberListPage.css';
 
 const PAGE_SIZE = 8;
-const ALLOWED_ROLES = ['admin', 'receptionist'];
 function getMemberId(m) {
   return m?.member_id ?? m?.memberId ?? m?.id ?? '';
 }
@@ -35,13 +36,13 @@ function getPlanId(p) {
 }
 
 export default function MemberListPage({ onNavigate }) {
-  const { save } = useData();
+  const queryClient = useQueryClient();
   const { user, withAccessToken } = useAuth();
 
   const roleLower = String(user?.role || '').toLowerCase();
   const isAdmin = roleLower === 'admin';
-  const isReceptionist = roleLower === 'receptionist';
-  const hasAccess = ALLOWED_ROLES.includes(roleLower);
+  const hasAccess = canAccess(user?.role, 'members');
+  const canEdit = canUpdate(user?.role, 'members');
 
   const [members, setApiMembers] = useState([]);
   const [subscriptions, setApiSubscriptions] = useState([]);
@@ -435,27 +436,27 @@ export default function MemberListPage({ onNavigate }) {
     onNavigate(filterKey ? 'payments?q=' + encodeURIComponent(filterKey) : 'payments');
   }
 
-  async function saveMemberChange(member, statusOnly = false) {
+  async function saveMemberChange(member, statusOnly = false, file) {
+    if (!canEdit) throw new Error('You cannot edit members.');
     const id = getMemberId(member);
     if (!id) throw new Error('Member ID is required.');
-    await saveDirectoryMember(id, member, { withAccessToken, statusOnly });
+    const saved = await saveDirectoryMember(id, member, { withAccessToken, statusOnly });
+    const { photoWarning, ...photo } = await finishPhotoChange(id, file);
+    const updated = { ...member, ...saved, ...photo };
     setApiMembers((prev) => prev.map((row) =>
-      String(getMemberId(row)) === String(id) ? { ...row, ...member } : row
+      String(getMemberId(row)) === String(id) ? { ...row, ...updated } : row
     ));
-    if (!withAccessToken) save('members', member);
-    if (getMemberId(selectedMember) === id) setSelectedMember(member);
-    if (getMemberId(historyMember) === id) setHistoryMember(member);
+    if (getMemberId(selectedMember) === id) setSelectedMember(updated);
+    if (getMemberId(historyMember) === id) setHistoryMember(updated);
+    void queryClient.invalidateQueries({ queryKey: ['member-profile'] });
+    return photoWarning;
   }
 
-  async function handleSaveEditedMember(updated) {
+  async function handleSaveEditedMember(updated, file) {
     setActionNotice('');
-    try {
-      await saveMemberChange(updated);
-      setEditingMember(null);
-      setActionNotice('Updated ' + (updated.member_code || updated.full_name) + ' successfully.');
-    } catch (error) {
-      setActionNotice(error.message || 'Could not update member.');
-    }
+    const warning = await saveMemberChange(updated, false, file);
+    setEditingMember(null);
+    setActionNotice('Updated ' + (updated.member_code || updated.full_name) + '. ' + (warning || ''));
   }
 
   async function applyMemberStatusUpdate(member, nextStatus, actorLabel) {
@@ -502,7 +503,7 @@ export default function MemberListPage({ onNavigate }) {
         <div className="panel mlp-restricted">
           <h2>Access Restricted</h2>
           <p className="muted">
-            Members list is available only for Admin and Receptionist roles.
+            This account cannot view members.
           </p>
         </div>
       </section>
@@ -542,7 +543,7 @@ export default function MemberListPage({ onNavigate }) {
               id, member_code, full_name, phone, email, status,
             }))}
           />
-          {(isAdmin || isReceptionist) && (
+          {canEdit && (
             <button
               type="button"
               className="button primary"
@@ -642,17 +643,7 @@ export default function MemberListPage({ onNavigate }) {
 
                     <td className="strong-cell mlp-col-member">
                       <span className="person">
-                        {row.image ? (
-                          <img
-                            src={row.image}
-                            alt={row.full_name}
-                            className="mlp-photo-thumb"
-                          />
-                        ) : (
-                          <span className="avatar">
-                            {getInitials(row.full_name)}
-                          </span>
-                        )}
+                        <MemberAvatar member={row} className="mlp-photo-thumb" />
                         <span className="mlp-member-stack">
                           <strong>
                             {/^[1-9]\d*$/.test(getMemberId(row)) ? (
@@ -749,7 +740,7 @@ export default function MemberListPage({ onNavigate }) {
                       <div className="mlp-status-stack">
                         <Badge>{row.status || 'active'}</Badge>
                         <div className="mlp-status-actions">
-                          {!isBlocked && (
+                          {canEdit && !isBlocked && (
                             <button
                               type="button"
                               role="switch"
@@ -796,13 +787,13 @@ export default function MemberListPage({ onNavigate }) {
 
                     <td className="mlp-col-actions">
                       <div className="mlp-actions-inline">
-                        <button
+                        {canEdit && <button
                           type="button"
                           className="text-button"
                           onClick={() => setEditingMember(row)}
                         >
                           Edit
-                        </button>
+                        </button>}
 
                         <button
                           type="button"
@@ -877,7 +868,6 @@ export default function MemberListPage({ onNavigate }) {
       <MemberEditModal
         key={getMemberId(editingMember) || editingMember?.member_code || 'edit-modal'}
         member={editingMember}
-        userRole={user?.role}
         onClose={() => setEditingMember(null)}
         onSaveMember={handleSaveEditedMember}
       />

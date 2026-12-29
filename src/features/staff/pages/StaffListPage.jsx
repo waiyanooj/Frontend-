@@ -67,9 +67,11 @@ export default function StaffListPage() {
     denied,
     search,
     status,
+    account,
     page,
     setSearch,
     setStatus,
+    setAccount,
     setPage,
     retry,
   } = useStaffList({ withAccessToken });
@@ -114,7 +116,7 @@ export default function StaffListPage() {
         </div>
       )}
       <section className="panel">
-        <div className="table-toolbar">
+        <div className="table-toolbar" style={{ flexWrap: 'wrap' }}>
           <div className="search-box">
             <Icon name="search" size={18} />
             <input
@@ -132,6 +134,15 @@ export default function StaffListPage() {
             <option value="">All statuses</option>
             <option value="Active">Active</option>
             <option value="Inactive">Inactive</option>
+          </select>
+          <select
+            aria-label="Filter staff by login account"
+            value={account}
+            onChange={(event) => setAccount(event.target.value)}
+          >
+            <option value="all">All staff</option>
+            <option value="linked">With a login</option>
+            <option value="unlinked">Without a login</option>
           </select>
           <span className="muted">
             {loading ? 'Loading…' : fetching ? 'Refreshing…' : `${pagination.total} records`}
@@ -172,8 +183,8 @@ export default function StaffListPage() {
               <Icon name="members" size={32} />
               <h3>No staff found</h3>
               <p>
-                {search || status
-                  ? 'Try another search or status filter.'
+                {search || status || account !== 'all'
+                  ? 'Try another search or change the status or login filter.'
                   : 'Staff records will appear here once they are available.'}
               </p>
             </div>

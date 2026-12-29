@@ -6,6 +6,14 @@ export const API_ASSIGNABLE_ROLE_NAMES = new Set([
   "Trainer",
   "Accountant",
 ]);
+export const STAFF_POSITIONS = Object.freeze([
+  "Receptionist",
+  "Trainer",
+  "Head trainer",
+  "Yoga coach",
+  "Accountant",
+  "Manager",
+]);
 export const STAFF_FULL_NAME_MAX_LENGTH = 150;
 export const STAFF_POSITION_MAX_LENGTH = 100;
 export const STAFF_EMAIL_MAX_LENGTH = 254;

@@ -11,19 +11,13 @@ import './DailyPass.css';
 
 const {
   calculatePassPricing,
-  clearPendingSettleTarget,
   createDailyPassSale,
   fetchDailyPassPromotions,
   formatMMK,
-  getPendingSettleTarget,
   getTodayISO,
   isValidMyanmarPhone,
-  lookupGuest,
-  recordSlipPrint,
-  settleDailyPassBalance,
 } = dailyPassApi;
 
-const PENDING_STRIPE_KEY = 'ironpulse_pending_daily_pass_stripe_v1';
 function getPlanId(plan) {
   return plan?.plan_id ?? plan?.id ?? '';
 }
@@ -65,131 +59,6 @@ function getInitials(name) {
     .slice(0, 2)
     .map((p) => p[0].toUpperCase())
     .join('');
-}
-
-function normalizeSaleRecord(raw, fallback = {}) {
-  if (!raw) return null;
-  const source = raw.data || raw.sale || raw;
-  const dp = source.dailyPass || source.daily_pass || {};
-  const pay = source.payment || {};
-
-  const paidAmount = Number(
-    pay.paid_amount_snapshot ??
-      source.paid_amount_snapshot ??
-      pay.amount ??
-      source.paidAmount ??
-      source.amount ??
-      fallback.paidAmount ??
-      0
-  );
-  const discountAmount = Number(
-    pay.discount_amount_snapshot ??
-      dp.discount_amount ??
-      source.discount_amount_snapshot ??
-      source.discountAmount ??
-      fallback.discountAmount ??
-      0
-  );
-  const baseAmount = Number(
-    pay.base_amount_snapshot ??
-      dp.base_price ??
-      source.base_amount_snapshot ??
-      source.basePrice ??
-      fallback.basePrice ??
-      paidAmount + discountAmount
-  );
-  const netPayable = Math.max(0, baseAmount - discountAmount);
-  const remainingAmount =
-    pay.remaining_amount != null
-      ? Number(pay.remaining_amount)
-      : dp.remaining_amount != null
-        ? Number(dp.remaining_amount)
-        : source.remaining_amount != null
-          ? Number(source.remaining_amount)
-          : Math.max(0, netPayable - paidAmount);
-
-  const status =
-    pay.status ||
-    source.status ||
-    (remainingAmount > 0 ? 'partial' : 'paid');
-
-  return {
-    ...fallback,
-    ...dp,
-    ...pay,
-    ...source,
-    payment_id: pay.payment_id ?? source.payment_id ?? fallback.payment_id ?? null,
-    daily_pass_id:
-      dp.daily_pass_id ?? source.daily_pass_id ?? fallback.daily_pass_id ?? null,
-    receipt_no:
-      pay.receipt_no ||
-      source.receipt_no ||
-      fallback.receipt_no ||
-      `DP-${Date.now()}`,
-    fullName:
-      dp.guest_name ||
-      source.guest_name ||
-      source.fullName ||
-      fallback.fullName ||
-      '',
-    phone:
-      dp.guest_phone ||
-      source.guest_phone ||
-      source.phone ||
-      fallback.phone ||
-      '',
-    planName:
-      dp.pass_name ||
-      pay.item_name_snapshot ||
-      source.planName ||
-      fallback.planName ||
-      'Daily Pass',
-    item_name_snapshot:
-      pay.item_name_snapshot ||
-      dp.pass_name ||
-      source.item_name_snapshot ||
-      source.planName ||
-      fallback.planName ||
-      'Daily Pass',
-    pass_date:
-      dp.visit_date ||
-      source.pass_date ||
-      source.joinedDate ||
-      fallback.joinedDate ||
-      '',
-    paid_date:
-      pay.paid_at ||
-      pay.created_at ||
-      source.paid_at ||
-      source.createdAt ||
-      fallback.paidDate ||
-      '',
-    promo_code:
-      pay.promo_code_snapshot ??
-      source.promo_code ??
-      source.promoCode ??
-      fallback.promoCode ??
-      null,
-    mobile_provider:
-      pay.mobile_provider ??
-      dp.mobile_provider ??
-      source.mobile_provider ??
-      fallback.mobile_provider ??
-      null,
-    base_amount: baseAmount,
-    discount_amount: discountAmount,
-    paid_amount: paidAmount,
-    remaining_amount: remainingAmount,
-    receipt_printed: Math.max(
-      Number(pay.receipt_printed ?? dp.receipt_printed ?? source.receipt_printed) || 0,
-      Number(fallback.receipt_printed) || 0
-    ),
-    print_count: Math.max(
-      Number(pay.print_count ?? dp.print_count ?? source.print_count) || 0,
-      Number(fallback.print_count) || 0
-    ),
-    status,
-  };
 }
 
 function toReceiptModalItem(sale) {
@@ -251,7 +120,6 @@ function buildDailyReceiptShareText(item) {
     `Pass: ${item.item_name}${item.pass_date ? ` (${item.pass_date})` : ''}`,
     `Method: ${methodLabel}`,
     item.reference_id ? `Ref No: ${item.reference_id}` : null,
-    item.stripe_reference ? `Stripe Ref: ${item.stripe_reference}` : null,
     `Base Amount: ${formatMMK(item.base_amount)}`,
   ];
   if (item.discount_amount > 0) {
@@ -266,110 +134,30 @@ function buildDailyReceiptShareText(item) {
   return lines.filter(Boolean).join('\n');
 }
 
-function readStripeReturnParams() {
-  if (typeof window === 'undefined') {
-    return { stripeState: '', sessionId: '' };
-  }
-
-  const searchParams = new URLSearchParams(window.location.search || '');
-  let stripeState = searchParams.get('stripe') || '';
-  let sessionId = searchParams.get('session_id') || '';
-
-  const hash = window.location.hash || '';
-  const qIndex = hash.indexOf('?');
-  if (qIndex !== -1) {
-    const hashParams = new URLSearchParams(hash.slice(qIndex + 1));
-    if (!stripeState) stripeState = hashParams.get('stripe') || '';
-    if (!sessionId) sessionId = hashParams.get('session_id') || '';
-  }
-
-  return { stripeState, sessionId };
-}
-
-function clearStripeReturnParams() {
-  if (typeof window === 'undefined') return;
-  try {
-    const url = new URL(window.location.href);
-    url.searchParams.delete('stripe');
-    url.searchParams.delete('session_id');
-    if (url.hash.includes('?')) {
-      const [baseHash, rawQuery] = url.hash.split('?');
-      const hp = new URLSearchParams(rawQuery);
-      hp.delete('stripe');
-      hp.delete('session_id');
-      const nextQuery = hp.toString();
-      url.hash = nextQuery ? `${baseHash}?${nextQuery}` : baseHash;
-    }
-    window.history.replaceState(window.history.state, '', url.toString());
-  } catch {
-    // ignore URL cleanup errors
-  }
-}
-
-function readInitialCheckout() {
-  const pending = getPendingSettleTarget();
-  const remainingAmount = Number(pending?.remainingAmount ?? pending?.remaining_amount ?? 0);
-  const settlement = remainingAmount > 0 &&
-    (pending?.receiptNo || pending?.dailyPassId || pending?.daily_pass_id)
-    ? {
-        ...pending,
-        dailyPassId: pending.dailyPassId ?? pending.daily_pass_id ?? null,
-        remainingAmount,
-      }
-    : null;
-  const { stripeState } = readStripeReturnParams();
-  let draft = null;
-  if (stripeState) {
-    try {
-      draft = JSON.parse(sessionStorage.getItem(PENDING_STRIPE_KEY) || 'null');
-    } catch {
-      // A missing or unreadable draft cannot be restored.
-    }
-  }
-  const incomplete = stripeState && (stripeState !== 'success' || !draft);
-  const restored = incomplete ? draft : null;
-  const guest = restored || settlement;
-  return {
-    draft,
-    settlement,
-    planId: getPlanId(restored?.plan) || getPreselectedPlanId(),
-    fullName: guest?.fullName || guest?.guest_name || '',
-    phone: guest?.phone || guest?.guest_phone || '09',
-    joinedDate: restored?.joinedDate,
-    paymentMethod: restored ? 'card' : 'cash',
-    step: guest ? 4 : 1,
-    error: !incomplete ? '' : stripeState === 'failed'
-      ? 'Stripe payment failed (e.g. insufficient funds or card declined). No paid record was saved.'
-      : 'Stripe payment was not completed (cancelled or interrupted). No paid record was saved.',
-  };
-}
-
 export default function SellDailyPassPage({ onNavigate }) {
   const today = useMemo(() => getTodayISO(), []);
-  const [initial] = useState(readInitialCheckout);
+  const [initialPlanId] = useState(getPreselectedPlanId);
   const [plans, setPlans] = useState([]);
   const [plansLoading, setPlansLoading] = useState(true);
-  const [step, setStep] = useState(initial.step);
-  const [selectedPlanId, setSelectedPlanId] = useState(initial.planId);
-  const [joinedDate, setJoinedDate] = useState(initial.joinedDate || today);
+  const [step, setStep] = useState(1);
+  const [selectedPlanId, setSelectedPlanId] = useState(initialPlanId);
+  const [joinedDate, setJoinedDate] = useState(today);
 
   const [promotions, setPromotions] = useState([]);
   const [loadingPromos, setLoadingPromos] = useState(true);
   const [selectedPromoId, setSelectedPromoId] = useState('');
 
-  const [fullName, setFullName] = useState(initial.fullName);
-  const [phone, setPhone] = useState(initial.phone);
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('09');
 
-  const [settleTarget, setSettleTarget] = useState(initial.settlement);
-
-  const [paymentMethod, setPaymentMethod] = useState(initial.paymentMethod);
+  const [paymentMethod, setPaymentMethod] = useState('cash');
   const [mobileProvider, setMobileProvider] = useState('KPay');
   const [referenceId, setReferenceId] = useState('');
   const [slipImageName, setSlipImageName] = useState('');
   const [slipImagePreview, setSlipImagePreview] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [error, setError] = useState(initial.error);
+  const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [completedSale, setCompletedSale] = useState(null);
   const [showSlip, setShowSlip] = useState(false);
@@ -381,7 +169,7 @@ export default function SellDailyPassPage({ onNavigate }) {
         const res = await dailyPassApi.fetchDailyPassPlans();
         const list = Array.isArray(res) ? res : res?.data || res?.plans || [];
         const filtered = list.filter(isDailyPassPlanAvailable);
-        const requestedId = initial.planId;
+        const requestedId = initialPlanId;
         const preselected = filtered.find(plan => String(getPlanId(plan)) === String(requestedId));
         if (active) {
           setPlans(filtered);
@@ -407,7 +195,7 @@ export default function SellDailyPassPage({ onNavigate }) {
     return () => {
       active = false;
     };
-  }, [initial.planId]);
+  }, [initialPlanId]);
 
   useEffect(() => {
     let active = true;
@@ -431,41 +219,6 @@ export default function SellDailyPassPage({ onNavigate }) {
     };
   }, []);
 
-  useEffect(() => {
-    const { stripeState, sessionId } = readStripeReturnParams();
-    if (!stripeState) return;
-
-    const draft = initial.draft;
-    clearStripeReturnParams();
-
-    if (stripeState === 'success' && draft) {
-      createDailyPassSale({
-        ...draft,
-        paymentMethod: 'card',
-        paymentStatus: 'paid',
-        stripeReference: sessionId || draft.stripeReference || '',
-      }).then((created) => {
-        try {
-          sessionStorage.removeItem(PENDING_STRIPE_KEY);
-        } catch {
-          // Ignore unavailable storage.
-        }
-        setError('');
-        setCompletedSale(normalizeSaleRecord(created, draft));
-        setShowSlip(false);
-      }).catch((saleError) => {
-        setError(saleError?.message || 'Could not save this daily pass. Check Payments before retrying.');
-      });
-      return;
-    }
-
-    try {
-      sessionStorage.removeItem(PENDING_STRIPE_KEY);
-    } catch {
-      // Ignore unavailable storage.
-    }
-  }, [initial.draft]);
-
   const selectedPlan = useMemo(
     () =>
       plans.find((p) => String(getPlanId(p)) === String(selectedPlanId)) ||
@@ -482,7 +235,7 @@ export default function SellDailyPassPage({ onNavigate }) {
     [promotions, selectedPromoId]
   );
 
-  const basePricing = useMemo(
+  const pricing = useMemo(
     () =>
       calculatePassPricing({
         plan: selectedPlan,
@@ -492,24 +245,6 @@ export default function SellDailyPassPage({ onNavigate }) {
       }),
     [selectedPlan, selectedPromo, joinedDate, today]
   );
-
-  const pricing = useMemo(() => {
-    if (!settleTarget) {
-      return {
-        ...basePricing,
-        finalPrice: basePricing.finalAmount,
-      };
-    }
-    const dueAmt = Math.max(0, Number(settleTarget.remainingAmount || 0));
-    return {
-      ...basePricing,
-      basePrice: dueAmt,
-      discountAmount: 0,
-      finalAmount: dueAmt,
-      finalPrice: dueAmt,
-      effectiveJoinedDate: today,
-    };
-  }, [settleTarget, basePricing, today]);
 
   const effectivePaidAmount = Number(pricing.finalAmount ?? 0);
   const remainingBalance = 0;
@@ -532,17 +267,6 @@ export default function SellDailyPassPage({ onNavigate }) {
     ]
   );
 
-  const lookup = useMemo(
-    () =>
-      lookupGuest({
-        fullName,
-        phone,
-      }),
-    [fullName, phone]
-  );
-
-  const previousVisits = Number(lookup?.visitCount || 0);
-
   const modalItem = useMemo(
     () => (showSlip && completedSale ? toReceiptModalItem(completedSale) : null),
     [showSlip, completedSale]
@@ -557,17 +281,6 @@ export default function SellDailyPassPage({ onNavigate }) {
     } else if (name === 'mobile_provider') {
       setMobileProvider(value);
     }
-  }
-
-  function handleCancelSettleMode() {
-    clearPendingSettleTarget();
-    setSettleTarget(null);
-    setError('');
-    setNotice('');
-    setFullName('');
-    setPhone('09');
-    setReferenceId('');
-    setStep(1);
   }
 
   function handleStep1Next(e) {
@@ -628,83 +341,6 @@ export default function SellDailyPassPage({ onNavigate }) {
     setError('');
     setNotice('');
 
-    if (settleTarget) {
-      const maxDue = Math.max(0, Number(settleTarget.remainingAmount || 0));
-      const enteredTopUp = maxDue;
-
-      if (Number.isNaN(enteredTopUp) || enteredTopUp <= 0) {
-        setError('Please enter a valid payment amount greater than 0.');
-        return;
-      }
-      if (enteredTopUp > maxDue) {
-        setError(
-          `Payment amount cannot exceed remaining balance (${formatMMK(maxDue)}).`
-        );
-        return;
-      }
-      if (paymentMethod === 'mobile_banking') {
-        if (!mobileProvider) {
-          setError('Please select a mobile banking provider.');
-          return;
-        }
-        if (!referenceId.trim() && !slipImageName) {
-          setError(
-            'Please enter a slip/transaction reference no or attach a payment slip image.'
-          );
-          return;
-        }
-      }
-
-      setIsSubmitting(true);
-      try {
-        const updatedRaw = await settleDailyPassBalance({
-          receiptNo: settleTarget.receiptNo,
-          dailyPassId: settleTarget.dailyPassId,
-          daily_pass_id: settleTarget.dailyPassId,
-          topUpAmount: enteredTopUp,
-          settle_amount: enteredTopUp,
-          paymentMethod,
-          payment_method: paymentMethod,
-          mobileProvider,
-          mobile_provider: mobileProvider,
-          referenceId,
-          reference_id: referenceId,
-          slipImageName,
-          slipImagePreview,
-          paidDate: today,
-        });
-
-        clearPendingSettleTarget();
-        setSettleTarget(null);
-
-        const updated = normalizeSaleRecord(updatedRaw, {
-          fullName: settleTarget.fullName,
-          phone: settleTarget.phone,
-          planName: settleTarget.planName || 'Daily Pass',
-          paidAmount: enteredTopUp,
-          remaining_amount: Math.max(0, maxDue - enteredTopUp),
-          paidDate: today,
-        });
-
-        if (updated) {
-          setCompletedSale(updated);
-          setShowSlip(false);
-          setNotice(
-            `Updated ${updated.receipt_no}: Paid ${formatMMK(
-              updated.paid_amount ?? updated.paid_amount_snapshot ?? updated.amount
-            )}, Remaining ${formatMMK(updated.remaining_amount)}.`
-          );
-        } else {
-          setError('Could not update existing record. Please try again.');
-        }
-      } catch (err) {
-        setError(err?.message || 'Could not settle remaining balance.');
-      } finally {
-        setIsSubmitting(false);
-      }
-      return;
-    }
-
     const finalAmt = Number(pricing.finalAmount || 0);
     const enteredAmt = finalAmt;
 
@@ -734,114 +370,22 @@ export default function SellDailyPassPage({ onNavigate }) {
       }
     }
 
-    const paymentStatus = 'paid';
-    const nextRemaining = 0;
-    const planIdValue = getPlanId(selectedPlan);
-    const promoIdValue = getPromoId(selectedPromo);
-
-    const draftPayload = {
-      fullName: fullName.trim(),
-      guest_name: fullName.trim(),
-      phone: phone.trim(),
-      guest_phone: phone.trim(),
-      plan: selectedPlan,
-      plan_id: planIdValue || null,
-      planName: selectedPlan?.name || 'Daily Pass',
-      pass_name: selectedPlan?.name || 'Daily Pass',
-      joinedDate: pricing.effectiveJoinedDate,
-      visit_date: pricing.effectiveJoinedDate,
-      validUntilDate: pricing.validUntilDate,
-      bonusDays: pricing.bonusDays,
-      promo: selectedPromo,
-      promotion_id: promoIdValue || null,
-      promoCode: selectedPromo?.code || null,
-      basePrice: pricing.basePrice,
-      base_price: pricing.basePrice,
-      discountAmount: pricing.discountAmount,
-      discount_amount: pricing.discountAmount,
-      finalAmount: pricing.finalAmount,
-      final_price: pricing.finalAmount,
-      paidAmount: enteredAmt,
-      paid_amount: enteredAmt,
-      remaining_amount: nextRemaining,
-      paymentMethod,
-      payment_method: paymentMethod,
-      mobileProvider: paymentMethod === 'mobile_banking' ? mobileProvider : null,
-      mobile_provider: paymentMethod === 'mobile_banking' ? mobileProvider : null,
-      referenceId: referenceId.trim() || null,
-      reference_id: referenceId.trim() || null,
-      slipImageName,
-      slipImagePreview,
-    };
-
-    if (paymentMethod === 'card') {
-      setIsSubmitting(true);
-      try {
-        try {
-          sessionStorage.setItem(
-            PENDING_STRIPE_KEY,
-            JSON.stringify({ ...draftPayload, paymentMethod: 'card' })
-          );
-        } catch {
-          // ignore storage errors
-        }
-
-        const data = await authenticatedApiRequest('post', '/payments/stripe-checkout', {
-          json: {
-            amount: enteredAmt,
-            currency: 'mmk',
-            payment_type: 'daily',
-            guest_name: fullName.trim(),
-            phone: phone.trim(),
-            plan_name: selectedPlan?.name || 'Daily Pass',
-          },
-        });
-
-        if (data?.url) {
-          window.location.href = data.url;
-          return;
-        }
-
-        if (data?.paid === true || data?.status === 'paid') {
-          const createdRaw = await createDailyPassSale({
-            ...draftPayload,
-            paymentMethod: 'card',
-            paymentStatus: 'paid',
-            status: 'paid',
-            stripeReference: data.stripeReference || data.sessionId || '',
-          });
-          try {
-            sessionStorage.removeItem(PENDING_STRIPE_KEY);
-          } catch {
-            // ignore
-          }
-          setCompletedSale(normalizeSaleRecord(createdRaw, draftPayload));
-          setShowSlip(false);
-        } else {
-          setError(
-            `Stripe payment status: ${data?.status || 'failed'}. Payment was not completed, so data was not saved.`
-          );
-        }
-      } catch (error) {
-        setError(
-          error?.status
-            ? 'Stripe checkout failed or connection was interrupted. Data was NOT saved.'
-            : 'Internet/network error while connecting to Stripe. Data was NOT saved.'
-        );
-      } finally {
-        setIsSubmitting(false);
-      }
-      return;
-    }
-
     setIsSubmitting(true);
     try {
-      const createdRaw = await createDailyPassSale({
-        ...draftPayload,
-        paymentStatus,
-        status: paymentStatus,
+      const sale = await createDailyPassSale({
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        plan: selectedPlan,
+        joinedDate: pricing.effectiveJoinedDate,
+        promo: selectedPromo,
+        finalAmount: pricing.finalAmount,
+        paidAmount: enteredAmt,
+        paymentMethod,
+        mobileProvider,
+        referenceId,
+        slipImagePreview,
       });
-      setCompletedSale(normalizeSaleRecord(createdRaw, draftPayload));
+      setCompletedSale(sale);
       setShowSlip(false);
     } catch (err) {
       setError(err?.message || 'Failed to save daily pass sale.');
@@ -851,24 +395,9 @@ export default function SellDailyPassPage({ onNavigate }) {
   }
 
   function handlePrintSlip(item) {
-    const receiptNo = item?.receipt_no || completedSale?.receipt_no;
-    if (!receiptNo) return;
-
-    const updated = recordSlipPrint(receiptNo);
-    const nextCount = updated
-      ? Number(updated.print_count || 0)
-      : Number(completedSale?.print_count || 0) + 1;
-
-    setCompletedSale((prev) =>
-      prev
-        ? {
-            ...(updated || prev),
-            receipt_printed: 1,
-            print_count: nextCount,
-          }
-        : prev
-    );
-    setNotice(`Receipt ${receiptNo} print count: ${nextCount}`);
+    setCompletedSale((prev) => prev?.receipt_no === item.receipt_no
+      ? { ...prev, receipt_printed: 1, print_count: Number(prev.print_count || 0) + 1 }
+      : prev);
   }
 
   async function handleShareSlip(item) {
@@ -902,8 +431,6 @@ export default function SellDailyPassPage({ onNavigate }) {
   }
 
   function handleResetAfterSuccess() {
-    clearPendingSettleTarget();
-    setSettleTarget(null);
     setCompletedSale(null);
     setShowSlip(false);
     setNotice('');
@@ -928,30 +455,12 @@ export default function SellDailyPassPage({ onNavigate }) {
     <section className="dp-page">
       <div className="dp-page-top">
         <div>
-          <h1>
-            {settleTarget
-              ? `Settle Remaining · ${settleTarget.receiptNo}`
-              : 'Sell Daily Pass'}
-          </h1>
-          <p>
-            {settleTarget
-              ? `${settleTarget.fullName} (${settleTarget.phone}) · Due: ${formatMMK(settleTarget.remainingAmount)}`
-              : 'Daily pass plan · guest details · preview & payment'}
-          </p>
+          <h1>Sell Daily Pass</h1>
+          <p>Daily pass plan · guest details · preview &amp; payment</p>
         </div>
 
         <div className="heading-actions">
-          {settleTarget && (
-            <button
-              type="button"
-              className="button secondary"
-              onClick={handleCancelSettleMode}
-              disabled={isSubmitting}
-            >
-              Cancel Settle
-            </button>
-          )}
-          {!settleTarget && step === 1 && onNavigate && (
+          {step === 1 && onNavigate && (
             <button
               type="button"
               className="button primary"
@@ -1013,11 +522,11 @@ export default function SellDailyPassPage({ onNavigate }) {
                   · Ref: <strong>{completedSale.reference_id}</strong>
                 </>
               )}
-              {completedSale.stripe_reference && (
-                <>
-                  {' '}
-                  · Stripe: <strong>{completedSale.stripe_reference}</strong>
-                </>
+              {completedSale.guest?.visitCount > 0 && (
+                <> · Visits: <strong>{completedSale.guest.visitCount}</strong></>
+              )}
+              {completedSale.valid_until_date && (
+                <> · Valid through <strong>{completedSale.valid_until_date}</strong></>
               )}
               {Number(completedSale.print_count || 0) > 0
                 ? ` · Printed (${completedSale.print_count}x)`
@@ -1067,7 +576,6 @@ export default function SellDailyPassPage({ onNavigate }) {
                 onChangePhone={setPhone}
                 joinedDate={joinedDate}
                 onChangeJoinedDate={setJoinedDate}
-                lookup={lookup}
                 promotions={promotions}
                 loadingPromos={loadingPromos}
                 selectedPromoId={selectedPromoId}
@@ -1092,13 +600,6 @@ export default function SellDailyPassPage({ onNavigate }) {
               customerRows={[
                 { label: 'Name', value: fullName.trim() },
                 { label: 'Phone No', value: phone },
-                {
-                  label: 'Visit Status',
-                  value:
-                    previousVisits > 0
-                      ? `Returning Guest (${previousVisits} previous visit${previousVisits > 1 ? 's' : ''})`
-                      : 'New Guest',
-                },
               ]}
               summaryRows={[
                 { label: 'Plan', value: selectedPlan?.name || selectedPlan?.plan_name },
@@ -1134,21 +635,21 @@ export default function SellDailyPassPage({ onNavigate }) {
 
           {step === 4 && (
             <CheckoutPaymentStep
-              title={
-                settleTarget
-                  ? `Settle Balance · ${settleTarget.receiptNo}`
-                  : 'Daily Pass Payment'
-              }
+              title="Daily Pass Payment"
               form={checkoutForm}
               pricing={pricing}
               effectivePaidAmount={effectivePaidAmount}
               remainingBalance={remainingBalance}
               isSubmitting={isSubmitting}
-              supportsAutoRecurring={false}
               allowPartialPayment={false}
               onSelectPaymentMethod={(method) => {
                 setError('');
                 setPaymentMethod(method);
+                if (method !== 'mobile_banking') {
+                  setReferenceId('');
+                  setSlipImageName('');
+                  setSlipImagePreview('');
+                }
               }}
               onSelectWallet={(wallet) => {
                 setError('');
@@ -1162,20 +663,10 @@ export default function SellDailyPassPage({ onNavigate }) {
               }}
               onBack={() => {
                 setError('');
-                if (settleTarget) {
-                  handleCancelSettleMode();
-                } else {
-                  setStep(3);
-                }
+                setStep(3);
               }}
               onSubmit={handleCompleteSale}
-              submitLabel={
-                isSubmitting
-                  ? 'Saving…'
-                  : settleTarget
-                    ? 'Confirm Settlement'
-                    : 'Complete Daily Pass'
-              }
+              submitLabel="Complete Daily Pass"
             />
           )}
         </>

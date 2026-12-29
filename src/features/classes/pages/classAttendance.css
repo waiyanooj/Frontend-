@@ -1,7 +1,7 @@
 .class-attendance-page {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--space-12);
 }
 
 .class-attendance-page .page-heading .eyebrow,
@@ -15,18 +15,18 @@
 }
 
 .class-attendance-success {
-  background: #252e1b;
-  border-color: #465a34;
-  color: var(--green, #8bd450);
+  background: var(--green-bg);
+  border-color: var(--green-border);
+  color: var(--green);
 }
 
 .class-attendance-readonly {
   padding: 13px 16px;
-  border: 1px solid var(--border, #333);
-  border-radius: 8px;
-  background: var(--panel, #171717);
-  color: var(--muted, #999);
-  font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: var(--font-size-md);
 }
 
 .class-attendance-recording-panel,
@@ -37,7 +37,7 @@
 .class-attendance-forms {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
+  gap: var(--space-12);
   padding: 0 23px 23px;
 }
 
@@ -46,21 +46,21 @@
   flex-direction: column;
   gap: 15px;
   min-width: 0;
-  padding: 20px;
-  border: 1px solid var(--border, #333);
-  border-radius: 12px;
-  background: var(--panel-raised, #1c1c1c);
+  padding: var(--space-10);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--panel-raised);
 }
 
 .class-attendance-form-intro {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-3);
 }
 
 .class-attendance-kicker {
-  font-size: 10px;
-  font-weight: 800;
+  font-size: var(--font-size-2xs);
+  font-weight: var(--weight-extrabold);
   letter-spacing: 1.4px;
 }
 
@@ -71,17 +71,17 @@
 
 .class-attendance-form-intro p {
   margin: 0;
-  color: var(--muted, #999);
-  font-size: 12px;
+  color: var(--muted);
+  font-size: var(--font-size-sm);
   line-height: 1.5;
 }
 
 .class-attendance-form label {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 600;
+  gap: var(--space-4);
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-semibold);
 }
 
 .class-attendance-form input,
@@ -90,10 +90,10 @@
 .class-attendance-filter select {
   width: 100%;
   min-height: 42px;
-  padding: 10px 12px;
-  border: 1px solid var(--control-border, #444);
-  border-radius: 8px;
-  background: var(--field, #202020);
+  padding: var(--space-5) var(--space-6);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-md);
+  background: var(--field);
   color: inherit;
   font: inherit;
 }
@@ -106,8 +106,8 @@
 
 .class-attendance-hint {
   margin: 0;
-  color: var(--muted, #999);
-  font-size: 12px;
+  color: var(--muted);
+  font-size: var(--font-size-sm);
   line-height: 1.5;
 }
 
@@ -115,7 +115,7 @@
   display: flex;
   justify-content: flex-end;
   margin-top: auto;
-  padding-top: 6px;
+  padding-top: var(--space-3);
 }
 
 .class-attendance-form .alert {
@@ -123,36 +123,36 @@
 }
 
 .class-attendance-loading {
-  color: var(--muted, #999);
-  font-size: 12px;
+  color: var(--muted);
+  font-size: var(--font-size-sm);
 }
 
 .class-attendance-filters {
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 12px;
+  gap: var(--space-6);
 }
 
 .class-attendance-filter {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-3);
   min-width: 170px;
-  color: var(--muted, #999);
-  font-size: 11px;
-  font-weight: 600;
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-semibold);
 }
 
 .class-attendance-filter input,
 .class-attendance-filter select {
   min-height: 38px;
-  padding: 8px 10px;
-  font-size: 12px;
+  padding: var(--space-4) var(--space-5);
+  font-size: var(--font-size-sm);
 }
 
 .class-attendance-clear {
   min-height: 38px;
-  padding: 8px 14px;
+  padding: var(--space-4) var(--space-7);
 }
 
 .class-attendance-inline-alert {
@@ -167,35 +167,35 @@
 
 .class-attendance-table th,
 .class-attendance-table td {
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--border, #333);
-  font-size: 13px;
+  padding: var(--space-7) var(--space-9);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--font-size-md);
   text-align: left;
   vertical-align: middle;
 }
 
 .class-attendance-table th {
-  color: var(--muted, #999);
-  font-size: 11px;
-  font-weight: 600;
-  background: var(--panel-raised, #1c1c1c);
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-semibold);
+  background: var(--panel-raised);
 }
 
 .class-attendance-cell {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-2);
   min-width: 0;
   white-space: normal;
 }
 
 .class-attendance-cell strong {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .class-attendance-cell small {
-  color: var(--muted, #999);
-  font-size: 11px;
+  color: var(--muted);
+  font-size: var(--font-size-xs);
   line-height: 1.4;
 }
 
@@ -204,8 +204,8 @@
   align-items: center;
   padding: 5px 10px;
   border-radius: 20px;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-bold);
   text-transform: capitalize;
 }
 
@@ -216,27 +216,27 @@
 
 .class-attendance-status-missed {
   background: rgba(240, 182, 92, 0.12);
-  color: #f0b65c;
+  color: var(--attendance-late);
 }
 
 .class-attendance-status-cancelled {
-  background: rgba(220, 70, 70, 0.12);
-  color: #f08080;
+  background: var(--attendance-cancelled-bg);
+  color: var(--attendance-absent);
 }
 
 .class-attendance-status-unknown {
-  background: rgba(150, 150, 150, 0.12);
-  color: #aaa;
+  background: var(--attendance-unknown-bg);
+  color: var(--attendance-unknown);
 }
 
 .class-attendance-status-select {
   min-height: 34px;
   padding: 6px 9px;
-  border: 1px solid var(--control-border, #444);
+  border: 1px solid var(--control-border);
   border-radius: 7px;
-  background: var(--field, #202020);
+  background: var(--field);
   color: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 .class-attendance-status-select:disabled {
@@ -245,8 +245,8 @@
 }
 
 .class-attendance-final {
-  color: var(--muted, #999);
-  font-size: 12px;
+  color: var(--muted);
+  font-size: var(--font-size-sm);
 }
 
 @container workspace (max-width: 900px) {
@@ -261,7 +261,7 @@
   }
 
   .class-attendance-form {
-    padding: 16px;
+    padding: var(--space-8);
   }
 
   .class-attendance-filter {

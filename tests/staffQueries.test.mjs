@@ -47,6 +47,20 @@ test('staff query keys isolate list filters and individual records', () => {
   assert.deepEqual(staffDetailsQueryKey(7), ['staff', 'detail', 7]);
 });
 
+test('staff login filters use separate query keys and reach the authenticated request', async () => {
+  assert.deepEqual(staffListQueryKey({ account: 'all' }), staffListQueryKey({}));
+  assert.notDeepEqual(staffListQueryKey({ account: 'linked' }), staffListQueryKey({ account: 'unlinked' }));
+  for (const account of ['linked', 'unlinked']) {
+    const api = { listStaff: async (query) => query };
+    const options = staffListQueryOptions({ api, withAccessToken, account, status: 'Active', page: 2 });
+    const params = await options.queryFn({});
+    assert.equal(params.account, account);
+    assert.equal(params.status, 'Active');
+    assert.equal(params.page, 2);
+    assert.equal(params.accessToken, 'token');
+  }
+});
+
 test('eligible-account pagination continues beyond the server maximum page size', () => {
   assert.equal(eligibleUsersNextPage({ pagination: { page: 1, totalPages: 2 } }), 2);
   assert.equal(eligibleUsersNextPage({ pagination: { page: 2, totalPages: 2 } }), undefined);

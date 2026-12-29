@@ -29,6 +29,13 @@ test('staff adapter serializes list search, filters, and pagination with bearer 
   }]);
 });
 
+test('staff adapter includes account linkage in paginated staff searches', async () => {
+  const { client, calls } = createClient();
+  const api = createStaffApi(client);
+  await api.listStaff({ search: 'Aye', status: 'Active', account: 'unlinked', page: 1, limit: 10 });
+  assert.equal(calls[0].path, '/staff?search=Aye&status=Active&account=unlinked&page=1&limit=10');
+});
+
 test('staff adapter omits blank optional list filters required by the backend validator', async () => {
   const { client, calls } = createClient();
   const api = createStaffApi(client);

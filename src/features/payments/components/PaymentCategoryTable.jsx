@@ -313,7 +313,7 @@ export default function PaymentCategoryTable({
   rows = [],
   allPayments = [],
   isAdmin = false,
-  isAccountant = false,
+  reviewView = false,
   role = '',
   viewerRole = '',
   onSelect,
@@ -332,8 +332,8 @@ export default function PaymentCategoryTable({
 }) {
   const showAdminAudit = resolveAdminView(isAdmin, role, viewerRole);
   const showAccountantQueue =
-    Boolean(isAccountant) || String(role || '').toLowerCase() === 'accountant';
-  const isReceptionistView = !showAdminAudit && !showAccountantQueue;
+    reviewView && ['admin', 'accountant'].includes(String(role).toLowerCase());
+  const canSettle = !showAccountantQueue && ['admin', 'receptionist'].includes(String(role).toLowerCase());
   const tableView = showAccountantQueue
     ? 'accountant'
     : showAdminAudit
@@ -572,7 +572,7 @@ export default function PaymentCategoryTable({
               const renewalCredit = getRenewalCreditAmount(row, promoCode);
               const subLabel = getSubscriptionLabel(row);
               const showSettle =
-                isReceptionistView &&
+                canSettle &&
                 !stripeRow &&
                 !guestMode &&
                 !isPaidStatus &&
@@ -926,6 +926,8 @@ export default function PaymentCategoryTable({
                         <strong>{money(paidAmount)}</strong>
                         <Badge>{statusLabel}</Badge>
                         {renderRemainingNote(dueAmount, stripeRow, statusLabel)}
+                        {showSettle && <button type="button" className="text-button"
+                          onClick={event => triggerSettle(event, row)}>Settle</button>}
                       </div>
                     </td>
                     {methodRefCell}

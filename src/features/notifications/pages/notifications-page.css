@@ -4,7 +4,7 @@
 .notifications-layout {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 24px;
+  gap: var(--space-12);
   min-width: 0;
 }
 .notifications-layout > * {
@@ -24,7 +24,7 @@
   align-items: center;
   justify-content: flex-start;
   flex-wrap: nowrap;
-  gap: 14px;
+  gap: var(--space-7);
   padding: 16px 24px;
   border: 0;
   border-bottom: 1px solid var(--border);
@@ -64,25 +64,25 @@
 .notification-feed .notification strong,
 .announcement-history .notification strong {
   display: block;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-size-base);
+  font-weight: var(--weight-semibold);
   color: var(--text);
   overflow-wrap: anywhere;
 }
 .notification-feed .notification p,
 .announcement-history .notification p {
-  margin: 4px 0 0;
-  font-size: 13px;
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-size-md);
   line-height: 1.55;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
 .notification-feed .notification-body a {
   display: inline-block;
-  margin-top: 8px;
+  margin-top: var(--space-4);
   color: var(--accent);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-semibold);
 }
 .notification-feed .notification-body a:hover {
   color: var(--accent-hover);
@@ -91,12 +91,12 @@
 .notification-time {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 .notification-unread-dot {
   flex: 0 0 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--accent);
 }
 .notification-feed .notification > button,
@@ -119,16 +119,16 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  font-weight: 500;
+  gap: var(--space-5);
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-medium);
   color: var(--muted);
 }
 .notification-toolbar select {
   height: 40px;
   max-width: 100%;
-  padding: 0 12px;
-  font-size: 13px;
+  padding: 0 var(--space-6);
+  font-size: var(--font-size-md);
   color: var(--text);
 }
 .notification-toolbar .text-button {
@@ -138,16 +138,16 @@
   margin: 0;
   padding: 14px 24px;
   border-bottom: 1px solid var(--border);
-  color: #ffb4bf;
-  font-size: 13px;
+  color: var(--error);
+  font-size: var(--font-size-md);
 }
 .notification-pagination {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-8);
   padding: 14px 24px;
-  font-size: 13px;
+  font-size: var(--font-size-md);
   color: var(--muted);
 }
 .notification-pagination span {
@@ -160,21 +160,21 @@
 
 /* -------------------------------------------------------- announcement form */
 .announcement-form {
-  padding: 24px;
+  padding: var(--space-12);
 }
 .announcement-form h2 {
-  margin: 0 0 20px;
+  margin: 0 0 var(--space-10);
   font-size: 17px;
 }
 .notification-form {
   display: grid;
-  gap: 16px;
+  gap: var(--space-8);
 }
 .notification-form > label {
   display: grid;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 500;
+  gap: var(--space-4);
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-medium);
 }
 .notification-form input:not([type='checkbox']),
 .notification-form textarea {
@@ -182,17 +182,17 @@
   min-width: 0;
   background: var(--field);
   border: 1px solid var(--control-border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--font-size-base);
 }
 .notification-form input:not([type='checkbox']) {
   height: 44px;
-  padding: 0 12px;
+  padding: 0 var(--space-6);
 }
 .notification-form textarea {
   min-height: 112px;
-  padding: 12px;
+  padding: var(--space-6);
   line-height: 1.5;
   resize: vertical;
 }
@@ -202,7 +202,7 @@
 }
 .notification-form input:not([type='checkbox']):focus,
 .notification-form textarea:focus {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-ring);
   outline-offset: 2px;
 }
 .notification-form fieldset {
@@ -213,27 +213,27 @@
 }
 .notification-form legend {
   padding: 0;
-  margin: 0 0 10px;
-  font-size: 13px;
-  font-weight: 500;
+  margin: 0 0 var(--space-5);
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-medium);
 }
 .announcement-roles {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--space-5);
 }
 .role-card {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-5);
   min-width: 0;
-  padding: 12px 14px;
+  padding: var(--space-6) var(--space-7);
   border: 1px solid var(--control-border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--field);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-medium);
   color: var(--text);
   cursor: pointer;
 }
@@ -249,7 +249,7 @@
   color: var(--accent);
 }
 .role-card:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-ring);
   outline-offset: 2px;
 }
 .role-card:has(input:disabled) {
@@ -271,7 +271,7 @@
   height: 16px;
   padding: 0;
   border: 1px solid var(--control-border);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--field);
   cursor: pointer;
 }
@@ -287,13 +287,13 @@
 }
 .notification-form [role='alert'] {
   margin: 0;
-  color: #ffb4bf;
-  font-size: 13px;
+  color: var(--error);
+  font-size: var(--font-size-md);
 }
 .notification-form [role='status'] {
   margin: 0;
   color: var(--green);
-  font-size: 13px;
+  font-size: var(--font-size-md);
 }
 .notification-form .button {
   justify-self: start;
@@ -316,8 +316,8 @@
 .announcement-history > p[role='alert'] {
   margin: 0;
   padding: 14px 24px 0;
-  color: #ffb4bf;
-  font-size: 13px;
+  color: var(--error);
+  font-size: var(--font-size-md);
 }
 .announcement-history h2 + .notification,
 .announcement-history > p + .notification {
@@ -327,8 +327,8 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 10px;
-  margin-top: 8px;
+  gap: var(--space-4) var(--space-5);
+  margin-top: var(--space-4);
 }
 .announcement-meta .notification-time {
   display: inline;
@@ -338,14 +338,14 @@
   align-items: center;
   padding: 3px 8px;
   border: 1px solid;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 600;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-semibold);
   line-height: 1.5;
 }
 .announcement-status.is-active {
-  background: #252e1b;
-  border-color: #465a34;
+  background: var(--green-bg);
+  border-color: var(--green-border);
   color: var(--green);
 }
 .announcement-status.is-archived {
@@ -356,15 +356,15 @@
 .notification-action {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
   flex-shrink: 0;
   padding: 7px 12px;
   border: 1px solid var(--control-border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-semibold);
   white-space: nowrap;
 }
 .notification-action svg {
@@ -388,21 +388,21 @@
 @container workspace (max-width: 700px) {
   .notification-feed .notification,
   .announcement-history .notification {
-    padding: 16px;
+    padding: var(--space-8);
   }
   .notification-toolbar,
   .notification-action-error,
   .notification-pagination,
   .announcement-history .notification-pagination {
-    padding-left: 16px;
-    padding-right: 16px;
+    padding-left: var(--space-8);
+    padding-right: var(--space-8);
   }
   .notification-feed .empty-state,
   .announcement-history .empty-state {
     padding: 40px 16px;
   }
   .announcement-form {
-    padding: 20px;
+    padding: var(--space-10);
   }
   .announcement-history h2 {
     padding: 18px 16px 12px;
@@ -416,14 +416,14 @@
   .announcement-history .notification {
     flex-wrap: wrap;
     align-items: flex-start;
-    gap: 12px 14px;
+    gap: var(--space-6) var(--space-7);
   }
   .notification-feed .notification .notification-body,
   .announcement-history .notification .notification-body {
     flex: 1 1 calc(100% - 50px);
   }
   .notification-unread-dot {
-    margin-top: 6px;
+    margin-top: var(--space-3);
   }
   .notification-pagination {
     justify-content: center;

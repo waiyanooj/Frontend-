@@ -166,7 +166,9 @@ export default function ClassAttendancePage() {
     attendanceDate: getYangonDate(),
   }));
 
-  const classesQuery = useClassSchedulesQuery({ withAccessToken });
+  const classesQuery = useClassSchedulesQuery({
+    withAccessToken: canManage ? withAccessToken : undefined,
+  });
   const classes = useMemo(
     () => (Array.isArray(classesQuery.data) ? classesQuery.data : []),
     [classesQuery.data]

@@ -22,6 +22,10 @@ function addDaysISO(dateValue, daysToAdd) {
 }
 
 export function getDailyPassStatus(row, today) {
+  const paymentStatus = String(row?.payment?.status ?? row?.status ?? '').toLowerCase();
+  if (['pending', 'partial', 'failed', 'refunded'].includes(paymentStatus) ||
+      ['blocked', 'inactive'].includes(row?.guest_status ?? row?.guest?.status)) return 'Inactive';
+
   const startDate = String(
     row?.visit_date || row?.joinedDate || row?.pass_date || ''
   ).slice(0, 10);

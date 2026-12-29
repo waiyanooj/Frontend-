@@ -6,7 +6,7 @@ test('staff report list uses the authenticated request and normalizes replies an
   const signal = new AbortController().signal;
   const api = createReportAnnouncementsApi({
     async get(path, options) {
-      assert.equal(path, '/reports');
+      assert.equal(path, '/operations/reports');
       assert.equal(options.accessToken, 'session');
       assert.equal(options.signal, signal);
       return { data: { reports: [{
@@ -36,9 +36,32 @@ test('report submission counts UTF-8 request bytes and rejects oversized request
   const row = await api.submitReport('session', values);
   assert.equal(row.status, 'Pending');
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].path, '/reports');
+  assert.equal(calls[0].path, '/operations/reports');
   assert.equal(calls[0].options.csrf, true);
   assert.deepEqual(calls[0].options.json, { ...values, related_class_id: null, attachments: [] });
+});
+
+test('review and replies use OTM operations endpoints and supported review statuses', async () => {
+  const calls = [];
+  const api = createReportAnnouncementsApi({
+    async patch(path, options) {
+      calls.push({ path, ...options });
+      return { data: { report: { reportId: 8, status: 'needs_info' } } };
+    },
+    async post(path, options) {
+      calls.push({ path, ...options });
+      return { data: { reply: { replyId: 9, message: options.json.message } } };
+    },
+  });
+  await assert.rejects(api.reviewReport('session', 8, 'Reviewed'), /Approved/);
+  const report = await api.reviewReport('session', 8, 'Needs Info');
+  assert.equal(report.status, 'Needs Info');
+  const reply = await api.replyReport('session', report.id, 'Attach a photo');
+  assert.equal(reply.id, 9);
+  assert.deepEqual(calls, [
+    { path: '/operations/reports/8/review', accessToken: 'session', csrf: true, json: { status: 'Needs Info' } },
+    { path: '/operations/reports/8/replies', accessToken: 'session', csrf: true, json: { message: 'Attach a photo' } },
+  ]);
 });
 
 test('announcement versions and acknowledgements stay associated with the current version', async () => {
@@ -49,7 +72,7 @@ test('announcement versions and acknowledgements stay associated with the curren
   };
   const api = createReportAnnouncementsApi({
     async get(path) {
-      assert.equal(path, '/announcements');
+      assert.equal(path, '/operations/announcements');
       return { data: { announcements: [announcement] } };
     },
     async post(path, options) {
@@ -64,7 +87,7 @@ test('announcement versions and acknowledgements stay associated with the curren
   await api.acknowledge('session', item.id, 'Read');
   assert.equal(calls[0].json.parentId, 23);
   assert.equal(calls[0].json.body, 'New policy');
-  assert.equal(calls[1].path, '/announcements/23/acknowledgements');
+  assert.equal(calls[1].path, '/operations/announcements/23/acknowledgements');
   assert.deepEqual(calls[1].json, { note: 'Read' });
 });
 

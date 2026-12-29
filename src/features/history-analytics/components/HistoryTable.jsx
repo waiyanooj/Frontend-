@@ -1,210 +1,61 @@
-// import { useMemo, useState } from 'react';
-// import './HistoryTable.css';
+import formatDateTime from '../../../utils/formatDateTime';
+import './HistoryTable.css';
 
-// const CATEGORIES = [
-//   { key: 'all', label: 'All' },
-//   { key: 'plans', label: 'Membership Plans' },
-//   { key: 'daily_passes', label: 'Daily Passes' },
-//   { key: 'promotions', label: 'Promotions' },
-//   { key: 'classes', label: 'Classes' },
-// ];
+const numbers = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+const amount = (value, currency) => value == null ? 'Unavailable' : numbers.format(value) + ' ' + currency;
+const categories = { plans: 'Membership plan', promotions: 'Promotion', daily_passes: 'Daily pass' };
 
-// export default function HistoryTable({
-//   changeLogs = [],
-//   salesSnapshots = [],
-//   loading = false,
-// }) {
-//   const [category, setCategory] = useState('all');
-//   const [view, setView] = useState('history'); // 'history' | 'sales'
-//   const [search, setSearch] = useState('');
+function Results({ title, columns, rows, total, children }) {
+  return <section className="panel">
+    <div className="panel-heading">
+      <h2>{title}</h2>
+      <span className="muted">{rows.length} of {total}</span>
+    </div>
+    {total > rows.length && <p className="history-note">Only the latest {rows.length} records are shown. Narrow the filters to see earlier entries.</p>}
+    {!rows.length ? <p className="empty-state">No matching records.</p> :
+      <div className="table-scroll">
+        <table aria-label={title}><thead><tr>{columns.map(col => <th key={col}>{col}</th>)}</tr></thead>
+          <tbody>{children}</tbody>
+        </table>
+      </div>}
+  </section>;
+}
 
-//   const filteredLogs = useMemo(() => {
-//     const q = search.trim().toLowerCase();
-//     return changeLogs.filter((log) => {
-//       if (category !== 'all' && log.category !== category) return false;
-//       if (!q) return true;
-//       return (
-//         String(log.itemCodeOrId || '').toLowerCase().includes(q) ||
-//         String(log.itemName || '').toLowerCase().includes(q) ||
-//         String(log.action || '').toLowerCase().includes(q) ||
-//         String(log.detail || '').toLowerCase().includes(q)
-//       );
-//     });
-//   }, [changeLogs, category, search]);
-
-//   const filteredSales = useMemo(() => {
-//     const q = search.trim().toLowerCase();
-//     return salesSnapshots.filter((row) => {
-//       if (category !== 'all') {
-//         if (category === 'promotions' && !row.promo_code_snapshot) return false;
-//         if (category !== 'promotions' && row.category !== category) return false;
-//       }
-//       if (!q) return true;
-//       return (
-//         String(row.receipt_no || '').toLowerCase().includes(q) ||
-//         String(row.member_name || '').toLowerCase().includes(q) ||
-//         String(row.plan_name_snapshot || '').toLowerCase().includes(q) ||
-//         String(row.promo_code_snapshot || '').toLowerCase().includes(q)
-//       );
-//     });
-//   }, [salesSnapshots, category, search]);
-
-//   return (
-//     <div className="ht-wrapper">
-//       <div className="ht-toolbar">
-//         <div className="ht-view-tabs">
-//           <button
-//             type="button"
-//             className={`ht-btn ${view === 'history' ? 'is-active' : ''}`}
-//             onClick={() => setView('history')}
-//           >
-//             Change History ({filteredLogs.length})
-//           </button>
-//           <button
-//             type="button"
-//             className={`ht-btn ${view === 'sales' ? 'is-active' : ''}`}
-//             onClick={() => setView('sales')}
-//           >
-//             Sales Snapshots ({filteredSales.length})
-//           </button>
-//         </div>
-
-//         <input
-//           type="text"
-//           className="ht-search"
-//           placeholder="Search plan, tier, promo, member..."
-//           value={search}
-//           onChange={(e) => setSearch(e.target.value)}
-//         />
-//       </div>
-
-//       <div className="ht-categories">
-//         {CATEGORIES.map((tab) => (
-//           <button
-//             key={tab.key}
-//             type="button"
-//             className={`ht-chip ${category === tab.key ? 'is-active' : ''}`}
-//             onClick={() => setCategory(tab.key)}
-//           >
-//             {tab.label}
-//           </button>
-//         ))}
-//       </div>
-
-//       {loading ? (
-//         <div className="ht-card">
-//           <p className="ht-empty">Loading history records...</p>
-//         </div>
-//       ) : view === 'history' ? (
-//         <div className="ht-card">
-//           <div className="ht-table-scroll">
-//             <table className="ht-table">
-//               <thead>
-//                 <tr>
-//                   <th>Date / Time</th>
-//                   <th>Category</th>
-//                   <th>Item</th>
-//                   <th>Action</th>
-//                   <th>Changes</th>
-//                   <th>Effective Period</th>
-//                 </tr>
-//               </thead>
-//               <tbody>
-//                 {filteredLogs.length === 0 ? (
-//                   <tr>
-//                     <td colSpan="6" className="ht-empty">
-//                       No history logs found.
-//                     </td>
-//                   </tr>
-//                 ) : (
-//                   filteredLogs.map((item) => (
-//                     <tr key={item.id}>
-//                       <td>{item.at || '—'}</td>
-//                       <td>
-//                         <span className="ht-badge">{item.category}</span>
-//                       </td>
-//                       <td>
-//                         <strong>{item.itemName}</strong>{' '}
-//                         <span className="ht-muted">({item.itemCodeOrId})</span>
-//                       </td>
-//                       <td>{item.action}</td>
-//                       <td>{item.detail}</td>
-//                       <td>{item.effectiveRange || '—'}</td>
-//                     </tr>
-//                   ))
-//                 )}
-//               </tbody>
-//             </table>
-//           </div>
-//         </div>
-//       ) : (
-//         <div className="ht-card">
-//           <div className="ht-table-scroll">
-//             <table className="ht-table">
-//               <thead>
-//                 <tr>
-//                   <th>Paid At</th>
-//                   <th>Receipt</th>
-//                   <th>Member / Guest</th>
-//                   <th>Item Snapshot</th>
-//                   <th>Base Price</th>
-//                   <th>Promo</th>
-//                   <th>Discount</th>
-//                   <th>Final Paid</th>
-//                 </tr>
-//               </thead>
-//               <tbody>
-//                 {filteredSales.length === 0 ? (
-//                   <tr>
-//                     <td colSpan="8" className="ht-empty">
-//                       No sales snapshots found.
-//                     </td>
-//                   </tr>
-//                 ) : (
-//                   filteredSales.map((row) => (
-//                     <tr key={row.id}>
-//                       <td>{row.paid_at || '—'}</td>
-//                       <td>{row.receipt_no || '—'}</td>
-//                       <td>{row.member_name}</td>
-//                       <td>
-//                         <strong>{row.plan_name_snapshot}</strong>
-//                       </td>
-//                       <td>
-//                         {Number(row.base_price_snapshot || 0).toLocaleString()}{' '}
-//                         {row.currency || 'MMK'}
-//                       </td>
-//                       <td>
-//                         {row.promo_code_snapshot ? (
-//                           <span className="ht-badge">
-//                             {row.promo_code_snapshot}
-//                           </span>
-//                         ) : (
-//                           '—'
-//                         )}
-//                       </td>
-//                       <td>
-//                         {Number(row.discount_amount_snapshot || 0) > 0
-//                           ? `-${Number(
-//                               row.discount_amount_snapshot
-//                             ).toLocaleString()} ${row.currency || 'MMK'}`
-//                           : '0'}
-//                       </td>
-//                       <td>
-//                         <strong>
-//                           {Number(
-//                             row.final_amount_snapshot || 0
-//                           ).toLocaleString()}{' '}
-//                           {row.currency || 'MMK'}
-//                         </strong>
-//                       </td>
-//                     </tr>
-//                   ))
-//                 )}
-//               </tbody>
-//             </table>
-//           </div>
-//         </div>
-//       )}
-//     </div>
-//   );
-// }
+export default function HistoryTable({ summary, historyScope, salesSnapshots, changeLogs }) {
+  const totals = Object.entries(summary.currencySummaries);
+  return <>
+    <div className="history-totals">
+      <div className="panel"><span>Transactions</span><strong>{summary.transactionCount}</strong></div>
+      <div className="panel"><span>Promo redemptions</span><strong>{summary.promoRedemptions}</strong></div>
+      {totals.map(([currency, row]) => <div className="panel" key={currency}>
+        <span>Net revenue</span><strong>{amount(row.netRevenue, currency)}</strong>
+        <small>Gross {amount(row.grossAmount, currency)} · Discount {amount(row.totalDiscount, currency)}</small>
+      </div>)}
+    </div>
+    {summary.missingHistoricalDataCount > 0 && <p role="status" className="alert">
+      Transactions excluded from totals due to missing purchase data — {summary.missingHistoricalDataCount}
+    </p>}
+    <Results title="Sales history" rows={salesSnapshots} total={summary.transactionCount}
+      columns={['Paid', 'Receipt', 'Customer', 'Item', 'Base price', 'Promotion', 'Discount', 'Amount paid']}>
+      {salesSnapshots.map(row => <tr key={row.id}>
+        <td>{formatDateTime(row.paid_at)}</td>
+        <td><a className="text-button" href={'#/receipt?payment=' + encodeURIComponent(row.id)}>{row.receipt_no || row.id}</a></td>
+        <td>{row.member_name}</td><td>{row.plan_name_snapshot || '—'}</td>
+        <td>{amount(row.base_price_snapshot, row.currency)}</td><td>{row.promo_code_snapshot || '—'}</td>
+        <td>{amount(row.discount_amount_snapshot, row.currency)}</td>
+        <td>{amount(row.final_amount_snapshot, row.currency)}</td>
+      </tr>)}
+    </Results>
+    {historyScope?.truncated && <p role="status" className="alert">
+      Change history covers the most recent {historyScope.sourceRowLimit} items in each category.
+    </p>}
+    <Results title="Catalog changes" rows={changeLogs} total={summary.changeCount}
+      columns={['Date', 'Category', 'Item', 'Action', 'Changes', 'Effective dates']}>
+      {changeLogs.map(row => <tr key={row.id}>
+        <td>{formatDateTime(row.at)}</td><td>{categories[row.category] || row.category}</td>
+        <td>{row.itemName} · {row.itemCodeOrId}</td><td>{row.action}</td>
+        <td className="history-detail">{row.detail || '—'}</td><td>{row.effectiveRange || '—'}</td>
+      </tr>)}
+    </Results>
+  </>;
+}

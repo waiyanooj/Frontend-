@@ -3,31 +3,44 @@ import { AuthContext } from './authContext';
 import { sessionManager } from '../session/sessionManager.js';
 import { memberSections } from '../../member/memberRoutes.js';
 
-const memberPreviewKey = 'ironpulse-member-preview';
+function isPublicRoute() {
+  const route = globalThis.location?.hash.replace(/^#\/?/, '').split('?')[0];
+  return memberSections.some(({ id }) => id === route);
+}
+
+function clearCheckoutContext() {
+  try {
+    for (const key of ['member_register_settle', 'member_register_renewal', 'member_register_step', 'planSwitchContext', 'selectedPlanId']) {
+      window.sessionStorage.removeItem(key);
+    }
+  } catch {
+    // Browser storage may be unavailable.
+  }
+}
 
 export default function AuthProvider({ children }) {
   const [snapshot, setSnapshot] = useState(() => sessionManager.getSnapshot());
-  const [memberPreview, setMemberPreview] = useState(() => {
-    const route = globalThis.location?.hash.replace(/^#\/?/, '').split('?')[0];
-    if (!memberSections.some(({ id }) => id === route)) return false;
-    try { return sessionStorage.getItem(memberPreviewKey) === '1'; }
-    catch { return false; }
-  });
+  const [memberPreview, setMemberPreview] = useState(isPublicRoute);
 
   const changeMemberPreview = useCallback((enabled) => {
     setMemberPreview(enabled);
-    try {
-      if (enabled) sessionStorage.setItem(memberPreviewKey, '1');
-      else sessionStorage.removeItem(memberPreviewKey);
-    } catch {
-      // The public member site can still open without session storage.
-    }
   }, []);
 
   useEffect(() => {
-    const unsubscribe = sessionManager.subscribe(setSnapshot);
+    const updateRoute = () => {
+      if (!/^#\/?member-register(?:\?|$)/.test(window.location.hash)) clearCheckoutContext();
+      setMemberPreview(isPublicRoute());
+    };
+    window.addEventListener('hashchange', updateRoute);
+    const unsubscribe = sessionManager.subscribe(next => {
+      if (next.status === 'unauthenticated') clearCheckoutContext();
+      setSnapshot(next);
+    });
     void sessionManager.initialize();
-    return unsubscribe;
+    return () => {
+      window.removeEventListener('hashchange', updateRoute);
+      unsubscribe();
+    };
   }, []);
 
   const value = useMemo(() => ({

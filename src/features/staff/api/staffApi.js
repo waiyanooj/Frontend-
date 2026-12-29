@@ -52,10 +52,10 @@ function authenticatedOptions(accessToken, signal) {
 
 export function createStaffApi(client = httpClient) {
   return {
-    async listStaff({ search, status, page, limit, accessToken, signal } = {}) {
+    async listStaff({ search, status, account, page, limit, accessToken, signal } = {}) {
       return paginated(unwrapData(
         await client.get(
-          queryPath("/staff", { search, status, page, limit }),
+          queryPath("/staff", { search, status, account, page, limit }),
           authenticatedOptions(accessToken, signal),
         ),
       ), 'staff', 'staffId');

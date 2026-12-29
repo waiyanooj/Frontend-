@@ -88,6 +88,17 @@ test('client surfaces HTTP errors with the backend error contract', async () => 
   );
 });
 
+test('OTM validation errors and photo errors retain their details without exposing internal failures', async () => {
+  const client = createApiClient({ fetchImpl: async url => {
+    if (url.endsWith('/image')) return jsonResponse({ error: { code: 'MEMBER_IMAGE_NOT_FOUND', message: 'Photo missing' } }, { status: 404 });
+    if (url.endsWith('/register')) return jsonResponse({ error: 'Duplicate member', message: 'Duplicate member' }, { status: 409 });
+    return jsonResponse({ message: 'private database details' }, { status: 500 });
+  } });
+  await assert.rejects(client.get('/members/2/image', { responseType: 'blob' }), { status: 404, code: 'MEMBER_IMAGE_NOT_FOUND' });
+  await assert.rejects(client.post('/members/register'), { status: 409, message: 'Duplicate member' });
+  await assert.rejects(client.get('/members'), { status: 500, message: 'Request failed with status 500.' });
+});
+
 test('client classifies unreadable successful JSON while retaining the HTTP status', async () => {
   const client = createApiClient({
     baseUrl: 'https://api.example.test',

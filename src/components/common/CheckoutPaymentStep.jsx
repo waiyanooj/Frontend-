@@ -1,27 +1,6 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import money from '../../utils/formatCurrency';
-
-const PAYMENT_CARDS = [
-  {
-    id: 'cash',
-    label: 'Cash',
-    sub: 'Front desk cash settlement',
-    isSelected: (method) => method === 'cash',
-  },
-  {
-    id: 'mobile_banking',
-    label: 'Mobile Banking',
-    sub: 'KPay · WavePay · AyaPay',
-    isSelected: (method) => method === 'mobile_banking',
-  },
-  {
-    id: 'card',
-    label: 'Card (Stripe)',
-    sub: 'Pay via Stripe Checkout (Test Card)',
-    isSelected: (method) =>
-      method === 'card' || method === 'stripe_onetime' || method === 'visa',
-  },
-];
+import { checkoutMethods, preparePaymentProof } from '../../features/payments/api/checkout.js';
 
 const ALLOWED_MOBILE_PROVIDERS = [
   { id: 'KPay', label: 'KBZPay (KPay)' },
@@ -41,14 +20,11 @@ export default function CheckoutPaymentStep({
   effectivePaidAmount,
   remainingBalance,
   isSubmitting = false,
-  processingStripe = false,
   renewalPlanPrice = 0,
   renewalCreditApplied = 0,
   renewalCreditRemaining = 0,
-  supportsAutoRecurring = false,
   allowPartialPayment = true,
   error = '',
-  onBillingModeChange,
   onSelectPaymentMethod,
   onSelectWallet,
   onTextChange,
@@ -59,18 +35,12 @@ export default function CheckoutPaymentStep({
 }) {
   const fileInputRef = useRef(null);
 
-  const isBusy = Boolean(isSubmitting || processingStripe);
-  const isAutoMode =
-    supportsAutoRecurring && form.billing_mode === 'auto_recurring';
-
+  const [readingSlip, setReadingSlip] = useState(false);
+  const [slipError, setSlipError] = useState('');
+  const isBusy = Boolean(isSubmitting || readingSlip);
   const currentMethod = form.payment_method || '';
   const isMobileBanking = currentMethod === 'mobile_banking';
-  const isCardMethod =
-    currentMethod === 'card' ||
-    currentMethod === 'stripe_onetime' ||
-    currentMethod === 'visa';
-
-  const canPartial = !isAutoMode && !isCardMethod && allowPartialPayment;
+  const canPartial = allowPartialPayment;
   const isPartialNow = canPartial && Boolean(form.allow_partial);
 
   const maxPayable = Math.max(
@@ -78,9 +48,7 @@ export default function CheckoutPaymentStep({
     toSafeNumber(pricing?.finalPrice ?? pricing?.finalAmount ?? 0, 0)
   );
 
-  const computedPaid = isCardMethod
-    ? maxPayable
-    : effectivePaidAmount !== undefined && effectivePaidAmount !== null
+  const computedPaid = effectivePaidAmount !== undefined && effectivePaidAmount !== null
       ? Math.max(0, toSafeNumber(effectivePaidAmount, 0))
       : isPartialNow
         ? Math.min(
@@ -89,9 +57,7 @@ export default function CheckoutPaymentStep({
           )
         : maxPayable;
 
-  const computedRemaining = isCardMethod
-    ? 0
-    : remainingBalance !== undefined && remainingBalance !== null
+  const computedRemaining = remainingBalance !== undefined && remainingBalance !== null
       ? Math.max(0, toSafeNumber(remainingBalance, 0))
       : Math.max(0, maxPayable - computedPaid);
 
@@ -142,23 +108,22 @@ export default function CheckoutPaymentStep({
     emitFieldChange('paid_amount_input', String(parsed));
   }
 
-  function handleFileChange(e) {
-    const file = e.target.files?.[0];
-    if (!file) {
-      onChangeSlipImage?.({ name: '', dataUrl: '' });
-      emitFieldChange('slip_image_name', '');
-      emitFieldChange('slip_image_preview', '');
-      return;
+  async function handleFileChange(e) {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file) return;
+    setReadingSlip(true);
+    setSlipError('');
+    onChangeSlipImage?.({ name: '', dataUrl: '' });
+    try {
+      const dataUrl = await preparePaymentProof(file);
+      if (input === fileInputRef.current) onChangeSlipImage?.({ name: file.name, dataUrl });
+    } catch (err) {
+      input.value = '';
+      setSlipError(err.message || 'Could not prepare this payment slip.');
+    } finally {
+      setReadingSlip(false);
     }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-      onChangeSlipImage?.({ name: file.name, dataUrl });
-      emitFieldChange('slip_image_name', file.name);
-      emitFieldChange('slip_image_preview', dataUrl);
-    };
-    reader.readAsDataURL(file);
   }
 
   function handleRemoveSlipImage() {
@@ -166,8 +131,7 @@ export default function CheckoutPaymentStep({
       fileInputRef.current.value = '';
     }
     onChangeSlipImage?.({ name: '', dataUrl: '' });
-    emitFieldChange('slip_image_name', '');
-    emitFieldChange('slip_image_preview', '');
+    setSlipError('');
   }
 
   return (
@@ -175,33 +139,6 @@ export default function CheckoutPaymentStep({
       <div className="mrf-top-bar">
         <h3>{title}</h3>
 
-        {supportsAutoRecurring && (
-          <div className="mrf-billing-strip">
-            <span className="mrf-strip-caption">BILLING TYPE</span>
-            <div
-              className="mrf-segmented"
-              role="group"
-              aria-label="Billing Type"
-            >
-              <button
-                type="button"
-                className={`mrf-seg-btn ${!isAutoMode ? 'is-active' : ''}`}
-                disabled={isBusy}
-                onClick={() => onBillingModeChange?.('one_time')}
-              >
-                One Time Payment
-              </button>
-              <button
-                type="button"
-                className={`mrf-seg-btn ${isAutoMode ? 'is-active' : ''}`}
-                disabled={isBusy}
-                onClick={() => onBillingModeChange?.('auto_recurring')}
-              >
-                Auto-Recurring
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       {renewalCreditApplied > 0 && (
@@ -238,8 +175,8 @@ export default function CheckoutPaymentStep({
       <div className="mrf-pay-section">
         <span className="mrf-group-label">PAYMENT METHOD</span>
         <div className="mrf-pay-grid dp-pay-grid">
-          {PAYMENT_CARDS.map((item) => {
-            const active = item.isSelected(currentMethod);
+          {checkoutMethods.map((item) => {
+            const active = item.id === currentMethod;
             return (
               <button
                 key={item.id}
@@ -258,8 +195,7 @@ export default function CheckoutPaymentStep({
         </div>
       </div>
 
-      {!isCardMethod && (
-        <div className="mrf-pay-split dp-form-grid">
+      <div className="mrf-pay-split dp-form-grid">
           <div className="mrf-pay-left">
             <label>
               <span>
@@ -317,7 +253,6 @@ export default function CheckoutPaymentStep({
             </small>
           </div>
         </div>
-      )}
 
       {isMobileBanking && (
         <div className="mrf-pay-panel dp-pay-panel">
@@ -353,6 +288,7 @@ export default function CheckoutPaymentStep({
               <input
                 type="text"
                 name="reference_id"
+                maxLength={120}
                 placeholder="e.g. KP-9823741 / WV-441209"
                 disabled={isBusy}
                 value={referenceId}
@@ -367,10 +303,12 @@ export default function CheckoutPaymentStep({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 disabled={isBusy}
                 onChange={handleFileChange}
               />
+              {readingSlip && <small role="status">Preparing payment slip…</small>}
+              {slipError && <small role="alert">{slipError}</small>}
               {slipImageName && (
                 <small className="mrf-field-hint dp-field-hint is-clear">
                   Attached: {slipImageName}
@@ -401,16 +339,6 @@ export default function CheckoutPaymentStep({
         </div>
       )}
 
-      {isCardMethod && (
-        <div className="mrf-pay-panel dp-pay-panel">
-          <p className="mrf-pay-panel-note dp-pay-panel-note">
-            Click <strong>Pay with Stripe</strong> to open Stripe Checkout and
-            complete payment using a test card (e.g. 4242...). Payment status and
-            records are updated after Stripe responds.
-          </p>
-        </div>
-      )}
-
       {error && (
         <p className="alert" role="alert">
           {error}
@@ -431,13 +359,7 @@ export default function CheckoutPaymentStep({
           className="button primary"
           disabled={isBusy}
         >
-          {processingStripe
-            ? 'Connecting to Stripe...'
-            : isSubmitting
-              ? 'Processing...'
-              : isCardMethod
-                ? 'Pay with Stripe'
-                : submitLabel}
+          {isSubmitting ? 'Processing...' : submitLabel}
         </button>
       </div>
     </form>

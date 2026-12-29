@@ -1,5 +1,11 @@
 import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 
+export function isPaymentReviewView(role, pendingRegistrations, hash = '') {
+  if (pendingRegistrations) return false;
+  const view = new URLSearchParams(hash.split('?')[1]).get('view');
+  return role === 'accountant' || (role === 'admin' && view === 'verification');
+}
+
 export async function fetchVerificationQueue(request = authenticatedApiRequest) {
   const rows = [];
   let page = 1;

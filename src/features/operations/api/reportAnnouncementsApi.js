@@ -93,7 +93,7 @@ export function createReportAnnouncementsApi(client = httpClient) {
   const requestOptions = (accessToken, signal) => ({ accessToken, signal });
   return {
     async listReports(accessToken, signal) {
-      const data = payloadData(await client.get('/reports', requestOptions(accessToken, signal)));
+      const data = payloadData(await client.get('/operations/reports', requestOptions(accessToken, signal)));
       if (!Array.isArray(data.reports)) throw new Error('Invalid reports response.');
       return data.reports.map(normalizeReport);
     },
@@ -108,24 +108,27 @@ export function createReportAnnouncementsApi(client = httpClient) {
       if (new TextEncoder().encode(JSON.stringify(json)).length > 100 * 1024) {
         throw new Error('The report exceeds the 100 KiB request limit. Shorten the text or remove an attachment.');
       }
-      const data = payloadData(await client.post('/reports', { accessToken, csrf: true, json }));
+      const data = payloadData(await client.post('/operations/reports', { accessToken, csrf: true, json }));
       return normalizeReport(data.report);
     },
     async reviewReport(accessToken, id, status) {
-      const data = payloadData(await client.patch(`/reports/${encodeURIComponent(id)}/review`, { accessToken, csrf: true, json: { status } }));
+      if (!['Approved', 'Rejected', 'Needs Info'].includes(status)) {
+        throw new Error('Choose Approved, Rejected or Needs Info.');
+      }
+      const data = payloadData(await client.patch(`/operations/reports/${encodeURIComponent(id)}/review`, { accessToken, csrf: true, json: { status } }));
       return normalizeReport(data.report);
     },
     async replyReport(accessToken, id, message) {
-      const data = payloadData(await client.post(`/reports/${encodeURIComponent(id)}/replies`, { accessToken, csrf: true, json: { message } }));
+      const data = payloadData(await client.post(`/operations/reports/${encodeURIComponent(id)}/replies`, { accessToken, csrf: true, json: { message } }));
       return normalizeReply(data.reply);
     },
     async listAnnouncements(accessToken, signal) {
-      const data = payloadData(await client.get('/announcements', requestOptions(accessToken, signal)));
+      const data = payloadData(await client.get('/operations/announcements', requestOptions(accessToken, signal)));
       if (!Array.isArray(data.announcements)) throw new Error('Invalid announcements response.');
       return data.announcements.map(normalizeAnnouncement);
     },
     async listAnnouncementVersions(accessToken, id, signal) {
-      const data = payloadData(await client.get(`/announcements/${encodeURIComponent(id)}/versions`, requestOptions(accessToken, signal)));
+      const data = payloadData(await client.get(`/operations/announcements/${encodeURIComponent(id)}/versions`, requestOptions(accessToken, signal)));
       if (!Array.isArray(data.versions)) throw new Error('Invalid versions response.');
       return data.versions.map((item) => ({
         version: item.versionNo ?? item.version_no ?? item.version ?? 1,
@@ -135,7 +138,7 @@ export function createReportAnnouncementsApi(client = httpClient) {
       }));
     },
     async publishAnnouncement(accessToken, values) {
-      const data = payloadData(await client.post('/announcements', { accessToken, csrf: true, json: {
+      const data = payloadData(await client.post('/operations/announcements', { accessToken, csrf: true, json: {
         title: values.title,
         category: values.category,
         audiences: values.audiences,
@@ -146,7 +149,7 @@ export function createReportAnnouncementsApi(client = httpClient) {
       return normalizeAnnouncement(data.announcement);
     },
     async acknowledge(accessToken, id, note) {
-      const data = payloadData(await client.post(`/announcements/${encodeURIComponent(id)}/acknowledgements`, { accessToken, csrf: true, json: { note } }));
+      const data = payloadData(await client.post(`/operations/announcements/${encodeURIComponent(id)}/acknowledgements`, { accessToken, csrf: true, json: { note } }));
       return data.acknowledgement;
     },
   };

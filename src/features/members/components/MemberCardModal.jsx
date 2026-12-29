@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Modal from '../../../components/ui/Modal';
+import useMemberPhoto from './useMemberPhoto';
 import { getInitials } from '../utils/memberHelpers';
 import { shareSlipImage } from '../../../utils/shareSlipImage';
 
@@ -185,6 +186,7 @@ async function buildMembershipCardPngBlob({
 }
 
 export default function MemberCardModal({ member, onClose }) {
+  const memberPhoto = useMemberPhoto(member);
   const [shareOpen, setShareOpen] = useState(false);
   const [sharingApp, setSharingApp] = useState('');
   const [shareFeedback, setShareFeedback] = useState('');
@@ -207,12 +209,6 @@ export default function MemberCardModal({ member, onClose }) {
   const memberName = member.full_name || '—';
   const memberPhone = member.phone || '—';
   const joinedDate = toIsoDateOrDash(member.joined_on || member.joined_at);
-  const memberPhoto =
-    member.image ||
-    member.photo_url ||
-    member.photoUrl ||
-    member.avatar_url ||
-    '';
 
   function handlePrintCard() {
     setShareOpen(false);

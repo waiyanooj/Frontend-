@@ -1,5 +1,6 @@
 import { useAuth } from '../../auth/hooks/useAuth';
 import { canUpdate } from '../../../config/permissions';
+import { loadAllMembers } from '../../members/api/membersApi';
 import { useEffect, useMemo, useState } from 'react';
 import { useData } from '../../../lib/useData';
 import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
@@ -59,7 +60,7 @@ export default function SubscriptionListPage({ onNavigate }) {
       try {
         const [subRes, memRes, planRes, payRes] = await Promise.all([
           authenticatedApiRequest('get', '/subscriptions', { signal }),
-          authenticatedApiRequest('get', '/members', { signal }),
+          loadAllMembers({ signal }),
           authenticatedApiRequest('get', '/plans', { signal }),
           authenticatedApiRequest('get', '/payments', { signal }),
         ]);

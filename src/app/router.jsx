@@ -12,7 +12,6 @@ import DailyPassRecordsPage from "../features/dailyPass/pages/DailyPassRecordsPa
 import TrainerListPage from "../features/trainers/pages/TrainerListPage";
 import StaffListPage from "../features/staff/pages/StaffListPage";
 import StaffDetailsPage from "../features/staff/pages/StaffDetailsPage";
-import ResourcePage from "../components/common/ResourcePage";
 import UserListPage from "../features/users/pages/UserListPage";
 import EquipmentListPage from "../features/equipment/pages/EquipmentListPage";
 import ExpenseListPage from "../features/expenses/pages/ExpenseListPage";
@@ -24,8 +23,9 @@ import ClassSchedulePage from "../features/classes/pages/ClassSchedulePage";
 import ClassAttendancePage from "../features/classes/pages/ClassAttendancePage.jsx";
 import BookingPage from "../features/classes/pages/BookingPage.jsx";
 import FinancialReportPage from "../features/reports/pages/FinancialReportPage";
+import PaymentReportPage from "../features/reports/pages/PaymentReportPage";
 import NotificationListPage from "../features/notifications/pages/NotificationListPage";
-// import HistoryAnalyticsPage from "../features/history-analytics/pages/HistoryAnalyticsPage";
+import HistoryAnalyticsPage from "../features/history-analytics/pages/HistoryAnalyticsPage";
 import SubscriptionListPage from "../features/subscriptions/pages/SubscriptionListPage";
 import PaymentListPage from "../features/payments/pages/PaymentListPage";
 import ReceiptPage from "../features/payments/pages/ReceiptPage";
@@ -36,9 +36,7 @@ import { MEMBER_ROLE } from "../constants/roles";
 import { useAuth } from "../features/auth/hooks/useAuth";
 import MemberSite from "../features/member/MemberSite";
 import { navigation } from "../config/navigation";
-import { useData } from "../lib/useData";
 import { resolveAppRoute } from './routeMatcher.js';
-const LocalStaffPage = () => <ResourcePage resource="staff" />;
 const pages = {
   ...Object.fromEntries(
     ['staff-reports', 'announcements'].map(
@@ -48,6 +46,7 @@ const pages = {
   "pass-sales": SellDailyPassPage,
   "pass-records": DailyPassRecordsPage,
   "member-register": MemberRegisterPage,
+  "pending-registrations": (props) => <PaymentListPage {...props} pendingRegistrations />,
   members: MemberListPage,
   "member-detail": MemberProfilePage,
   plans: MembershipPlansPage,
@@ -61,7 +60,7 @@ const pages = {
   expenses: ExpenseListPage,
   categories: ExpenseCategoryPage,
   promotions: PromotionListPage,
-  // "history-analytics": HistoryAnalyticsPage,
+  "history-analytics": HistoryAnalyticsPage,
   dashboard: DashboardPage,
   subscriptions: SubscriptionListPage,
   payments: PaymentListPage,
@@ -71,7 +70,7 @@ const pages = {
   bookings: BookingPage,
   'class-attendance': ClassAttendancePage,
   reports: FinancialReportPage,
-  "payment-report": () => <FinancialReportPage paymentsOnly />,
+  "payment-report": PaymentReportPage,
   notifications: NotificationListPage,
 };
 
@@ -81,7 +80,7 @@ function subscribe(callback) {
 }
 
 const snapshot = () =>
-  location.hash.replace(/^#\/?/, "").split("?")[0] || "dashboard";
+  location.hash.replace(/^#\/?/, "") || "dashboard";
 
 function navigateTo(targetRoute) {
   if (!targetRoute || typeof window === "undefined") return;
@@ -95,36 +94,29 @@ function navigateTo(targetRoute) {
 }
 
 export default function Router() {
-  const route = useSyncExternalStore(subscribe, snapshot);
+  const locationKey = useSyncExternalStore(subscribe, snapshot);
+  const route = locationKey.split("?")[0] || "dashboard";
   const { feature, page, staffId, memberId } = resolveAppRoute(route);
-  const { storageError } = useData();
-  const { user, demoMode, memberPreview, changeMemberPreview } = useAuth();
+  const { user, memberPreview, changeMemberPreview } = useAuth();
   if (memberPreview || user?.role === MEMBER_ROLE) {
     return (
       <MemberSite
         route={route}
-        storageError={storageError}
         onExit={memberPreview ? () => { changeMemberPreview(false); location.hash = '/signed-out'; } : undefined}
       />
     );
   }
 
-  const Page = demoMode && feature === 'staff' ? LocalStaffPage :
-    page === 'staff-detail' ? StaffDetailsPage : pages[page];
+  const Page = page === 'staff-detail' ? StaffDetailsPage : pages[page];
   const title =
     navigation.flatMap((g) => g.items).find(([id]) => id === feature)?.[1] ||
     (feature === "notifications" ? "Notifications" : "Not found");
 
   return (
     <DashboardLayout route={feature} title={title}>
-      {storageError && (
-        <div className="alert" role="status">
-          {storageError}
-        </div>
-      )}
       {Page ? (
         <RequirePermission feature={feature === "receipt" ? "payments" : feature}>
-          <Page key={route} staffId={staffId} memberId={memberId} onNavigate={navigateTo} />
+          <Page key={locationKey} staffId={staffId} memberId={memberId} onNavigate={navigateTo} />
         </RequirePermission>
       ) : (
         <NotFoundPage />

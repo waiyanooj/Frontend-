@@ -427,6 +427,10 @@ export default function ResourcePage({ resource }) {
                             ? "None"
                             : "Select " + f.label.toLowerCase()}
                         </option>
+                        {resource === "staff" && f.key === "position" &&
+                          editing.position && !f.options.includes(editing.position) && (
+                            <option value={editing.position}>{editing.position}</option>
+                          )}
                         {f.options
                           ? f.options.map((o) => <option key={o}>{o}</option>)
                           : data[f.ref].map((r) => (

@@ -1,5 +1,8 @@
 import { useRef, useState } from 'react';
 import Modal from '../../../components/ui/Modal';
+import useMemberPhoto from './useMemberPhoto';
+import { PHOTO_HINT, PHOTO_TYPES, photoError } from '../api/memberPhoto';
+import { memberNameError } from '../utils/memberNormalization';
 import {
   MM_PHONE_09_REGEX,
   EMAIL_REGEX,
@@ -9,7 +12,6 @@ import {
 
 function buildInitialEditForm(member) {
   return {
-    image: member?.image || member?.photo_url || '',
     full_name: member?.full_name || '',
     phone: ensureStartsWith09(member?.phone || '09'),
     email: member?.email || '',
@@ -18,7 +20,6 @@ function buildInitialEditForm(member) {
 
 export default function MemberEditModal({
   member,
-  userRole,
   onClose,
   onSaveMember,
 }) {
@@ -26,10 +27,14 @@ export default function MemberEditModal({
 
   const [editForm, setEditForm] = useState(() => buildInitialEditForm(member));
   const [editError, setEditError] = useState('');
+  const [file, setFile] = useState();
+  const [saving, setSaving] = useState(false);
+  const image = useMemberPhoto(member, file);
 
   if (!member) return null;
 
   function handleResetEdits() {
+    setFile(undefined);
     setEditForm(buildInitialEditForm(member));
     setEditError('');
     if (fileInputRef.current) {
@@ -38,7 +43,7 @@ export default function MemberEditModal({
   }
 
   function handleRemovePhoto() {
-    setEditForm((prev) => ({ ...prev, image: '' }));
+    setFile(member.image ? null : undefined);
     setEditError('');
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -49,37 +54,22 @@ export default function MemberEditModal({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      setEditError('Please choose a valid image file.');
-      return;
-    }
-
-    if (file.size > 3 * 1024 * 1024) {
-      setEditError('Photo size must be 3 MB or less.');
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      setEditError('');
-      setEditForm((prev) => ({
-        ...prev,
-        image: typeof reader.result === 'string' ? reader.result : prev.image,
-      }));
-    };
-    reader.readAsDataURL(file);
+    e.target.value = '';
+    const error = photoError(file);
+    setEditError(error);
+    if (!error) setFile(file);
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
+    if (saving) return;
 
     const cleanName = editForm.full_name.trim();
     const rawPhone = editForm.phone.trim();
     const cleanEmail = editForm.email.trim();
-    const cleanImage = editForm.image || '';
-
-    if (!cleanName) {
-      setEditError('Full name is required.');
+    const nameError = memberNameError(editForm.full_name);
+    if (nameError) {
+      setEditError(nameError);
       return;
     }
 
@@ -103,45 +93,20 @@ export default function MemberEditModal({
       }
     }
 
-    const oldPhone = String(member.phone || '').trim();
-    const oldName = String(member.full_name || '').trim();
-
-    const prevPhones = new Set(
-      Array.isArray(member.previous_phones) ? member.previous_phones : []
-    );
-    if (oldPhone && oldPhone !== rawPhone) {
-      prevPhones.add(oldPhone);
+    setSaving(true);
+    setEditError('');
+    try {
+      await onSaveMember({ ...member, full_name: cleanName, phone: rawPhone, email: cleanEmail }, file);
+    } catch (error) {
+      setEditError(error.message || 'Could not update member.');
+    } finally {
+      setSaving(false);
     }
-
-    const prevNames = new Set(
-      Array.isArray(member.previous_names) ? member.previous_names : []
-    );
-    if (oldName && oldName.toLowerCase() !== cleanName.toLowerCase()) {
-      prevNames.add(oldName);
-    }
-
-    const resolvedId = member.member_id ?? member.id;
-
-    const updated = {
-      ...member,
-      ...(resolvedId != null ? { id: resolvedId, member_id: resolvedId } : {}),
-      image: cleanImage,
-      photo_url: cleanImage,
-      full_name: cleanName,
-      phone: rawPhone,
-      email: cleanEmail,
-      previous_phones: Array.from(prevPhones),
-      previous_names: Array.from(prevNames),
-      updated_by: userRole || 'Receptionist',
-      updated_at: new Date().toISOString(),
-    };
-
-    onSaveMember?.(updated);
   }
 
   return (
-    <Modal title="Edit Member Information" onClose={onClose}>
-      <form className="record-form mlp-edit-form" onSubmit={handleSubmit}>
+    <Modal title="Edit Member Information" onClose={onClose} dismissible={!saving}>
+      <form className="record-form mlp-edit-form" onSubmit={handleSubmit} inert={saving} aria-busy={saving}>
         <div
           className="mlp-reg-photo-card"
           style={{
@@ -164,9 +129,9 @@ export default function MemberEditModal({
               flexShrink: 0,
             }}
           >
-            {editForm.image ? (
+            {image ? (
               <img
-                src={editForm.image}
+                src={image}
                 alt={editForm.full_name || 'Member'}
                 style={{
                   width: '100%',
@@ -189,7 +154,7 @@ export default function MemberEditModal({
           >
             <strong>Member Photo</strong>
             <p className="mlp-reg-photo-hint">
-              Choose an image file. Remove or replace anytime before saving.
+              {PHOTO_HINT}
             </p>
             <div
               className="mlp-reg-photo-btns"
@@ -203,7 +168,7 @@ export default function MemberEditModal({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
+                accept={PHOTO_TYPES}
                 className="mlp-hidden-file"
                 onChange={handlePhotoFileChange}
               />
@@ -268,7 +233,7 @@ export default function MemberEditModal({
           />
         </label>
 
-        {editError && <p className="alert">{editError}</p>}
+        {editError && <p className="alert" role="alert">{editError}</p>}
 
         <div
           className="form-actions"
@@ -288,8 +253,8 @@ export default function MemberEditModal({
             ↻ Refresh
           </button>
 
-          <button type="submit" className="button primary">
-            Save Changes
+          <button type="submit" className="button primary" disabled={saving}>
+            {saving ? 'Saving…' : 'Save Changes'}
           </button>
         </div>
       </form>

@@ -5,7 +5,7 @@ import Badge from '../../../components/ui/Badge';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 import formatDateTime from '../../../utils/formatDateTime';
-import { getInitials } from '../utils/memberHelpers';
+import MemberAvatar from '../components/MemberAvatar';
 import './MemberProfilePage.css';
 
 const money = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
@@ -27,8 +27,7 @@ function ProfileDetails({ member }) {
   return <>
     <section className="panel member-profile-summary">
       <div className="person">
-        {member.image ? <img className="avatar" src={member.image} alt="" /> :
-          <span className="avatar">{getInitials(member.full_name)}</span>}
+        <MemberAvatar member={member} />
         <div><h2>{member.full_name}</h2><span className="reference">{member.member_code}</span></div>
         <Badge>{member.status}</Badge>
       </div>

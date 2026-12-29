@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { STAFF_POSITIONS } from '../src/features/staff/utils/staffConstants.js';
+import { resources } from '../src/lib/resourceConfig.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const globalCss = read('../src/styles/global.css');
@@ -52,6 +54,16 @@ test('authorization-denied Staff list state does not expose the creation action'
   const deniedBranch = listPage.match(/if \(denied\) \{([\s\S]*?)\n  \}/)?.[1] || '';
   assert.doesNotMatch(deniedBranch, /\{header\}/);
   assert.doesNotMatch(deniedBranch, /Add staff/);
+});
+
+test('Add staff offers the same required position choices in both modes and retains existing titles', () => {
+  const position = staffForm.match(/<select\s+name="position"[\s\S]*?<\/select>/)?.[0] || '';
+  assert.match(position, /<option value="" disabled>Select position<\/option>/);
+  assert.match(position, /STAFF_POSITIONS\.map/);
+  assert.match(position, /value=\{initialValues\.position\}/);
+  assert.deepEqual(resources.staff.fields.find((field) => field.key === 'position').options, STAFF_POSITIONS);
+  assert.ok(STAFF_POSITIONS.includes('Trainer'));
+  assert.equal(new Set(STAFF_POSITIONS).size, STAFF_POSITIONS.length);
 });
 
 test('employment controls share the authoritative pending state', () => {
