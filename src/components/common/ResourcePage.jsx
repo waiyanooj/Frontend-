@@ -9,6 +9,7 @@ import { resources, recordLabel } from "../../lib/resourceConfig";
 import { useAuth } from "../../features/auth/hooks/useAuth";
 import { canCreate, canUpdate } from "../../config/permissions";
 import PageHeader from "./PageHeader";
+import TablePagination from "./TablePagination";
 import Icon from "../ui/Icon";
 import Badge from "../ui/Badge";
 import Modal from "../ui/Modal";
@@ -34,7 +35,7 @@ export default function ResourcePage({ resource }) {
         r.status === filter ||
         r.condition_status === filter),
   );
-  const shown = rows.slice((page - 1) * 8, page * 8);
+  const shown = rows.slice((page - 1) * 5, page * 5);
   function display(row, field) {
     const value = row[field.key];
     if (field.ref)
@@ -297,7 +298,6 @@ export default function ResourcePage({ resource }) {
                   ))}
               </select>
             )}
-            <span className="muted">{rows.length} records</span>
           </div>
           <div className="table-scroll">
             <table>
@@ -374,27 +374,7 @@ export default function ResourcePage({ resource }) {
               </div>
             )}
           </div>
-          <div className="table-footer">
-            <span>
-              {rows.length ? (page - 1) * 8 + 1 : 0}â€“
-              {Math.min(page * 8, rows.length)} of {rows.length} records
-            </span>
-            <div>
-              <button
-                disabled={page === 1}
-                onClick={() => setPage((p) => p - 1)}
-              >
-                Previous
-              </button>
-              <span>{page}</span>
-              <button
-                disabled={page * 8 >= rows.length}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </button>
-            </div>
-          </div>
+          <TablePagination page={page} total={rows.length} onPageChange={setPage} />
         </section>
       )}
       {editing && (

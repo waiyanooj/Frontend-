@@ -23,9 +23,8 @@ export const navigation = [
     label: 'Members',
     icon: 'members',
     items: [
-      ['members', 'Member list'],
       ['member-register', 'Register member'],
-      ['pending-registrations', 'Pending registrations'],
+      ['members', 'Member list'],
       ['subscriptions', 'Subscriptions'],
     ],
   },
@@ -34,6 +33,7 @@ export const navigation = [
     icon: 'plans',
     items: [
       ['plans', 'Membership plans'],
+      ['daily-passes', 'Daily pass plans'],
       ['promotions', 'Promotions'],
     ],
   },
@@ -43,8 +43,6 @@ export const navigation = [
     items: [
       ['pass-sales', 'Sell daily pass'],
       ['pass-records', 'Daily pass records'],
-      ['daily-passes', 'Daily pass plans'],
-      ['daily-package', 'Manage daily passes'],
     ],
   },
   {
@@ -62,7 +60,6 @@ export const navigation = [
     items: [
       ['reports', 'Financial reports'],
       ['payment-report', 'Payment reports'],
-      ['history-analytics', 'History & analytics'],
     ],
   },
   {

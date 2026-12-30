@@ -3,7 +3,7 @@ import { usePaymentReportQuery } from './reportQueries.js';
 import { defaultRange, rangeError } from '../utils/reportUtils.js';
 
 const SEARCH_DEBOUNCE_MS = 300;
-const PAGE_LIMIT = 10;
+const PAGE_LIMIT = 5;
 
 export function usePaymentReport({ withAccessToken, api } = {}) {
   const [range, setRange] = useState(defaultRange);

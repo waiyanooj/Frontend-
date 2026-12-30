@@ -116,7 +116,7 @@ export default function StaffListPage() {
         </div>
       )}
       <section className="panel">
-        <div className="table-toolbar" style={{ flexWrap: 'wrap' }}>
+        <div className="table-toolbar table-filter-bar">
           <div className="search-box">
             <Icon name="search" size={18} />
             <input
@@ -144,9 +144,7 @@ export default function StaffListPage() {
             <option value="linked">With a login</option>
             <option value="unlinked">Without a login</option>
           </select>
-          <span className="muted">
-            {loading ? 'Loading…' : fetching ? 'Refreshing…' : `${pagination.total} records`}
-          </span>
+          <button type="button" className="table-filter-reset" onClick={() => { setSearch(''); setStatus(''); setAccount('all'); setPage(1); }}>Reset</button>
         </div>
         <div className="table-scroll staff-table-scroll">
           <table className="staff-table">

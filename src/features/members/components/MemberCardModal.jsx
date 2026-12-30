@@ -220,7 +220,15 @@ export default function MemberCardModal({ member, onClose }) {
       return;
     }
 
-    const printWin = window.open('', '_blank', 'width=960,height=640');
+    const printWidth = 960;
+    const printHeight = 640;
+    const printLeft = Math.max(0, Math.round((window.screen.availWidth - printWidth) / 2));
+    const printTop = Math.max(0, Math.round((window.screen.availHeight - printHeight) / 2));
+    const printWin = window.open(
+      '',
+      '_blank',
+      `width=${printWidth},height=${printHeight},left=${printLeft},top=${printTop}`
+    );
     if (!printWin) {
       window.print?.();
       return;
@@ -390,14 +398,6 @@ export default function MemberCardModal({ member, onClose }) {
       )}
 
       <div className="form-actions mlp-card-footer-actions">
-        <button
-          type="button"
-          className="button primary"
-          onClick={handlePrintCard}
-        >
-          Print Card
-        </button>
-
         <div className="mlp-share-anchor" ref={shareWrapRef}>
           {shareOpen && (
             <div
@@ -457,6 +457,14 @@ export default function MemberCardModal({ member, onClose }) {
             {sharingApp ? 'Preparing…' : 'Share'}
           </button>
         </div>
+
+        <button
+          type="button"
+          className="button primary"
+          onClick={handlePrintCard}
+        >
+          Print Card
+        </button>
       </div>
     </Modal>
   );

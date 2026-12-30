@@ -307,9 +307,19 @@ nav {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-10);
-  margin-bottom: 26px;
+  margin-bottom: 16px;
 }
 .page-heading p {
+  margin-top: var(--space-2);
+  margin-bottom: 0;
+}
+.page-heading h1,
+.page-heading h2 {
+  color: var(--text);
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: -1.1px;
+  font-weight: 650;
   margin-bottom: 0;
 }
 .eyebrow {
@@ -764,9 +774,144 @@ tbody tr:hover {
 }
 .table-toolbar {
   display: flex;
-  gap: var(--space-7);
+  flex-wrap: wrap;
+  gap: var(--space-5);
   align-items: center;
   padding: var(--space-10);
+}
+.table-toolbar.table-filter-bar,
+.mlp-filter-bar.table-filter-bar,
+.staff-table-toolbar.table-filter-bar,
+.history-filters.table-filter-bar,
+.payp-filter-top.table-filter-bar,
+.payp-filter-card.table-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-8) var(--space-10);
+  box-sizing: border-box;
+}
+.table-filter-bar > .search-box,
+.table-filter-bar > .history-search-field {
+  flex: 1 1 240px;
+  width: auto;
+  min-width: min(220px, 100%);
+  max-width: none;
+  height: 38px;
+  min-height: 38px;
+  box-sizing: border-box;
+}
+.table-filter-bar > .staff-search-box {
+  flex: 1 1 240px;
+  width: auto;
+  min-width: min(220px, 100%);
+  max-width: none;
+  height: 38px;
+  min-height: 38px;
+  box-sizing: border-box;
+}
+.table-filter-bar > label {
+  flex: 1 1 130px;
+  min-width: 120px;
+}
+.table-filter-bar input:not([type="checkbox"]):not([type="radio"]),
+.table-filter-bar select,
+.table-filter-bar > button,
+.table-filter-bar .button {
+  min-height: 38px;
+  height: 38px;
+  box-sizing: border-box;
+  font-size: var(--font-size-md);
+}
+.table-filter-bar > input:not([type="checkbox"]):not([type="radio"]),
+.table-filter-bar > select,
+.table-filter-bar .payp-date-group > input,
+.table-filter-bar .payp-date-group > select {
+  padding: 0 var(--space-6);
+}
+.table-filter-bar .search-box input,
+.table-filter-bar .history-search-field input,
+.table-filter-bar .staff-search-box input {
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+.table-filter-bar input:not([type="checkbox"]):not([type="radio"]):focus,
+.table-filter-bar select:focus,
+.table-filter-bar .search-box:focus-within,
+.table-filter-bar .history-search-field:focus-within {
+  border-color: var(--control-border);
+  outline: 2px solid var(--white-14);
+  outline-offset: 1px;
+}
+.table-filter-bar .history-filter-field input:focus,
+.table-filter-bar .history-filter-field select:focus {
+  border-color: var(--control-border);
+  outline: 2px solid var(--white-14);
+  outline-offset: 1px;
+}
+.table-filter-bar .history-reset-button,
+.table-filter-bar .staff-refresh-button {
+  min-height: 38px;
+  height: 38px;
+  padding-inline: var(--space-7);
+  border-radius: var(--radius-md);
+}
+.table-filter-bar .dp-filter-reset-btn,
+.table-filter-bar .mlp-reset-btn,
+.table-filter-bar .table-filter-reset {
+  margin-left: auto;
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  border-radius: var(--radius-md);
+  padding-inline: var(--space-7);
+  white-space: nowrap;
+}
+.table-filter-bar .dp-filter-reset-btn:hover,
+.table-filter-bar .mlp-reset-btn:hover,
+.table-filter-bar .table-filter-reset:hover {
+  color: var(--accent-hover);
+  background: var(--accent-highlight);
+  border-color: var(--accent);
+}
+.table-filter-bar .dp-reset-icon {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+.table-filter-bar .dp-filter-reset-btn:hover .dp-reset-icon {
+  color: var(--accent-hover);
+  background: var(--accent-highlight);
+  border-color: var(--accent);
+}
+.table-filter-bar .dp-filter-reset-btn.is-dirty {
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+.table-filter-bar .history-reset-button {
+  margin-left: auto;
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+}
+.table-filter-bar .history-reset-button:hover {
+  color: var(--accent-hover);
+  border-color: var(--accent);
+  background: var(--accent-highlight);
+}
+.table-filter-bar .class-attendance-clear {
+  margin-left: auto;
+}
+.table-filter-bar .payp-date-group,
+.table-filter-bar .payp-select-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-5);
 }
 .table-toolbar > .muted {
   margin-left: auto;
@@ -792,7 +937,8 @@ tbody tr:hover {
   padding: var(--space-6) 0;
 }
 .search-box:focus-within {
-  outline: var(--focus-ring);
+  outline: 2px solid var(--white-14);
+  outline-offset: 1px;
 }
 .table-toolbar select {
   padding: var(--space-5);
@@ -802,7 +948,7 @@ tbody tr:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 17px 22px;
+  padding: 8px 14px;
   border-top: 1px solid var(--border);
   font-size: var(--font-size-sm);
   color: var(--muted);
@@ -810,14 +956,17 @@ tbody tr:hover {
 .table-footer > div {
   display: flex;
   align-items: center;
-  gap: 15px;
+  gap: 9px;
 }
 .table-footer button {
   border: 1px solid var(--control-border);
-  padding: 7px 11px;
+  padding: 5px 9px;
   border-radius: var(--radius-sm);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
 }
+.table-pagination > div > span { min-width: 42px; text-align: center; color: var(--text-secondary); }
+table thead th { padding-block: 9px !important; }
+table tbody td { padding-block: 11px !important; }
 .footer {
   display: flex;
   justify-content: space-between;
@@ -1483,6 +1632,18 @@ th,
 .class-row strong {
   font-size: var(--font-size-base);
 }
+th {
+  font-size: var(--table-header-size);
+}
+td {
+  font-size: var(--table-cell-size);
+}
+.badge {
+  padding: 5px 9px;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-medium);
+}
 .stat-detail,
 .panel-heading p,
 .class-row p,
@@ -1763,4 +1924,75 @@ dialog.modal-wide { width:min(720px,calc(100% - 32px)); overflow:auto; }
     text-align: center;
     font-size: 11px;
   }
+}
+
+/* Shared table typography and lightweight row actions. */
+table thead th {
+  font-family: var(--font-sans) !important;
+  font-size: var(--table-header-size) !important;
+  font-weight: var(--weight-semibold) !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+}
+
+table tbody td {
+  font-family: var(--font-sans) !important;
+  font-size: var(--table-cell-size) !important;
+}
+
+table tbody td :is(button, a) {
+  appearance: none !important;
+  display: inline !important;
+  width: auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+  transition: none !important;
+  color: var(--accent) !important;
+  font-family: var(--font-sans) !important;
+  font-size: var(--table-cell-size) !important;
+  font-weight: var(--weight-semibold) !important;
+  line-height: inherit !important;
+  text-align: inherit !important;
+  text-decoration: none !important;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+table tbody td :is(button, a):hover {
+  color: var(--accent-hover) !important;
+  text-decoration: underline !important;
+}
+
+table tbody td :is(button, a):focus-visible {
+  outline: var(--focus-ring) !important;
+  outline-offset: 3px;
+}
+
+table tbody td :is(button, a):is(.danger, .delete, .destructive, .staff-delete-button, .schedule-delete-action, .rw-btn--danger, [class*="delete"], [aria-label^="Delete"]) {
+  color: var(--danger) !important;
+}
+
+table tbody td :is(button, a):is(.danger, .delete, .destructive, .staff-delete-button, .schedule-delete-action, .rw-btn--danger, [class*="delete"], [aria-label^="Delete"]):hover {
+  color: var(--danger-hover) !important;
+}
+
+/* Search and filter controls keep their resting appearance while focused. */
+html body :is([class*="search"], [class*="filter"]):is(input, select, button):focus,
+html body :is([class*="search"], [class*="filter"]) :is(input, select, button):focus,
+html body :is([class*="search"], [class*="filter"]) :is(input, select, button):focus-visible {
+  border-color: var(--control-border) !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+html body :is([class*="search"], [class*="filter"]):focus-within {
+  border-color: var(--control-border) !important;
+  outline: none !important;
+  box-shadow: none !important;
 }

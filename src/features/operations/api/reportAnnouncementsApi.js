@@ -42,7 +42,6 @@ function normalizeReport(report = {}) {
     submitted_by_user_id: report.submittedByUserId ?? report.submitted_by_user_id,
     submitted_role: report.submittedRole ?? report.submitted_role,
     report_type: report.reportType ?? report.report_type,
-    related_class_id: report.relatedClassId ?? report.related_class_id,
     content: report.content ?? report.details ?? '',
     status: titleCaseStatus(report.status),
     reviewed_by_user_id: report.reviewedByUserId ?? report.reviewed_by_user_id,
@@ -92,6 +91,11 @@ function normalizeAnnouncement(item = {}) {
 export function createReportAnnouncementsApi(client = httpClient) {
   const requestOptions = (accessToken, signal) => ({ accessToken, signal });
   return {
+    async listReportTypes(accessToken, signal) {
+      const data = payloadData(await client.get('/operations/reports/types', requestOptions(accessToken, signal)));
+      if (!Array.isArray(data.reportTypes)) throw new Error('Invalid report types response.');
+      return data.reportTypes.map((type) => String(type || '').trim()).filter(Boolean);
+    },
     async listReports(accessToken, signal) {
       const data = payloadData(await client.get('/operations/reports', requestOptions(accessToken, signal)));
       if (!Array.isArray(data.reports)) throw new Error('Invalid reports response.');
@@ -101,7 +105,6 @@ export function createReportAnnouncementsApi(client = httpClient) {
       const json = {
         title: values.title,
         report_type: values.report_type,
-        related_class_id: values.related_class_id || null,
         content: values.content,
         attachments: values.attachments || [],
       };
@@ -135,6 +138,7 @@ export function createReportAnnouncementsApi(client = httpClient) {
         body: item.body ?? item.message ?? '',
         effectiveFrom: item.effectiveFrom ?? item.effective_from,
         createdAt: item.publishedAt ?? item.published_at ?? item.createdAt ?? item.created_at,
+        restoredFromVersion: item.restoredFromVersion ?? item.restored_from_version ?? null,
       }));
     },
     async publishAnnouncement(accessToken, values) {
@@ -146,6 +150,17 @@ export function createReportAnnouncementsApi(client = httpClient) {
         effective_from: values.effective_from,
         ...(values.id ? { parentId: values.id } : {}),
       } }));
+      return normalizeAnnouncement(data.announcement);
+    },
+    async restoreAnnouncement(accessToken, id, version) {
+      if (!Number.isInteger(Number(version)) || Number(version) < 1) {
+        throw new Error('Choose a valid announcement version to restore.');
+      }
+      const data = payloadData(await client.post(`/operations/announcements/${encodeURIComponent(id)}/restore`, {
+        accessToken,
+        csrf: true,
+        json: { version: Number(version) },
+      }));
       return normalizeAnnouncement(data.announcement);
     },
     async acknowledge(accessToken, id, note) {

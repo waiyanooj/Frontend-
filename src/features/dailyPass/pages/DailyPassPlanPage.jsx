@@ -241,7 +241,6 @@ export default function DailyPassPlanPage({ onNavigate }) {
     <section className="dp-page">
       <div className="page-heading">
         <div>
-          <div className="eyebrow">DAILY PASSES</div>
           <h1>Daily Pass Plans</h1>
           <p>
             Configure single-day pass plans, pricing, and availability.

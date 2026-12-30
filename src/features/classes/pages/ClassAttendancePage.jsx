@@ -17,7 +17,7 @@ import { useClassSchedulesQuery } from '../hooks/classesQueries.js';
 import './classAttendance.css';
 
 const GYM_TIME_ZONE = 'Asia/Yangon';
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 5;
 const ATTENDANCE_STATUSES = ['attended', 'missed', 'cancelled'];
 
 function getYangonDate(value = new Date()) {
@@ -784,7 +784,7 @@ export default function ClassAttendancePage() {
           )}
         </div>
 
-        <div className="table-toolbar class-attendance-filters">
+        <div className="table-toolbar class-attendance-filters table-filter-bar">
           <label className="class-attendance-filter">
             Class
             <select

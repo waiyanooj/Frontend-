@@ -1,5 +1,4 @@
 export default function PageHeader({
-  eyebrow = "IRONPULSE WORKSPACE",
   title,
   description,
   children,
@@ -7,9 +6,8 @@ export default function PageHeader({
   return (
     <div className="page-heading">
       <div>
-        <div className="eyebrow">{eyebrow}</div>
         <h1>{title}</h1>
-        <p>{description}</p>
+        {description && <p>{description}</p>}
       </div>
       <div className="heading-actions">{children}</div>
     </div>

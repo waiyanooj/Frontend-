@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import TablePagination from '../../../components/common/TablePagination';
 import Icon from '../../../components/ui/Icon';
 import { useMonthlyReportQuery } from '../hooks/expenseQueries.js';
 import { currentMonthText, formatMoney } from '../utils/expenseValidation.js';
@@ -9,8 +10,12 @@ import { currentMonthText, formatMoney } from '../utils/expenseValidation.js';
  */
 export default function ExpenseSummary({ withAccessToken }) {
   const [month, setMonth] = useState(currentMonthText);
+  const [tablePage, setTablePage] = useState(1);
   const query = useMonthlyReportQuery({ withAccessToken, month });
   const report = query.data;
+  const expenseRows = report?.expensesByCategory || [];
+  const safeTablePage = Math.min(tablePage, Math.max(1, Math.ceil(expenseRows.length / 5)));
+  const visibleExpenseRows = expenseRows.slice((safeTablePage - 1) * 5, safeTablePage * 5);
   const net = report?.netProfit ?? 0;
 
   return (
@@ -26,7 +31,7 @@ export default function ExpenseSummary({ withAccessToken }) {
             type="month"
             value={month}
             max={currentMonthText()}
-            onChange={(event) => event.target.value && setMonth(event.target.value)}
+            onChange={(event) => { if (event.target.value) { setMonth(event.target.value); setTablePage(1); } }}
             aria-label="Report month"
           />
         </label>
@@ -60,22 +65,25 @@ export default function ExpenseSummary({ withAccessToken }) {
       )}
 
       {report?.expensesByCategory.length > 0 && (
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr><th>Category</th><th>Entries</th><th>Total</th></tr>
-            </thead>
-            <tbody>
-              {report.expensesByCategory.map((row) => (
-                <tr key={row.categoryId}>
-                  <td className="strong-cell">{row.categoryName}</td>
-                  <td>{row.count}</td>
-                  <td>{formatMoney(row.total)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr><th>Category</th><th>Entries</th><th>Total</th></tr>
+              </thead>
+              <tbody>
+                {visibleExpenseRows.map((row) => (
+                  <tr key={row.categoryId}>
+                    <td className="strong-cell">{row.categoryName}</td>
+                    <td>{row.count}</td>
+                    <td>{formatMoney(row.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <TablePagination page={safeTablePage} total={expenseRows.length} onPageChange={setTablePage} />
+        </>
       )}
     </section>
   );

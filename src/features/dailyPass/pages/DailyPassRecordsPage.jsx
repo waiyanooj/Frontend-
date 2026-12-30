@@ -1,4 +1,5 @@
 import EmptyState from '../../../components/common/EmptyState';
+import TablePagination from '../../../components/common/TablePagination';
 import { useEffect, useMemo, useState } from 'react';
 import Modal from '../../../components/ui/Modal';
 import * as dailyPassApi from '../api/dailyPassApi';
@@ -6,6 +7,7 @@ import { getDailyPassStatus } from '../utils/dailyPassStatus';
 import './DailyPass.css';
 
 const { getTodayISO } = dailyPassApi;
+const TABLE_PAGE_SIZE = 5;
 
 function normalizePhone(rawPhone) {
   const digits = String(rawPhone || '').replace(/\D/g, '');
@@ -172,11 +174,12 @@ export default function DailyPassRecordsPage({ onNavigate }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const [selectedDate, setSelectedDate] = useState('');
+  const [selectedDate, setSelectedDate] = useState(() => getTodayISO());
   const [query, setQuery] = useState('');
   const [planFilter, setPlanFilter] = useState('ALL');
   const [promoFilter, setPromoFilter] = useState('ALL');
   const [selectedGuestRow, setSelectedGuestRow] = useState(null);
+  const [tablePage, setTablePage] = useState(1);
 
   const isPromoMode = promoFilter !== 'ALL';
 
@@ -204,7 +207,7 @@ export default function DailyPassRecordsPage({ onNavigate }) {
 
   const hasActiveFilters =
     Boolean(query.trim()) ||
-    selectedDate !== '' ||
+    (selectedDate !== '' && selectedDate !== today) ||
     planFilter !== 'ALL' ||
     promoFilter !== 'ALL';
 
@@ -323,6 +326,9 @@ export default function DailyPassRecordsPage({ onNavigate }) {
       );
     });
   }, [enrichedRecords, isPromoMode, selectedDate, planFilter, promoFilter, query]);
+  const tablePages = Math.max(1, Math.ceil(filtered.length / TABLE_PAGE_SIZE));
+  const safeTablePage = Math.min(tablePage, tablePages);
+  const visibleRecords = filtered.slice((safeTablePage - 1) * TABLE_PAGE_SIZE, safeTablePage * TABLE_PAGE_SIZE);
 
   const promoSummary = useMemo(() => {
     if (!isPromoMode) return null;
@@ -441,7 +447,7 @@ export default function DailyPassRecordsPage({ onNavigate }) {
     setQuery('');
     setPromoFilter('ALL');
     setPlanFilter('ALL');
-    setSelectedDate('');
+    setSelectedDate(today);
     setError('');
     setLoading(true);
   }
@@ -452,13 +458,14 @@ export default function DailyPassRecordsPage({ onNavigate }) {
       setSelectedDate('');
       setPlanFilter('ALL');
     } else {
-      setSelectedDate('');
+      setSelectedDate(today);
     }
   }
 
   function handleDateChange(value) {
     if (promoFilter !== 'ALL') {
       setPromoFilter('ALL');
+      setSelectedDate(today);
     }
     setSelectedDate(value);
   }
@@ -466,7 +473,7 @@ export default function DailyPassRecordsPage({ onNavigate }) {
   function handlePlanChange(value) {
     if (promoFilter !== 'ALL') {
       setPromoFilter('ALL');
-      setSelectedDate('');
+      setSelectedDate(today);
     }
     setPlanFilter(value);
   }
@@ -478,7 +485,6 @@ export default function DailyPassRecordsPage({ onNavigate }) {
     <section className="dp-page">
       <div className="page-heading">
         <div>
-          <div className="eyebrow">DAILY PASS</div>
           <h1>Daily Pass Records</h1>
           {isPromoMode ? (
             <p>
@@ -508,7 +514,7 @@ export default function DailyPassRecordsPage({ onNavigate }) {
       )}
 
       <div className="panel">
-        <div className="table-toolbar" style={{ flexWrap: 'wrap', gap: '8px' }}>
+        <div className="table-toolbar table-filter-bar">
           <div className="search-box">
             <input
               type="text"
@@ -525,26 +531,6 @@ export default function DailyPassRecordsPage({ onNavigate }) {
             value={selectedDate}
             onChange={(e) => handleDateChange(e.target.value)}
           />
-
-          {!isPromoMode && selectedDate !== today && (
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => setSelectedDate(today)}
-            >
-              Today
-            </button>
-          )}
-
-          {!isPromoMode && selectedDate !== '' && (
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => setSelectedDate('')}
-            >
-              All Dates
-            </button>
-          )}
 
           <select
             aria-label="Filter by plan"
@@ -601,7 +587,7 @@ export default function DailyPassRecordsPage({ onNavigate }) {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((row) => {
+              {visibleRecords.map((row) => {
                 const receipt = getReceiptNo(row);
                 const guestName = getGuestName(row);
                 const guestPhone = getGuestPhone(row);
@@ -629,7 +615,7 @@ export default function DailyPassRecordsPage({ onNavigate }) {
                           className="dp-guest-history-link"
                           onClick={() => setSelectedGuestRow(row)}
                         >
-                          History ({row._totalVisits}x) →
+                          History ({row._totalVisits}x) ↗
                         </button>
                       </div>
                     </td>
@@ -681,6 +667,7 @@ export default function DailyPassRecordsPage({ onNavigate }) {
             </tbody>
           </table>
         </div>
+        <TablePagination page={safeTablePage} pageSize={TABLE_PAGE_SIZE} total={filtered.length} onPageChange={setTablePage} />
 
         {!filtered.length && loading && (
           <div className="empty-state" role="status">Loading daily pass records...</div>

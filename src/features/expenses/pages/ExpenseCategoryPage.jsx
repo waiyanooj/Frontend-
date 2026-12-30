@@ -107,7 +107,7 @@ export default function ExpenseCategoryPage() {
       )}
 
       <section className="panel">
-        <div className="table-toolbar">
+        <div className="table-toolbar table-filter-bar">
           <div className="search-box">
             <Icon name="search" size={18} />
             <input
@@ -123,9 +123,6 @@ export default function ExpenseCategoryPage() {
               <option key={item.value} value={item.value}>{item.label}</option>
             ))}
           </select>
-          <span className="muted">
-            {loading ? 'Loading…' : query.isFetching ? 'Refreshing…' : `${pagination.total} records`}
-          </span>
         </div>
 
         <div className="table-scroll">

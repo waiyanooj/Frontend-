@@ -140,7 +140,7 @@ export function calculatePassPricing({ plan, promo, joinedDate, today }) {
   if (promo && basePrice > 0) {
     if (benefitType === 'discount_percent' || benefitType === 'percent') {
       const pct = Number(promo.discount_percent ?? promo.discountValue ?? 0);
-      discountAmount = Math.round(basePrice * pct) / 100;
+      discountAmount = Math.round((basePrice * pct) / 100 / 100) * 100;
     } else {
       const amt = Number(promo.discount_amount ?? promo.discountValue ?? 0);
       discountAmount = amt;

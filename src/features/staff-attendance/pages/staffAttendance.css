@@ -16,7 +16,7 @@ main.page-content:has(> .staff-attendance-page) {
   justify-content: space-between;
   align-items: flex-end;
   gap: var(--space-10);
-  margin-bottom: 27px;
+  margin-bottom: 16px;
 }
 
 .staff-attendance-eyebrow,
@@ -45,20 +45,22 @@ main.page-content:has(> .staff-attendance-page) {
 
 .staff-attendance-heading h1 {
   margin: 0;
-  font-size: clamp(30px, 4vw, 42px);
-  font-weight: 850;
-  letter-spacing: -1.7px;
-  line-height: 1.1;
+  color: var(--text);
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -1.1px;
+  line-height: 1.2;
 }
 
 .staff-attendance-heading h1 span {
-  color: var(--schedule-accent);
+  color: inherit;
 }
 
 .staff-attendance-heading p {
-  margin: var(--space-5) 0 0;
-  color: var(--schedule-muted);
-  font-size: var(--font-size-md);
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+  font-size: var(--font-size-base);
+  line-height: 1.65;
 }
 
 .staff-add-button {

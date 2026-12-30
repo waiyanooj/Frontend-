@@ -22,7 +22,18 @@ import {
 } from '../utils/memberHelpers';
 import './MemberListPage.css';
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 5;
+function getMemberQueryFromHash() {
+  try {
+    const hash = window.location.hash || '';
+    const queryIndex = hash.indexOf('?');
+    if (queryIndex < 0) return '';
+    return new URLSearchParams(hash.slice(queryIndex + 1)).get('q') || '';
+  } catch {
+    return '';
+  }
+}
+
 function getMemberId(m) {
   return m?.member_id ?? m?.memberId ?? m?.id ?? '';
 }
@@ -33,6 +44,23 @@ function getSubId(s) {
 
 function getPlanId(p) {
   return p?.plan_id ?? p?.planId ?? p?.id ?? '';
+}
+
+function memberDateValues(member) {
+  return [
+    member?.joined_at, member?.joinedAt, member?.joined_on, member?.joinedOn,
+    member?.joined_date, member?.joinedDate, member?.join_date, member?.joinDate,
+    member?.date_joined, member?.dateJoined,
+    member?.registration_date, member?.registrationDate,
+    member?.registration_at, member?.registrationAt,
+    member?.registered_date, member?.registeredDate,
+    member?.registered_on, member?.registeredOn,
+    member?.registered_at, member?.registeredAt,
+    member?.register_date, member?.registerDate,
+    member?.subscription_created_at, member?.subscriptionCreatedAt,
+    member?.subscription_start_date, member?.subscriptionStartDate,
+    member?.created_at, member?.createdAt, member?.created_on, member?.createdOn,
+  ].filter((value) => value !== undefined && value !== null && value !== '');
 }
 
 export default function MemberListPage({ onNavigate }) {
@@ -55,9 +83,9 @@ export default function MemberListPage({ onNavigate }) {
 
   const todayIso = useMemo(() => getTodayIso(), []);
 
-  const [query, setQuery] = useState('');
-  const [selectedDate, setSelectedDate] = useState('');
-  const [dateMode, setDateMode] = useState('all'); // 'all' | 'today' | 'custom'
+  const [query, setQuery] = useState(() => getMemberQueryFromHash());
+  const [selectedDate, setSelectedDate] = useState(todayIso);
+  const [dateMode, setDateMode] = useState(() => getMemberQueryFromHash() ? 'all' : 'today'); // 'all' | 'today' | 'custom'
   const [planFilter, setPlanFilter] = useState('All');
   const [promoFilter, setPromoFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -66,6 +94,18 @@ export default function MemberListPage({ onNavigate }) {
   const [historyMember, setHistoryMember] = useState(null);
   const [editingMember, setEditingMember] = useState(null);
   const [actionNotice, setActionNotice] = useState('');
+
+  useEffect(() => {
+    function syncSearchFromHash() {
+      const incomingQuery = getMemberQueryFromHash();
+      setQuery(incomingQuery);
+      setDateMode(incomingQuery ? 'all' : 'today');
+      setSelectedDate(todayIso);
+      setPage(1);
+    }
+    window.addEventListener('hashchange', syncSearchFromHash);
+    return () => window.removeEventListener('hashchange', syncSearchFromHash);
+  }, [todayIso]);
 
   useEffect(() => {
     if (!hasAccess) return;
@@ -80,7 +120,33 @@ export default function MemberListPage({ onNavigate }) {
           member_id: getMemberId(member),
           member_code: member.member_code ?? member.memberCode,
           full_name: member.full_name ?? member.fullName,
-          joined_at: member.joined_at ?? member.joinedAt ?? member.createdAt,
+          joined_at:
+            member.joined_at ??
+            member.joinedAt ??
+            member.joined_on ??
+            member.joinedOn ??
+            member.joined_date ??
+            member.joinedDate ??
+            member.join_date ??
+            member.joinDate ??
+            member.date_joined ??
+            member.dateJoined ??
+            member.registration_date ??
+            member.registrationDate ??
+            member.registration_at ??
+            member.registrationAt ??
+            member.registered_date ??
+            member.registeredDate ??
+            member.registered_on ??
+            member.registeredOn ??
+            member.registered_at ??
+            member.registeredAt ??
+            member.register_date ??
+            member.registerDate ??
+            member.created_at ??
+            member.createdAt ??
+            member.created_on ??
+            member.createdOn,
         })));
       }
       if (Array.isArray(subscriptions)) setApiSubscriptions(subscriptions);
@@ -134,7 +200,7 @@ export default function MemberListPage({ onNavigate }) {
           id: subId,
           subscription_id: subId,
           subscription_code:
-            sub.subscription_code || sub.subscription_id || sub.id || '',
+            sub.subscription_code || '',
           plan_name:
             plan?.name ||
             sub.plan_name ||
@@ -142,6 +208,8 @@ export default function MemberListPage({ onNavigate }) {
             sub.plan_name_snapshot ||
             sub.planNameSnapshot ||
             '',
+          plan_tier:
+            sub.plan_tier_snapshot || sub.plan_tier || plan?.tier || '',
       };
       const keys = [sub.member_id ?? sub.memberId, sub.member_code ?? sub.memberCode]
         .filter((value) => value != null && value !== '')
@@ -234,9 +302,19 @@ export default function MemberListPage({ onNavigate }) {
           ...m,
           id: mid,
           member_id: mid,
-          joined_on: formatJoinedDate(m.joined_at || m.created_at),
+          // The backend's paginated /members response omits members.created_at.
+          // Subscription rows include created_at, so use the linked subscription
+          // timestamp to keep newly registered members in the default Today view.
+          subscription_created_at: sub?.created_at ?? sub?.createdAt ?? null,
+          subscription_start_date: sub?.start_date ?? sub?.startDate ?? null,
+          joined_on: formatJoinedDate(
+            m.joined_at || m.joinedAt || m.joined_on || m.joinedOn ||
+            m.registration_date || m.registrationDate || m.registered_at ||
+            m.registeredAt || m.created_at || m.createdAt ||
+            sub?.created_at || sub?.createdAt || sub?.start_date || sub?.startDate
+          ),
           subscription_id: sub?.subscription_id || sub?.id || null,
-          subscription_code: sub?.subscription_code || sub?.subscription_id || sub?.id || null,
+          subscription_code: sub?.subscription_code || null,
           latest_payment_receipt_no:
             latestPayment?.receipt_no || latestPayment?.receiptNo || '',
           plan_name:
@@ -247,6 +325,8 @@ export default function MemberListPage({ onNavigate }) {
             m.plan_name_snapshot ||
             m.planNameSnapshot ||
             '—',
+          plan_tier:
+            sub?.plan_tier || sub?.plan_tier_snapshot || m.plan_tier || m.planTier || '',
           expiry_date: sub?.end_date || null,
           subscription_status: sub?.status || null,
           promo_code_resolved: promoCode,
@@ -302,7 +382,10 @@ export default function MemberListPage({ onNavigate }) {
         return false;
       }
 
-      if (activeDateTarget && m.joined_on !== activeDateTarget) {
+      if (
+        activeDateTarget &&
+        !memberDateValues(m).some((value) => formatJoinedDate(value) === activeDateTarget)
+      ) {
         return false;
       }
 
@@ -374,22 +457,10 @@ export default function MemberListPage({ onNavigate }) {
     [filteredRows, safePage]
   );
 
-  function handleSelectAllDates() {
-    setDateMode('all');
-    setSelectedDate('');
-    setPage(1);
-  }
-
-  function handleSelectToday() {
-    setDateMode('today');
-    setSelectedDate(todayIso);
-    setPage(1);
-  }
-
   function handleResetFilters() {
     setQuery('');
-    setSelectedDate('');
-    setDateMode('all');
+    setSelectedDate(todayIso);
+    setDateMode('today');
     setPlanFilter('All');
     setPromoFilter('All');
     setStatusFilter('All');
@@ -403,9 +474,10 @@ export default function MemberListPage({ onNavigate }) {
     onNavigate('member-register');
   }
 
-  function goToSubscriptionById(subId) {
+  function goToSubscriptionById(subId, subscriptionCode) {
     if (!subId) return;
-    onNavigate(`subscriptions?q=${encodeURIComponent(subId)}`);
+    const key = subscriptionCode || subId;
+    onNavigate(`subscriptions?q=${encodeURIComponent(key)}`);
   }
 
   function goToPromotionCard(promoCode) {
@@ -528,7 +600,7 @@ export default function MemberListPage({ onNavigate }) {
     <section className="mlp-page">
       <div className="page-heading">
         <div>
-          <h2>Members</h2>
+          <h1>Members</h1>
           <p className="muted">
             {dateSummaryLabel} · {filteredRows.length} records
             {loadingSync ? ' · Syncing…' : ''}
@@ -581,9 +653,6 @@ export default function MemberListPage({ onNavigate }) {
             setDateMode(val ? 'custom' : 'all');
             setPage(1);
           }}
-          dateMode={dateMode}
-          onSelectToday={handleSelectToday}
-          onSelectAllDates={handleSelectAllDates}
           planFilter={planFilter}
           onPlanFilterChange={(val) => {
             setPlanFilter(val);
@@ -602,22 +671,17 @@ export default function MemberListPage({ onNavigate }) {
             setPage(1);
           }}
           onReset={handleResetFilters}
-          totalFilteredCount={filteredRows.length}
         />
 
         <div className="table-scroll">
           <table className="mlp-table">
             <thead>
               <tr>
-                <th className="mlp-col-code">Code</th>
-                <th className="mlp-col-joined">Joined Date</th>
                 <th className="mlp-col-member">Member</th>
+                <th className="mlp-col-plan">Plan &amp; promotion</th>
                 <th className="mlp-col-sub">Subscription</th>
-                <th className="mlp-col-plan">Plan</th>
-                <th className="mlp-col-promo">Promotion</th>
-                <th className="mlp-col-status">Status</th>
-                <th className="mlp-col-pay">Payment</th>
-                <th className="mlp-col-actions">Actions</th>
+                <th className="mlp-col-status">Account status</th>
+                <th className="mlp-col-actions">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -631,95 +695,23 @@ export default function MemberListPage({ onNavigate }) {
 
                 return (
                   <tr key={rowKey}>
-                    <td className="reference mlp-col-code">
-                      <span className="mlp-code-text" title={memberCodeLabel}>
-                        {memberCodeLabel}
-                      </span>
-                    </td>
-
-                    <td className="reference mlp-col-joined">
-                      {row.joined_on}
-                    </td>
-
                     <td className="strong-cell mlp-col-member">
-                      <span className="person">
-                        <MemberAvatar member={row} className="mlp-photo-thumb" />
-                        <span className="mlp-member-stack">
-                          <strong>
-                            {/^[1-9]\d*$/.test(getMemberId(row)) ? (
-                              <a className="mlp-profile-link" href={'#/members/' + getMemberId(row)}>
-                                {row.full_name || memberCodeLabel}
-                              </a>
-                            ) : (row.full_name || memberCodeLabel)}
-                          </strong>
-                          {row.email && (
-                            <small className="mlp-sub-text">{row.email}</small>
-                          )}
-                          <small className="mlp-sub-text">
-                            {row.phone || '—'}
-                          </small>
-                          {row.previous_names.length > 0 && (
-                            <small className="mlp-sub-text">
-                              Prev: {row.previous_names.join(', ')}
-                            </small>
-                          )}
-                          {row.previous_phones.length > 0 && (
-                            <small className="mlp-sub-text">
-                              Prev phone: {row.previous_phones.join(', ')}
-                            </small>
-                          )}
-                          <button
-                            type="button"
-                            className="mlp-history-link"
-                            onClick={() => setHistoryMember(row)}
-                          >
-                            History ({row.payment_count}x) →
-                          </button>
-                        </span>
+                      <span className="mlp-member-stack">
+                        <span className="mlp-member-code">{memberCodeLabel}</span>
+                        <strong>
+                          {/^[1-9]\d*$/.test(getMemberId(row)) ? (
+                            <a className="mlp-profile-link" href={'#/members/' + getMemberId(row)}>
+                              {row.full_name || memberCodeLabel}
+                            </a>
+                          ) : (row.full_name || memberCodeLabel)}
+                        </strong>
+                        <small className="mlp-sub-text">{row.phone || '—'}</small>
                       </span>
-                    </td>
-
-                    <td className="mlp-col-sub">
-                      <div className="mlp-sub-cell">
-                        {row.subscription_id && (
-                          <button
-                            type="button"
-                            className="mlp-sub-link"
-                            title={`Open subscription ${row.subscription_id}`}
-                            onClick={() =>
-                              goToSubscriptionById(row.subscription_id)
-                            }
-                          >
-                            <span>{row.subscription_code || row.subscription_id}</span>
-                            <span className="mlp-link-arrow">↗</span>
-                          </button>
-                        )}
-                        {row.expiry_date ? (
-                          <small className="mlp-sub-text">
-                            End {row.expiry_date}
-                            {typeof daysLeft === 'number'
-                              ? daysLeft < 0
-                                ? ' · Expired'
-                                : ` · ${daysLeft}d left`
-                              : ''}
-                          </small>
-                        ) : (
-                          <small className="mlp-sub-text">
-                            {row.subscription_id ? 'No end date' : 'No subscription'}
-                          </small>
-                        )}
-                      </div>
                     </td>
 
                     <td className="mlp-col-plan">
-                      {row.plan_name && row.plan_name !== '—' ? (
-                        <span className="mlp-plan-cell">{row.plan_name}</span>
-                      ) : (
-                        <span className="mlp-sub-text">No plan</span>
-                      )}
-                    </td>
-
-                    <td className="mlp-col-promo">
+                      <span className="mlp-plan-cell">{row.plan_name && row.plan_name !== '—' ? row.plan_name : 'No plan'}</span>
+                      {row.plan_tier && <small className="mlp-sub-text">{row.plan_tier} Tier</small>}
                       {row.promo_code_resolved ? (
                         <button
                           type="button"
@@ -736,72 +728,29 @@ export default function MemberListPage({ onNavigate }) {
                       )}
                     </td>
 
-                    <td className="mlp-col-status">
-                      <div className="mlp-status-stack">
-                        <Badge>{row.status || 'active'}</Badge>
-                        <div className="mlp-status-actions">
-                          {canEdit && !isBlocked && (
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={isActive}
-                              aria-label={`Toggle active or inactive for ${
-                                row.full_name || 'member'
-                              }`}
-                              className={`mlp-switch ${isActive ? 'is-on' : 'is-off'}`}
-                              onClick={() => handleToggleActiveInactive(row)}
-                            >
-                              <span className="mlp-switch-dot" />
-                              <span className="mlp-switch-label">
-                                {isActive ? 'Active' : 'Inactive'}
-                              </span>
-                            </button>
-                          )}
-
-                          {isAdmin && (
-                            <button
-                              type="button"
-                              className="text-button"
-                              onClick={() => handleAdminBlockToggle(row)}
-                            >
-                              {isBlocked ? 'Unblock' : 'Block'}
-                            </button>
-                          )}
-                        </div>
+                    <td className="mlp-col-sub">
+                      <div className="mlp-sub-cell">
+                        {row.subscription_id && (
+                          <button type="button" className="mlp-sub-link" title={`Open subscription ${row.subscription_code || 'record'}`} onClick={() => goToSubscriptionById(row.subscription_id, row.subscription_code)}>
+                            <span>{row.subscription_code || '—'}</span><span className="mlp-link-arrow">↗</span>
+                          </button>
+                        )}
+                        {row.expiry_date ? <small className="mlp-sub-text">End {String(row.expiry_date).match(/^\d{4}-\d{2}-\d{2}/)?.[0] || row.expiry_date}{typeof daysLeft === 'number' ? daysLeft < 0 ? ' · Expired' : ` · ${daysLeft}d left` : ''}</small> : <small className="mlp-sub-text">{row.subscription_id ? 'No end date' : 'No subscription'}</small>}
                       </div>
                     </td>
 
-                    <td className="mlp-col-pay">
-                      <button
-                        type="button"
-                        className="mlp-pay-pill"
-                        title={`View payments for ${row.full_name || memberCodeLabel}`}
-                        onClick={() => goToPaymentsByMember(row)}
-                      >
-                        <span>
-                          {row.latest_payment_receipt_no || 'View payments'}
-                        </span>
-                        <span className="mlp-link-arrow">↗</span>
-                      </button>
+                    <td className="mlp-col-status">
+                      <div className="mlp-status-stack">
+                        <Badge>{row.status || 'active'}</Badge>
+                      </div>
                     </td>
 
                     <td className="mlp-col-actions">
                       <div className="mlp-actions-inline">
-                        {canEdit && <button
-                          type="button"
-                          className="text-button"
-                          onClick={() => setEditingMember(row)}
-                        >
-                          Edit
-                        </button>}
-
-                        <button
-                          type="button"
-                          className="text-button"
-                          onClick={() => setSelectedMember(row)}
-                        >
-                          Card
-                        </button>
+                        {/^[1-9]\d*$/.test(getMemberId(row)) && (
+                          <a className="mlp-profile-action" href={'#/members/' + getMemberId(row)}>Detail</a>
+                        )}
+                        <button type="button" className="mlp-profile-action" onClick={() => setSelectedMember(row)}>Card</button>
                       </div>
                     </td>
                   </tr>

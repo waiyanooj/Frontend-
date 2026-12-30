@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import ResourcePage from '../../../components/common/ResourcePage';
+import TablePagination from '../../../components/common/TablePagination';
 import { useData } from '../../../lib/useData';
 import { useAuth } from '../../auth/hooks/useAuth';
 import {
@@ -15,6 +16,9 @@ export default function SubscriptionDirectoryPage() {
   const { user } = useAuth();
   const [renewal, setRenewal] = useState(null);
   const [error, setError] = useState('');
+  const [tablePage, setTablePage] = useState(1);
+  const safeTablePage = Math.min(tablePage, Math.max(1, Math.ceil(data.subscriptions.length / 5)));
+  const visibleSubscriptions = data.subscriptions.slice((safeTablePage - 1) * 5, safeTablePage * 5);
 
   function renew(e) {
     e.preventDefault();
@@ -68,7 +72,7 @@ export default function SubscriptionDirectoryPage() {
               </tr>
             </thead>
             <tbody>
-              {data.subscriptions.map((s) => (
+              {visibleSubscriptions.map((s) => (
                 <tr key={s.id}>
                   <td>
                     {
@@ -102,6 +106,7 @@ export default function SubscriptionDirectoryPage() {
             </tbody>
           </table>
         </div>
+        <TablePagination page={safeTablePage} total={data.subscriptions.length} onPageChange={setTablePage} />
       </section>
       {renewal && (
         <Modal title="Renew membership" onClose={() => setRenewal(null)}>

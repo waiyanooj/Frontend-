@@ -107,7 +107,9 @@ function getPromotionCardId(promo) {
 
 export default function PromotionListPage() {
   const { user } = useAuth();
-  const isReceptionist = String(user?.role || '').toLowerCase() === 'receptionist';
+  const role = String(user?.role || '').toLowerCase();
+  const isReceptionist = role === 'receptionist';
+  const canViewExpired = role === 'admin' || role === 'accountant';
   const canManage = !isReceptionist && canWrite(user?.role, 'promotions');
 
   const [promotions, setPromotions] = useState([]);
@@ -419,8 +421,6 @@ export default function PromotionListPage() {
   }
 
   const visiblePromotions = promotions.filter((promo) => {
-    if (promo === requestedPromotion) return true;
-
     const status = resolvePromotionStatus({
       endDate: promo.end_date || promo.endDate,
       maxUses: promo.max_uses ?? promo.maxUses,
@@ -428,8 +428,12 @@ export default function PromotionListPage() {
       currentStatus: promo.status,
     });
 
+    if (promo === requestedPromotion) {
+      return status !== 'expired' || canViewExpired;
+    }
+
     if (targetFilter === 'expired') {
-      return canManage && status === 'expired';
+      return canViewExpired && status === 'expired';
     }
 
     if (status === 'expired') {
@@ -463,7 +467,7 @@ export default function PromotionListPage() {
   );
   const autoExpiredInForm = endDateExpiredInForm || usageLimitReachedInForm;
 
-  const availableTabs = canManage
+  const availableTabs = canViewExpired
     ? TARGET_TABS
     : TARGET_TABS.filter((tab) => tab.value !== 'expired');
 

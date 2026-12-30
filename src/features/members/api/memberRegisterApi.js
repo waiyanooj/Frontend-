@@ -230,12 +230,20 @@ export function normalizeRegistrationResponse(
   const baseAmount = payment
     ? readServerAmount(payment.base_amount_snapshot, payment.base_amount)
     : null;
-  const discountAmount = payment
+  const reportedDiscountAmount = payment
     ? readServerAmount(
         payment.discount_amount_snapshot,
         payment.discount_amount
       )
     : null;
+  const isRenewalCreditRecord = String(
+    payment?.item_name_snapshot ?? payment?.item_name ?? ''
+  ).toLowerCase().includes('(renewal)');
+  // Renewal payment snapshots include the credit deduction in discount_amount;
+  // keep promotion discount separate because appliedCredit is accounted below.
+  const discountAmount = isRenewalCreditRecord && candidate?.credit
+    ? roundMoney(Math.max(0, reportedDiscountAmount - appliedCredit))
+    : reportedDiscountAmount;
   const remainingAmount = payment
     ? readServerAmount(
         payment.remaining_amount,
@@ -316,6 +324,13 @@ export function normalizeRegistrationResponse(
     pendingRegistration?.plan_name ||
     selectedPlan?.name ||
     'Membership Plan';
+  const planTier =
+    subscription?.plan_tier_snapshot ||
+    subscription?.plan_tier ||
+    pendingRegistration?.plan_tier_snapshot ||
+    pendingRegistration?.plan_tier ||
+    selectedPlan?.tier ||
+    '';
   const itemName =
     payment?.item_name_snapshot ||
     payment?.item_name ||
@@ -356,6 +371,7 @@ export function normalizeRegistrationResponse(
     isUnconfirmed,
     incompleteReason,
     paidAmount: isValidServerAmount(paidAmount) ? paidAmount : null,
+    appliedCredit: isValidServerAmount(appliedCredit) ? appliedCredit : 0,
     remainingAmount: isValidServerAmount(remainingAmount)
       ? remainingAmount
       : null,
@@ -376,6 +392,7 @@ export function normalizeRegistrationResponse(
     subscriptionId,
     subscriptionCode,
     planName,
+    planTier,
     itemName,
     promoCode,
     durationMonths:
@@ -444,6 +461,7 @@ export function buildRegistrationReceiptItem({
     payer_code: result.memberCode || '—',
     payer_phone: result.memberPhone || result.phone || '—',
     item_name: result.itemName || result.planName || 'Membership Plan',
+    plan_tier_snapshot: result.planTier || selectedPlan?.tier || '',
     duration_months_snapshot:
       result.durationMonths ?? selectedPlan?.duration_months,
     payment_method: methodKey,
@@ -456,6 +474,8 @@ export function buildRegistrationReceiptItem({
     base_amount_snapshot: baseAmt,
     discount_amount: discAmt,
     discount_amount_snapshot: discAmt,
+    credit_applied_amount: Math.max(0, readServerAmount(result.appliedCredit) || 0),
+    is_renewal_credit_record: Boolean(result.isRenewalUpdate && result.appliedCredit > 0),
     promo_code: promoCode,
     promo_code_snapshot: promoCode,
     paid_amount: paidNow,
@@ -525,7 +545,7 @@ export function calculateMemberPricing({
           selectedPromo.discount_value ??
           0
       );
-      planDiscount = roundMoney((planPrice * pct) / 100);
+      planDiscount = Math.round(((planPrice * pct) / 100) / 100) * 100;
     } else if (benefitType === 'discount_amount') {
       const rawAmount = Number(
         selectedPromo.discount_amount ??
@@ -720,30 +740,22 @@ export function validateMemberFormInput({ full_name, phone, email }) {
   const trimmedName = String(full_name || '').trim();
   const digitsPhone = ensureStartsWith09(phone);
   const trimmedEmail = String(email || '').trim();
-
+  const errors = {};
   const nameError = memberNameError(full_name);
-  if (nameError) return { ok: false, error: nameError };
+  if (nameError) errors.full_name = nameError;
 
   if (!digitsPhone || digitsPhone === '09') {
-    return {
-      ok: false,
-      error: 'Phone number is required and cannot be blank.',
-    };
-  }
-
-  if (!MM_PHONE_09_REGEX.test(digitsPhone)) {
-    return {
-      ok: false,
-      error: 'Phone number must start with 09 followed by 9 digits.',
-    };
+    errors.phone = 'Phone number is required and have 9 digits after it (11 English digits).';
+  } else if (!MM_PHONE_09_REGEX.test(digitsPhone)) {
+    errors.phone = 'Phone number is required and have 9 digits after it (11 English digits).';
   }
 
   if (!isValidEmail(trimmedEmail)) {
-    return {
-      ok: false,
-      error:
-        'Please enter a valid English email address (e.g. name@example.com).',
-    };
+    errors.email = 'Please enter a valid English email address (e.g. name@example.com).';
+  }
+
+  if (Object.keys(errors).length) {
+    return { ok: false, errors, error: Object.values(errors)[0] };
   }
 
   return {
@@ -958,7 +970,9 @@ export async function submitMemberRegistration({
   const apiPaymentMethod = form.payment_method || 'cash';
   const paymentMethodLabel = apiPaymentMethod === 'mobile_banking'
     ? `Mobile Banking (${form.mobile_wallet})`
-    : 'Cash';
+    : apiPaymentMethod === 'stripe'
+      ? 'Stripe'
+      : 'Cash';
 
   const planId = getPlanId(selectedPlan);
   const promoId = getPromoId(selectedPromo);
@@ -1010,8 +1024,8 @@ export async function submitMemberRegistration({
     promotion_id: promoId,
     promo_code: selectedPromo?.code || null,
     start_date: effectiveStartDate,
-    billing_mode: 'one_time',
-    billing_provider: 'manual',
+    billing_mode: form.billing_mode === 'auto_recurring' ? 'auto_recurring' : 'one_time',
+    billing_provider: apiPaymentMethod === 'stripe' ? 'stripe' : 'manual',
     payment_method: apiPaymentMethod,
     mobile_provider:
       form.payment_method === 'mobile_banking' ? form.mobile_wallet : null,
@@ -1220,6 +1234,8 @@ export async function submitMemberRegistration({
         plan_id: apiSubObj.plan_id ?? planId,
         plan_name: resolvedPlanName,
         plan_name_snapshot: apiSubObj.plan_name_snapshot || resolvedPlanName,
+        plan_tier_snapshot:
+          apiSubObj.plan_tier_snapshot || apiSubObj.plan_tier || selectedPlan?.tier || '',
         duration_months_snapshot:
           apiSubObj.duration_months_snapshot ??
           resolvedDurationMonths ??
@@ -1316,6 +1332,8 @@ export async function submitMemberRegistration({
         payer_phone: resolvedMemberPhone,
         plan_id: apiSubObj?.plan_id ?? planId,
         plan_name: resolvedPlanName,
+        plan_tier_snapshot:
+          apiSubObj?.plan_tier_snapshot || apiSubObj?.plan_tier || selectedPlan?.tier || '',
         item_name: resolvedItemName,
         item_name_snapshot: resolvedItemName,
         promotion_id: apiSubObj?.promotion_id ?? promoId,
@@ -1331,6 +1349,15 @@ export async function submitMemberRegistration({
         method: paymentMethodLabel,
         provider: paymentMethodLabel,
         payment_method: apiPayObj.payment_method || apiPaymentMethod,
+        is_plan_switch: isPlanSwitchMode || Boolean(apiPayObj.is_plan_switch),
+        switch_from_subscription_id:
+          apiPayObj.switch_from_subscription_id ??
+          (isPlanSwitchMode ? planSwitch.switch_from_subscription_id : null),
+        credit_applied_amount:
+          apiPayObj.credit_applied_amount ?? normalized.appliedCredit,
+        is_renewal_credit_record:
+          Boolean(apiPayObj.is_renewal_credit_record) ||
+          Boolean(isManualRenewalUpdate && normalized.appliedCredit > 0),
         mobile_provider:
           apiPayObj.mobile_provider ??
           (form.payment_method === 'mobile_banking'
@@ -1442,6 +1469,7 @@ export async function submitMemberRegistration({
     subscriptionCode: resolvedSubscriptionCode,
     subscriptionRecordId: resolvedSubscriptionId,
     planName: resolvedPlanName,
+      planTier: normalized.planTier,
     itemName: resolvedItemName,
     durationMonths: resolvedDurationMonths,
     promoCode: resolvedPromoCode,
@@ -1449,6 +1477,7 @@ export async function submitMemberRegistration({
     paymentMethod: normalized.paymentMethod,
     referenceId: normalized.referenceId,
     paidAmount,
+    appliedCredit: normalized.appliedCredit,
     remainingAmount,
     baseAmount,
     discountAmount,

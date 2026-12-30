@@ -37,7 +37,10 @@ function extractSinglePass(response) {
 
 export default function DailyPassesPage({ onNavigate }) {
   const { user } = useAuth();
+  const role = String(user?.role || '').toLowerCase();
   const canManage = canWrite(user?.role, 'daily-passes');
+  const canViewAllPlans = canManage || role === 'accountant';
+  const canBuyPlan = role !== 'accountant';
 
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -60,7 +63,7 @@ export default function DailyPassesPage({ onNavigate }) {
     const safeList = Array.isArray(plans) ? plans : [];
     return safeList.filter((plan) => {
       if (!plan || typeof plan !== 'object') return false;
-      if (!canManage && !isDailyPassPlanAvailable(plan)) {
+      if (!canViewAllPlans && !isDailyPassPlanAvailable(plan)) {
         return false;
       }
       if (selectedTier === 'All') return true;
@@ -72,7 +75,7 @@ export default function DailyPassesPage({ onNavigate }) {
           : '';
       return tierVal.toLowerCase() === selectedTier.toLowerCase();
     });
-  }, [plans, canManage, selectedTier]);
+  }, [plans, canViewAllPlans, selectedTier]);
 
   async function handleSave(payload) {
     if (!canManage || submitting) return;
@@ -234,7 +237,7 @@ export default function DailyPassesPage({ onNavigate }) {
               canManage={canManage}
               onEdit={handleEdit}
               onAnnounce={handleAnnounce}
-              onBuy={handleBuy}
+              onBuy={canBuyPlan ? handleBuy : undefined}
             />
           ))}
         </div>

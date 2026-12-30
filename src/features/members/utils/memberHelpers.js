@@ -46,9 +46,21 @@ export function getInitials(name = '') {
 
 export function formatJoinedDate(value) {
   if (!value) return '—';
+  const raw = String(value);
+  // SQL date and timezone-less timestamp values are calendar dates in the
+  // gym's local timezone. Preserve them; only convert timestamps with an
+  // explicit timezone through the Myanmar day boundary.
+  const localDatePrefix = raw.match(/^(\d{4}-\d{2}-\d{2})(?:$|[ T]\d)/);
+  const hasExplicitTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+  if (localDatePrefix && !hasExplicitTimezone) return localDatePrefix[1];
   const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return String(value).slice(0, 10);
-  return d.toISOString().slice(0, 10);
+  if (Number.isNaN(d.getTime())) return raw.slice(0, 10);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Rangoon',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
 }
 
 export function getTodayIso() {

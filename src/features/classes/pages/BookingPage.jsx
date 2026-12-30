@@ -1,4 +1,5 @@
 import EmptyState from '../../../components/common/EmptyState';
+import TablePagination from '../../../components/common/TablePagination';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
@@ -11,6 +12,7 @@ import { normalizeMember } from '../../members/utils/memberNormalization';
 import './booking.css';
 
 const EMPTY_BOOKINGS = [];
+const BOOKING_PAGE_SIZE = 5;
 
 function getBookingId(booking) {
   return booking.bookingId ?? booking.id;
@@ -90,6 +92,7 @@ export default function BookingPage() {
   const [actionError, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [bookingPage, setBookingPage] = useState(1);
 
   const bookingList = useQuery({
     queryKey: ['class-bookings', 'list'],
@@ -105,7 +108,7 @@ export default function BookingPage() {
     queryKey: ['class-bookings', 'member-search', search],
     enabled: canCreateBooking && !selectedMember && search.length >= 2,
     queryFn: ({ signal }) => membersApi.searchMembers(search, {
-      withAccessToken, page: 1, limit: 8, signal,
+      withAccessToken, page: 1, limit: 5, signal,
     }),
     select: result => (Array.isArray(result.data) ? result.data : [])
       .map(normalizeMember)
@@ -139,6 +142,9 @@ export default function BookingPage() {
         String(booking.status || '').toLowerCase() === statusFilter
     );
   }, [bookings, statusFilter]);
+  const bookingPages = Math.max(1, Math.ceil(filteredBookings.length / BOOKING_PAGE_SIZE));
+  const safeBookingPage = Math.min(bookingPage, bookingPages);
+  const visibleBookings = filteredBookings.slice((safeBookingPage - 1) * BOOKING_PAGE_SIZE, safeBookingPage * BOOKING_PAGE_SIZE);
 
   const bookedCount = bookings.filter(
     (item) => String(item.status).toLowerCase() === 'booked'
@@ -223,10 +229,6 @@ export default function BookingPage() {
     <main className="booking-page">
       <section className="booking-heading">
         <div>
-          <span className="booking-eyebrow">
-            IRONPULSE / TRAINING MANAGEMENT
-          </span>
-
           <h1>
             Class <span>Bookings</span>
           </h1>
@@ -417,7 +419,7 @@ export default function BookingPage() {
 
           <select
             value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
+            onChange={(event) => { setStatusFilter(event.target.value); setBookingPage(1); }}
             aria-label="Filter bookings by status"
           >
             <option value="all">All Bookings</option>
@@ -444,7 +446,7 @@ export default function BookingPage() {
               </thead>
 
               <tbody>
-                {filteredBookings.map((booking) => {
+                {visibleBookings.map((booking) => {
                   const id = getBookingId(booking);
                   const status = String(
                     booking.status || 'unknown'
@@ -490,6 +492,7 @@ export default function BookingPage() {
                 })}
               </tbody>
             </table>
+            <TablePagination page={safeBookingPage} pageSize={BOOKING_PAGE_SIZE} total={filteredBookings.length} onPageChange={setBookingPage} disabled={loading} />
 
             {!filteredBookings.length && !error && (
               <EmptyState

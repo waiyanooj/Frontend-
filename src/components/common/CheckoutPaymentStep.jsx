@@ -21,9 +21,16 @@ export default function CheckoutPaymentStep({
   remainingBalance,
   isSubmitting = false,
   renewalPlanPrice = 0,
+  renewalCreditBalance = 0,
   renewalCreditApplied = 0,
   renewalCreditRemaining = 0,
+  creditOnly = false,
   allowPartialPayment = true,
+  billingMode = 'one_time',
+  showBillingType = false,
+  includeStripe = false,
+  referenceError = '',
+  slipValidationError = '',
   error = '',
   onSelectPaymentMethod,
   onSelectWallet,
@@ -39,8 +46,13 @@ export default function CheckoutPaymentStep({
   const [slipError, setSlipError] = useState('');
   const isBusy = Boolean(isSubmitting || readingSlip);
   const currentMethod = form.payment_method || '';
+  const methods = billingMode === 'auto_recurring'
+    ? checkoutMethods.filter((method) => method.id === 'stripe')
+    : includeStripe
+      ? checkoutMethods
+      : checkoutMethods.filter((method) => method.id !== 'stripe');
   const isMobileBanking = currentMethod === 'mobile_banking';
-  const canPartial = allowPartialPayment;
+  const canPartial = allowPartialPayment && billingMode !== 'auto_recurring' && currentMethod !== 'stripe';
   const isPartialNow = canPartial && Boolean(form.allow_partial);
 
   const maxPayable = Math.max(
@@ -138,7 +150,28 @@ export default function CheckoutPaymentStep({
     <form className="panel mrf-card dp-step-form" onSubmit={onSubmit}>
       <div className="mrf-top-bar">
         <h3>{title}</h3>
-
+        {showBillingType && (
+          <div className="mrf-billing-strip">
+            <span className="mrf-strip-caption">Billing Type</span>
+            <div className="mrf-segmented" role="group" aria-label="Billing type">
+              {[
+                ['one_time', 'One Time Payment'],
+                ['auto_recurring', 'Auto-Recurring'],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`mrf-seg-btn ${billingMode === value ? 'is-active' : ''}`}
+                  aria-pressed={billingMode === value}
+                  disabled={isBusy}
+                  onClick={() => emitFieldChange('billing_mode', value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {renewalCreditApplied > 0 && (
@@ -148,6 +181,10 @@ export default function CheckoutPaymentStep({
             <strong>{money(renewalPlanPrice)}</strong>
           </div>
           <div className="mrf-summary-row">
+            <span>Current Credit Balance</span>
+            <strong>{money(renewalCreditBalance)}</strong>
+          </div>
+          <div className="mrf-summary-row">
             <span>Credit Balance Used</span>
             <strong>−{money(renewalCreditApplied)}</strong>
           </div>
@@ -155,14 +192,14 @@ export default function CheckoutPaymentStep({
             <span>Extra Payment Needed</span>
             <strong>{money(maxPayable)}</strong>
           </div>
-          {renewalCreditRemaining > 0 && (
-            <div className="mrf-summary-row">
-              <span>Credit Balance Left</span>
-              <strong>{money(renewalCreditRemaining)}</strong>
-            </div>
-          )}
+          <div className="mrf-summary-row">
+            <span>Credit Balance Left</span>
+            <strong>{money(renewalCreditRemaining)}</strong>
+          </div>
           <p className="mrf-renewal-credit-help">
-            Credit is applied first. Collect only the extra payment shown above.
+            {creditOnly
+              ? 'Credit covers the full renewal amount. Confirm to complete this renewal.'
+              : 'Credit is applied first. Collect only the extra payment shown above.'}
           </p>
         </div>
       )}
@@ -172,10 +209,10 @@ export default function CheckoutPaymentStep({
         <strong>{money(maxPayable)}</strong>
       </div>
 
-      <div className="mrf-pay-section">
+      {!creditOnly && <div className="mrf-pay-section">
         <span className="mrf-group-label">PAYMENT METHOD</span>
         <div className="mrf-pay-grid dp-pay-grid">
-          {checkoutMethods.map((item) => {
+          {methods.map((item) => {
             const active = item.id === currentMethod;
             return (
               <button
@@ -193,9 +230,12 @@ export default function CheckoutPaymentStep({
             );
           })}
         </div>
-      </div>
+        {billingMode === 'auto_recurring' && (
+          <p className="mrf-pay-panel-note">Your membership will renew automatically. Stripe card billing is required; partial payment is unavailable.</p>
+        )}
+      </div>}
 
-      <div className="mrf-pay-split dp-form-grid">
+      {!creditOnly && <div className="mrf-pay-split dp-form-grid">
           <div className="mrf-pay-left">
             <label>
               <span>
@@ -253,8 +293,9 @@ export default function CheckoutPaymentStep({
             </small>
           </div>
         </div>
+      }
 
-      {isMobileBanking && (
+      {!creditOnly && isMobileBanking && (
         <div className="mrf-pay-panel dp-pay-panel">
           <h4 className="mrf-pay-panel-title dp-pay-panel-title">
             Mobile Banking Verification
@@ -294,6 +335,7 @@ export default function CheckoutPaymentStep({
                 value={referenceId}
                 onChange={onTextChange}
               />
+              {referenceError && <small className="field-error" role="alert">{referenceError}</small>}
             </label>
           </div>
 
@@ -309,6 +351,7 @@ export default function CheckoutPaymentStep({
               />
               {readingSlip && <small role="status">Preparing payment slip…</small>}
               {slipError && <small role="alert">{slipError}</small>}
+              {slipValidationError && <small className="field-error" role="alert">{slipValidationError}</small>}
               {slipImageName && (
                 <small className="mrf-field-hint dp-field-hint is-clear">
                   Attached: {slipImageName}

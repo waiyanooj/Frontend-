@@ -14,9 +14,8 @@ export const ACCESS_LEVELS = Object.freeze({ DENIED: 'denied', GRANTED: 'granted
 export const permissions = Object.freeze({
   dashboard: { read: ALL_ROLES, limited: ['Receptionist', 'Trainer', 'Accountant'] },
   members: { read: ADMIN_RECEPTIONIST_ACCOUNTANT, create: ADMIN_RECEPTIONIST, update: ADMIN_RECEPTIONIST },
-  'member-register': { read: ADMIN_RECEPTIONIST },
-  'pending-registrations': { read: ADMIN_RECEPTIONIST },
-  'pass-sales': { read: ADMIN_RECEPTIONIST_ACCOUNTANT },
+  'member-register': { read: ['Receptionist'] },
+  'pass-sales': { read: ['Receptionist'] },
   'pass-records': { read: ADMIN_RECEPTIONIST_ACCOUNTANT },
   plans: { read: ADMIN_RECEPTIONIST_ACCOUNTANT, create: ADMIN_ONLY, update: ADMIN_ONLY },
   'daily-passes': { read: ADMIN_RECEPTIONIST_ACCOUNTANT, create: ADMIN_ONLY, update: ADMIN_ONLY },

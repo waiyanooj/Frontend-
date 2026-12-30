@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import PageHeader from '../../../components/common/PageHeader';
+import TablePagination from '../../../components/common/TablePagination';
 import { useNotifications } from '../../../components/notifications/notificationContext.js';
 import Badge from '../../../components/ui/Badge';
 import Icon from '../../../components/ui/Icon';
@@ -12,7 +13,7 @@ import { assignableRoles } from '../../staff/components/staffAccountState.js';
 import { listUsers } from '../api/usersApi.js';
 import UserForm from '../components/UserForm.jsx';
 
-const initialFilters = { search: '', role: '', status: '', account: 'all', page: 1 };
+const initialFilters = { search: '', role: '', status: '', account: 'all', page: 1, limit: 5 };
 
 export default function UserListPage() {
   const { withAccessToken } = useAuth();
@@ -42,6 +43,11 @@ export default function UserListPage() {
   function changeFilter(event) {
     const { name, value } = event.target;
     setFilters((current) => ({ ...current, [name]: value, page: 1 }));
+  }
+
+  function resetFilters() {
+    setSearch('');
+    setFilters(initialFilters);
   }
 
   function created(user) {
@@ -76,7 +82,7 @@ export default function UserListPage() {
               <button type="button" className="text-button" onClick={lookups.retry}>Retry</button>
             </div>
           )}
-          <div className="table-toolbar" style={{ flexWrap: 'wrap' }}>
+          <div className="table-toolbar table-filter-bar">
             <div className="search-box">
               <Icon name="search" size={18} />
               <input type="search" aria-label="Search email or staff name" placeholder="Search email or staff name"
@@ -96,6 +102,7 @@ export default function UserListPage() {
               <option value="linked">Linked</option>
               <option value="unlinked">Unlinked</option>
             </select>
+            <button type="button" className="table-filter-reset" onClick={resetFilters}>Reset</button>
           </div>
           {directory.isError && (
             <div className="alert" role="alert">
@@ -131,16 +138,7 @@ export default function UserListPage() {
             </div>
           )}
           {directory.isSuccess && (
-            <div className="table-footer">
-              <span>{pagination.total} accounts</span>
-              <div>
-                <button type="button" disabled={pagination.page <= 1}
-                  onClick={() => setFilters({ ...filters, page: pagination.page - 1 })}>Previous</button>
-                <span>{pagination.page} / {Math.max(1, pagination.totalPages)}</span>
-                <button type="button" disabled={pagination.page >= pagination.totalPages}
-                  onClick={() => setFilters({ ...filters, page: pagination.page + 1 })}>Next</button>
-              </div>
-            </div>
+            <TablePagination page={pagination.page} pageSize={pagination.limit} total={pagination.total} onPageChange={(nextPage) => setFilters((current) => ({ ...current, page: nextPage }))} disabled={directory.isFetching} label="accounts" />
           )}
         </section>
       )}

@@ -4,6 +4,7 @@ import { trainersApi } from '../api/trainersApi.js';
 import TrainerForm from '../components/TrainerForm.jsx';
 import Modal from '../../../components/ui/Modal.jsx';
 import PageHeader from '../../../components/common/PageHeader.jsx';
+import TablePagination from '../../../components/common/TablePagination.jsx';
 import Icon from '../../../components/ui/Icon.jsx';
 import Badge from '../../../components/ui/Badge.jsx';
 import ExportButton from '../../../components/common/ExportButton.jsx';
@@ -42,7 +43,7 @@ export default function TrainerListPage() {
       search,
       status: filter === 'All' ? undefined : filter,
       page,
-      limit: 8,
+      limit: 5,
     }, { withAccessToken, signal }),
   });
   const trainers = trainerList.data?.trainers ?? [];
@@ -159,7 +160,7 @@ export default function TrainerListPage() {
       )}
 
       <section className="panel">
-        <div className="table-toolbar">
+        <div className="table-toolbar table-filter-bar">
           <div className="search-box">
             <Icon name="search" size={18} />
             <input
@@ -188,9 +189,8 @@ export default function TrainerListPage() {
             <option value="Inactive">Inactive</option>
           </select>
 
-          <span className="muted">
-            {pagination?.total ?? trainers.length} trainers
-          </span>
+          <button type="button" className="table-filter-reset" onClick={() => { setError(''); setQuery(''); setFilter('All'); setPage(1); }}>Reset</button>
+
         </div>
 
         {error && (
@@ -276,35 +276,7 @@ export default function TrainerListPage() {
           )}
         </div>
 
-        <div className="table-footer">
-          <span>
-            {pagination?.total ?? trainers.length} total records
-          </span>
-
-          <div>
-            <button
-              type="button"
-              disabled={loading || page <= 1}
-              onClick={() => setPage((current) => current - 1)}
-            >
-              Previous
-            </button>
-
-            <span>{page}</span>
-
-            <button
-              type="button"
-              disabled={
-                loading ||
-                !pagination?.totalPages ||
-                page >= pagination.totalPages
-              }
-              onClick={() => setPage((current) => current + 1)}
-            >
-              Next
-            </button>
-          </div>
-        </div>
+        <TablePagination page={page} pageSize={5} total={pagination?.total ?? trainers.length} onPageChange={setPage} disabled={loading} />
       </section>
     </>
   );

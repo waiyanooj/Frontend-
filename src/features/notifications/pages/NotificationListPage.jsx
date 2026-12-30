@@ -25,7 +25,7 @@ const typeIcons = {
   Announcement: 'notifications'
 };
 const iconFor = item => typeIcons[item.category] || typeIcons[item.type] || 'notifications';
-function Pagination({ page, total, limit = 20, onChange }) {
+function Pagination({ page, total, limit = 5, onChange }) {
   const pages = Math.max(1, Math.ceil(total / limit));
   return <nav className="notification-pagination" aria-label="Notifications pages"><button type="button" className="text-button" disabled={page <= 1} onClick={() => onChange(page - 1)}>Previous</button><span>Page {page} of {pages}</span><button type="button" className="text-button" disabled={page >= pages} onClick={() => onChange(page + 1)}>Next</button></nav>;
 }

@@ -287,11 +287,6 @@ export default function ClassSchedulePage() {
     <main className="class-schedule-page">
       <section className="schedule-heading">
         <div className="schedule-heading-copy">
-          <div className="schedule-eyebrow">
-            <span className="schedule-eyebrow-dot" />
-            IRONPULSE / TRAINING MANAGEMENT
-          </div>
-
           <h1>
             Class <span>Schedule</span>
           </h1>

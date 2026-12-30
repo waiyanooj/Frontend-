@@ -79,6 +79,12 @@ export default function EquipmentListPage() {
     if (deleted && equipment.length === 1 && page > 1) setPage(page - 1);
   }
 
+  function resetFilters() {
+    setSearch('');
+    setCondition('');
+    setPage(1);
+  }
+
   if (denied) {
     return (
       <>
@@ -118,7 +124,7 @@ export default function EquipmentListPage() {
       )}
 
       <section className="panel">
-        <div className="table-toolbar">
+        <div className="table-toolbar table-filter-bar">
           <div className="search-box">
             <Icon name="search" size={18} />
             <input
@@ -138,9 +144,7 @@ export default function EquipmentListPage() {
               <option key={item.value} value={item.value}>{item.label}</option>
             ))}
           </select>
-          <span className="muted">
-            {loading ? 'Loading…' : fetching ? 'Refreshing…' : `${pagination.total} records`}
-          </span>
+          <button type="button" className="table-filter-reset" onClick={resetFilters}>Reset</button>
         </div>
 
         <div className="table-scroll">

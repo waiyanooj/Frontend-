@@ -6,6 +6,7 @@ import GuestRegisterStep from '../components/GuestRegisterStep';
 import CheckoutPreviewStep from '../../../components/common/CheckoutPreviewStep';
 import CheckoutPaymentStep from '../../../components/common/CheckoutPaymentStep';
 import PaymentReceiptModal from '../../../components/common/PaymentReceiptModal';
+import PaymentSuccessBanner from '../../../components/common/PaymentSuccessBanner';
 import { authenticatedApiRequest } from '../../../lib/authenticatedApi.js';
 import './DailyPass.css';
 
@@ -158,6 +159,9 @@ export default function SellDailyPassPage({ onNavigate }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [error, setError] = useState('');
+  const [paymentReferenceError, setPaymentReferenceError] = useState('');
+  const [paymentSlipError, setPaymentSlipError] = useState('');
+  const [guestErrors, setGuestErrors] = useState({});
   const [notice, setNotice] = useState('');
   const [completedSale, setCompletedSale] = useState(null);
   const [showSlip, setShowSlip] = useState(false);
@@ -277,6 +281,7 @@ export default function SellDailyPassPage({ onNavigate }) {
     setError('');
 
     if (name === 'reference_id') {
+      setPaymentReferenceError('');
       setReferenceId(value);
     } else if (name === 'mobile_provider') {
       setMobileProvider(value);
@@ -296,14 +301,13 @@ export default function SellDailyPassPage({ onNavigate }) {
   function handleStep2Next(e) {
     e.preventDefault();
     setError('');
-    if (!fullName.trim()) {
-      setError('Name is required.');
-      return;
-    }
+    const nextErrors = {};
+    if (!fullName.trim()) nextErrors.fullName = 'Full name is required and cannot be blank or spaces only.';
     if (!isValidMyanmarPhone(phone)) {
-      setError(
-        'Phone no must start with 09 and have 9 digits after it (11 English digits).'
-      );
+      nextErrors.phone = 'Phone number is required and have 9 digits after it (11 English digits).';
+    }
+    setGuestErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
       return;
     }
     if (!joinedDate) {
@@ -339,6 +343,8 @@ export default function SellDailyPassPage({ onNavigate }) {
     e.preventDefault();
     if (isSubmitting) return;
     setError('');
+    setPaymentReferenceError('');
+    setPaymentSlipError('');
     setNotice('');
 
     const finalAmt = Number(pricing.finalAmount || 0);
@@ -362,10 +368,13 @@ export default function SellDailyPassPage({ onNavigate }) {
       }
       const hasRef = Boolean(referenceId.trim());
       const hasSlip = Boolean(slipImageName);
-      if (!hasRef && !hasSlip) {
-        setError(
-          'Please enter a slip/transaction reference no or attach a payment slip image.'
-        );
+      if (!hasRef) {
+        setPaymentReferenceError('Please enter a mobile banking transaction reference no.');
+      }
+      if (!hasSlip) {
+        setPaymentSlipError('Please attach a payment slip screenshot.');
+      }
+      if (!hasRef || !hasSlip) {
         return;
       }
     }
@@ -446,6 +455,14 @@ export default function SellDailyPassPage({ onNavigate }) {
     setSlipImagePreview('');
     setIsSubmitting(false);
     setError('');
+    try {
+      sessionStorage.setItem('payments_preset_tab', 'daily');
+      sessionStorage.removeItem('payments_preset_query');
+    } catch {
+      // Payment list still opens with its default view if storage is unavailable.
+    }
+    if (typeof onNavigate === 'function') onNavigate('payments');
+    if (typeof window !== 'undefined') window.location.hash = '#/payments';
   }
 
   const completedStatus = completedSale?.status || 'paid';
@@ -479,77 +496,16 @@ export default function SellDailyPassPage({ onNavigate }) {
       )}
 
       {completedSale && (
-        <div className="dp-success-box" role="status">
-          <div className="dp-success-copy">
-            <span
-              className={`badge ${
-                completedStatus === 'paid' ? 'green' : 'amber'
-              }`}
-            >
-              {String(completedStatus).toUpperCase()} · {completedSale.receipt_no}
-            </span>
-            <h2>
-              {completedStatus === 'paid'
-                ? 'ငွေပေးချေမှု အောင်မြင်ပါသည်'
-                : 'ငွေတစ်စိတ်တစ်ပိုင်း မှတ်တမ်းတင်ပြီးပါပြီ'}
-            </h2>
-            <p>
-              <strong>{completedSale.fullName}</strong> (
-              {completedSale.item_name_snapshot || completedSale.planName}) ·
-              Paid:{' '}
-              <strong>
-                {formatMMK(
-                  completedSale.paid_amount ??
-                    completedSale.paid_amount_snapshot ??
-                    completedSale.amount
-                )}
-              </strong>
-              {completedRemaining > 0 && (
-                <>
-                  {' '}
-                  · Due: <strong>{formatMMK(completedRemaining)}</strong>
-                </>
-              )}
-              {completedSale.mobile_provider && (
-                <>
-                  {' '}
-                  · Provider: <strong>{completedSale.mobile_provider}</strong>
-                </>
-              )}
-              {completedSale.reference_id && (
-                <>
-                  {' '}
-                  · Ref: <strong>{completedSale.reference_id}</strong>
-                </>
-              )}
-              {completedSale.guest?.visitCount > 0 && (
-                <> · Visits: <strong>{completedSale.guest.visitCount}</strong></>
-              )}
-              {completedSale.valid_until_date && (
-                <> · Valid through <strong>{completedSale.valid_until_date}</strong></>
-              )}
-              {Number(completedSale.print_count || 0) > 0
-                ? ` · Printed (${completedSale.print_count}x)`
-                : ''}
-            </p>
-          </div>
-          <div className="heading-actions">
-            <button
-              type="button"
-              className="button primary"
-              onClick={handleOpenReceiptSlip}
-            >
-              View Slip
-            </button>
-            <button
-              type="button"
-              className="button secondary"
-              onClick={handleResetAfterSuccess}
-            >
-              Done
-            </button>
-          </div>
-        </div>
+        <PaymentSuccessBanner
+          variant={completedStatus === 'paid' ? 'success' : 'warning'}
+          badgeText={`RECORD SAVED · ${completedSale.receipt_no || completedSale.payment_id}`}
+          title="Daily pass record saved"
+          summaryText={`${completedSale.fullName} (${completedSale.item_name_snapshot || completedSale.planName})${completedSale.guest?.visitCount > 0 ? ` · Visits: ${completedSale.guest.visitCount}` : ''}${completedSale.valid_until_date ? ` · Valid through ${completedSale.valid_until_date}` : ''}`}
+          paidAmount={completedSale.paid_amount ?? completedSale.paid_amount_snapshot ?? completedSale.amount}
+          remainingAmount={completedRemaining}
+          onViewSlip={handleOpenReceiptSlip}
+          onDone={handleResetAfterSuccess}
+        />
       )}
 
       {!completedSale && (
@@ -571,13 +527,20 @@ export default function SellDailyPassPage({ onNavigate }) {
             <div className="panel dp-shell">
               <GuestRegisterStep
                 fullName={fullName}
-                onChangeFullName={setFullName}
+                onChangeFullName={(value) => {
+                  setFullName(value);
+                  setGuestErrors((current) => ({ ...current, fullName: '' }));
+                }}
                 phone={phone}
-                onChangePhone={setPhone}
+                onChangePhone={(value) => {
+                  setPhone(value);
+                  setGuestErrors((current) => ({ ...current, phone: '' }));
+                }}
                 joinedDate={joinedDate}
                 onChangeJoinedDate={setJoinedDate}
                 promotions={promotions}
                 loadingPromos={loadingPromos}
+                fieldErrors={guestErrors}
                 selectedPromoId={selectedPromoId}
                 onSelectPromo={setSelectedPromoId}
                 pricing={pricing}
@@ -642,8 +605,11 @@ export default function SellDailyPassPage({ onNavigate }) {
               remainingBalance={remainingBalance}
               isSubmitting={isSubmitting}
               allowPartialPayment={false}
+              includeStripe
               onSelectPaymentMethod={(method) => {
                 setError('');
+                setPaymentReferenceError('');
+                setPaymentSlipError('');
                 setPaymentMethod(method);
                 if (method !== 'mobile_banking') {
                   setReferenceId('');
@@ -656,8 +622,12 @@ export default function SellDailyPassPage({ onNavigate }) {
                 setMobileProvider(wallet);
               }}
               onTextChange={handleCheckoutTextChange}
+              referenceError={paymentReferenceError}
+              slipValidationError={paymentSlipError}
               onChangeSlipImage={({ name, dataUrl }) => {
                 setError('');
+                setPaymentReferenceError('');
+                setPaymentSlipError('');
                 setSlipImageName(name || '');
                 setSlipImagePreview(dataUrl || '');
               }}

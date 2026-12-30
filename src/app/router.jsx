@@ -46,7 +46,6 @@ const pages = {
   "pass-sales": SellDailyPassPage,
   "pass-records": DailyPassRecordsPage,
   "member-register": MemberRegisterPage,
-  "pending-registrations": (props) => <PaymentListPage {...props} pendingRegistrations />,
   members: MemberListPage,
   "member-detail": MemberProfilePage,
   plans: MembershipPlansPage,

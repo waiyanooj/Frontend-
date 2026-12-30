@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import money from '../../../utils/formatCurrency';
 import EmptyState from '../../../components/common/EmptyState';
+import TablePagination from '../../../components/common/TablePagination';
 import Badge from '../../../components/ui/Badge';
 import {
   canManualSettleRow,
@@ -95,6 +97,8 @@ function getRenewalCreditAmount(row, promoCode) {
   const discount = Number(
     row?.discount_amount ?? row?.discount_amount_snapshot ?? 0
   );
+  const explicitCredit = Number(row?.credit_applied_amount ?? 0);
+  if (Number.isFinite(explicitCredit) && explicitCredit > 0) return explicitCredit;
   return itemName.includes('(renewal)') && !promoCode && discount > 0
     ? discount
     : 0;
@@ -250,7 +254,6 @@ function getSubscriptionCodeValue(row) {
   return (
     cleanText(row?.subscription?.subscription_code) ||
     cleanText(row?.subscription_code) ||
-    cleanText(row?.subscription_id) ||
     ''
   );
 }
@@ -344,6 +347,10 @@ export default function PaymentCategoryTable({
   const isClass = activeTab === 'class';
   const isMembership = !isDaily && !isClass;
   const safeRows = Array.isArray(rows) ? rows : [];
+  const pageCount = Math.max(1, Math.ceil(safeRows.length / 5));
+  const [page, setPage] = useState(1);
+  const safePage = Math.min(page, pageCount);
+  const visibleRows = safeRows.slice((safePage - 1) * 5, safePage * 5);
   const hasCategoryPayments = Array.isArray(allPayments) &&
     allPayments.some((payment) => payment.payment_type === activeTab);
   const categoryLabel = isDaily ? 'daily pass' : isClass ? 'class' : 'membership';
@@ -352,7 +359,6 @@ export default function PaymentCategoryTable({
       ? allPayments
       : safeRows;
 
-  const hasAnyCreatedBy = hasCreatedByName(safeRows);
 
   function triggerSettle(e, row) {
     e.preventDefault();
@@ -485,20 +491,7 @@ export default function PaymentCategoryTable({
           : 'Membership income · One-Time & Auto-Recurring';
 
   return (
-    <section className="panel">
-      <div className="payp-section-head">
-        <div>
-          <h3>
-            {isDaily
-              ? 'Daily Pass Payment'
-              : isClass
-                ? 'Class Payment'
-                : 'Membership Payment'}
-          </h3>
-          <p className="muted">{sectionSubtitle}</p>
-        </div>
-        <span className="muted">{safeRows.length} records</span>
-      </div>
+    <div className="payp-table-content">
       <div
         className={`table-scroll payp-table-scroll payp-table-scroll--${tableView}`}
       >
@@ -513,23 +506,18 @@ export default function PaymentCategoryTable({
                 <th>Amount</th>
                 <th>Method & Ref</th>
                 <th>Proof</th>
-                <th>Created By</th>
                 <th>Verification</th>
-                <th>
-                  <span className="sr-only">Select</span>
-                </th>
-                <th>Review</th>
+                <th>Created By</th>
               </tr>
             ) : showAdminAudit ? (
               <tr>
-                <th>Date</th>
                 <th>Receipt & Member</th>
-                <th>Plan (Promotion)</th>
+                <th>Item</th>
                 <th>Amount</th>
                 <th>Method & Ref</th>
                 <th>Proof</th>
-                {hasAnyCreatedBy && <th>Created By</th>}
                 <th>Audit / Verification</th>
+                <th>Created By</th>
               </tr>
             ) : (
               <tr>
@@ -545,7 +533,7 @@ export default function PaymentCategoryTable({
             )}
           </thead>
           <tbody>
-            {safeRows.map((row, idx) => {
+            {visibleRows.map((row, idx) => {
               const rowKey =
                 getPaymentId(row) || row.receipt_no || `pay-${idx}`;
               const guestMode = isGuestRow(row);
@@ -566,6 +554,18 @@ export default function PaymentCategoryTable({
               const planSwitchItemName = isPlanSwitch
                 ? `${itemName.replace(/\s*\(plan switch\)/gi, '').trim()} (Plan Switch · Credit Applied)`
                 : itemName;
+              const planAnnotations = planSwitchItemName.match(/\([^()]*\)/g) || [];
+              const planMainName = planSwitchItemName.replace(/\s*\([^()]*\)/g, '').trim();
+              const planDurationMonths = Number(
+                row.duration_months_snapshot ?? row.duration_months
+              );
+              const planDisplayName =
+                isMembership && Number.isFinite(planDurationMonths) && planDurationMonths > 0
+                  ? `${planMainName || planSwitchItemName} - ${planDurationMonths}`
+                  : planMainName || planSwitchItemName;
+              const planTier = isMembership
+                ? cleanText(row.plan_tier_snapshot || row.plan_tier)
+                : '';
               const planSwitchCredit = isPlanSwitch
                 ? getPlanSwitchCreditAmount(row, paidAmount, dueAmount)
                 : 0;
@@ -616,10 +616,16 @@ export default function PaymentCategoryTable({
                 cleanText(row.created_by_name) ||
                 cleanText(row.createdByName) ||
                 '';
+              const createdByEmail =
+                cleanText(row.created_by_email) ||
+                cleanText(row.createdByEmail) ||
+                '';
               const createdByRole =
                 cleanText(row.created_by_role) ||
                 cleanText(row.createdByRole) ||
                 '';
+              const createdByUserId =
+                row.created_by_user_id ?? row.createdByUserId ?? null;
               const verifiedByName =
                 cleanText(row.verified_by_name) ||
                 cleanText(row.verifiedByName) ||
@@ -637,11 +643,8 @@ export default function PaymentCategoryTable({
               const refId = getReferenceId(row);
               const isMobileBanking =
                 String(methodLabel).toLowerCase() === 'mobile_banking';
-              const isCashRow = String(methodLabel).toLowerCase() === 'cash';
               const canBulkSelect =
-                verificationStatus !== 'verified' &&
-                !verificationBusy &&
-                !isCashRow;
+                verificationStatus !== 'verified' && !verificationBusy;
               const hasSubscriptionRef =
                 !isDaily &&
                 !isClass &&
@@ -664,15 +667,34 @@ export default function PaymentCategoryTable({
                       }}
                     >
                       {row.receipt_no || EM_DASH}
+                      {(showAccountantQueue || showAdminAudit) && (
+                        <span aria-hidden="true"> ↗</span>
+                      )}
                     </button>
-                    {showAccountantQueue ? (
+                    {showAccountantQueue || showAdminAudit ? (
                       <>
                         {hasSubscriptionRef && (
-                          <small className="payp-sub-text">{subLabel}</small>
+                          <button
+                            type="button"
+                            className="payp-sub-link payp-accountant-code-link"
+                            onClick={(e) => triggerSubscription(e, row)}
+                            title="Open Subscription"
+                          >
+                            {subLabel} <span aria-hidden="true">↗</span>
+                          </button>
                         )}
-                        <span className="dp-guest-phone-line">
-                          {memberSummaryText}
-                        </span>
+                        {hasMemberRecord && memberCode && (
+                          <button
+                            type="button"
+                            className="payp-sub-link payp-accountant-code-link"
+                            onClick={(e) =>
+                              triggerMember(e, row, resolvedName, resolvedPhone)
+                            }
+                            title="Open Member"
+                          >
+                            {memberCode} <span aria-hidden="true">↗</span>
+                          </button>
+                        )}
                       </>
                     ) : (
                       <>
@@ -722,7 +744,7 @@ export default function PaymentCategoryTable({
                     {refId ? (
                       <div className="payp-ref-row">
                         <code className="payp-ref-code">{refId}</code>
-                        <button
+                        {!showAccountantQueue && !showAdminAudit && <button
                           type="button"
                           className="payp-ref-copy"
                           onClick={(e) => {
@@ -732,7 +754,7 @@ export default function PaymentCategoryTable({
                           title="Copy reference ID"
                         >
                           Copy
-                        </button>
+                        </button>}
                       </div>
                     ) : (
                       isMobileBanking && (
@@ -748,7 +770,7 @@ export default function PaymentCategoryTable({
                   {proofUrl ? (
                     <button
                       type="button"
-                      className="dp-receipt-anchor dp-receipt-anchor--sm"
+                      className={`dp-receipt-anchor dp-receipt-anchor--sm${showAccountantQueue || showAdminAudit ? ' payp-proof-preview--accountant' : ''}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         if (
@@ -783,8 +805,14 @@ export default function PaymentCategoryTable({
 
               const createdByCell = (
                 <td className="reference">
-                  <div className="dp-guest-stack">
-                    <strong>{createdByName || EM_DASH}</strong>
+                  <div className="dp-guest-stack payp-created-by-stack">
+                    <strong>
+                      {createdByName || createdByEmail ||
+                        (createdByUserId != null ? `User #${createdByUserId}` : EM_DASH)}
+                    </strong>
+                    {createdByEmail && createdByName && (
+                      <small className="payp-sub-text">{createdByEmail}</small>
+                    )}
                     {createdByRole && (
                       <small className="payp-sub-text">{createdByRole}</small>
                     )}
@@ -793,23 +821,66 @@ export default function PaymentCategoryTable({
               );
 
               const verificationBadgeCell = (
-                <td>
-                  <span
-                    className={`badge ${
-                      verificationStatus === 'verified'
-                        ? 'green'
-                        : verificationStatus === 'rejected'
-                          ? 'red'
-                          : 'amber'
-                    }`}
-                  >
-                    {verificationStatus}
-                  </span>
-                  {row.verification_note && (
-                    <small className="payp-sub-text payp-verification-note">
-                      {row.verification_note}
-                    </small>
-                  )}
+                <td className={showAccountantQueue ? 'payp-accountant-verification-cell' : undefined}>
+                  <div className={showAccountantQueue ? 'payp-accountant-verification-stack' : undefined}>
+                    <span
+                      className={`badge ${
+                        verificationStatus === 'verified'
+                          ? 'green'
+                          : verificationStatus === 'rejected'
+                            ? 'red'
+                            : 'amber'
+                      }`}
+                    >
+                      {verificationStatus}
+                    </span>
+                    {row.verification_note && (
+                      <small className="payp-sub-text payp-verification-note">
+                        {row.verification_note}
+                      </small>
+                    )}
+                    {showAccountantQueue && (
+                      <div className="payp-accountant-review-controls">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${row.receipt_no || rowKey} for bulk verification`}
+                          checked={
+                            canBulkSelect &&
+                            selectedVerificationIds.includes(String(getPaymentId(row)))
+                          }
+                          disabled={!canBulkSelect || (selectedVerificationIds.length >= 100 &&
+                            !selectedVerificationIds.includes(String(getPaymentId(row))))}
+                          onChange={() => onToggleVerification?.(getPaymentId(row))}
+                        />
+                        <div className="payp-review-actions payp-review-actions--inline">
+                          <button
+                            type="button"
+                            className="button primary"
+                            disabled={verificationBusy || verificationStatus === 'verified'}
+                            onClick={() => onVerify?.(row)}
+                          >
+                            Verify
+                          </button>
+                          <button
+                            type="button"
+                            className="button secondary"
+                            disabled={verificationBusy || ['verified', 'flagged'].includes(verificationStatus)}
+                            onClick={() => onFlag?.(row)}
+                          >
+                            Flag
+                          </button>
+                          <button
+                            type="button"
+                            className="button secondary payp-reject-action"
+                            disabled={verificationBusy || ['verified', 'rejected'].includes(verificationStatus)}
+                            onClick={() => onReject?.(row)}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </td>
               );
 
@@ -819,7 +890,16 @@ export default function PaymentCategoryTable({
                     {receiptMemberCell}
                     <td>
                       <div className="dp-guest-stack">
-                        <strong>{itemName}</strong>
+                        {planTier && <small className="payp-sub-text">{planTier} Tier</small>}
+                        <strong>{planDisplayName}</strong>
+                        {planAnnotations.map((annotation, annotationIndex) => (
+                          <small
+                            className="payp-sub-text payp-plan-annotation"
+                            key={`${rowKey}-accountant-plan-note-${annotationIndex}`}
+                          >
+                            {annotation}
+                          </small>
+                        ))}
                         {promoCode && (
                           <button
                             type="button"
@@ -835,59 +915,13 @@ export default function PaymentCategoryTable({
                     <td className="amount-cell">
                       <div>
                         <strong>{money(paidAmount)}</strong>
-                        <Badge>{statusLabel}</Badge>
                         {renderRemainingNote(dueAmount, stripeRow, statusLabel)}
                       </div>
                     </td>
                     {methodRefCell}
                     {proofCell}
-                    {createdByCell}
                     {verificationBadgeCell}
-                    <td>
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${row.receipt_no || rowKey} for bulk verification`}
-                        checked={
-                          canBulkSelect &&
-                          selectedVerificationIds.includes(
-                            String(getPaymentId(row))
-                          )
-                        }
-                        disabled={!canBulkSelect || (selectedVerificationIds.length >= 100 &&
-                          !selectedVerificationIds.includes(String(getPaymentId(row))))}
-                        onChange={() =>
-                          onToggleVerification?.(getPaymentId(row))
-                        }
-                      />
-                    </td>
-                    <td>
-                      <div className="payp-review-actions">
-                        <button
-                          type="button"
-                          className="button primary"
-                          disabled={verificationBusy || verificationStatus === 'verified'}
-                          onClick={() => onVerify?.(row)}
-                        >
-                          Verify
-                        </button>
-                        <button
-                          type="button"
-                          className="button secondary"
-                          disabled={verificationBusy || ['verified', 'flagged'].includes(verificationStatus)}
-                          onClick={() => onFlag?.(row)}
-                        >
-                          Flag
-                        </button>
-                        <button
-                          type="button"
-                          className="button secondary payp-reject-action"
-                          disabled={verificationBusy || ['verified', 'rejected'].includes(verificationStatus)}
-                          onClick={() => onReject?.(row)}
-                        >
-                          Reject
-                        </button>
-                      </div>
-                    </td>
+                    {createdByCell}
                   </tr>
                 );
               }
@@ -899,16 +933,19 @@ export default function PaymentCategoryTable({
                     style={{ cursor: onSelect ? 'pointer' : 'default' }}
                     onClick={() => onSelect?.(row)}
                   >
-                    <td className="reference payp-date-cell">
-                      <strong>{dateLabel}</strong>
-                      {isTodayDate && (
-                        <span className="payp-today-tag">Today</span>
-                      )}
-                    </td>
                     {receiptMemberCell}
                     <td>
                       <div className="dp-guest-stack">
-                        <strong>{itemName}</strong>
+                        {planTier && <small className="payp-sub-text">{planTier} Tier</small>}
+                        <strong>{planDisplayName}</strong>
+                        {planAnnotations.map((annotation, annotationIndex) => (
+                          <small
+                            className="payp-sub-text payp-plan-annotation"
+                            key={`${rowKey}-admin-plan-note-${annotationIndex}`}
+                          >
+                            {annotation}
+                          </small>
+                        ))}
                         {promoCode && (
                           <button
                             type="button"
@@ -924,7 +961,6 @@ export default function PaymentCategoryTable({
                     <td className="amount-cell">
                       <div>
                         <strong>{money(paidAmount)}</strong>
-                        <Badge>{statusLabel}</Badge>
                         {renderRemainingNote(dueAmount, stripeRow, statusLabel)}
                         {showSettle && <button type="button" className="text-button"
                           onClick={event => triggerSettle(event, row)}>Settle</button>}
@@ -932,7 +968,6 @@ export default function PaymentCategoryTable({
                     </td>
                     {methodRefCell}
                     {proofCell}
-                    {hasAnyCreatedBy && createdByCell}
                     <td className="reference">
                       <div className="dp-guest-stack">
                         <span
@@ -948,8 +983,14 @@ export default function PaymentCategoryTable({
                         </span>
                         <small className="payp-sub-text">
                           {verificationActor || EM_DASH}
-                          {verifiedAt ? ` · ${new Date(verifiedAt).toLocaleDateString()}` : ''}
                         </small>
+                        {verifiedAt && (
+                          <small className="payp-sub-text payp-audit-date">
+                            {/\d{4}-\d{2}-\d{2}/.test(verifiedAt)
+                              ? String(verifiedAt).slice(0, 10)
+                              : new Date(verifiedAt).toISOString().slice(0, 10)}
+                          </small>
+                        )}
                         {row.verification_note && (
                           <small className="payp-sub-text payp-verification-note">
                             {row.verification_note}
@@ -957,6 +998,7 @@ export default function PaymentCategoryTable({
                         )}
                       </div>
                     </td>
+                    {createdByCell}
                   </tr>
                 );
               }
@@ -1025,7 +1067,7 @@ export default function PaymentCategoryTable({
                             triggerGuest(e, row, resolvedName, resolvedPhone)
                           }
                         >
-                          Records →
+                          Records ↗
                         </button>
                       </div>
                     ) : hasMemberRecord ? (
@@ -1074,9 +1116,13 @@ export default function PaymentCategoryTable({
                         gap: '3px',
                       }}
                     >
-                      <strong>
-                        {planSwitchItemName}
-                      </strong>
+                      {planTier && <small className="payp-sub-text">{planTier} Tier</small>}
+                      <strong>{planDisplayName}</strong>
+                      {planAnnotations.map((annotation, annotationIndex) => (
+                        <small className="payp-sub-text payp-plan-annotation" key={`${rowKey}-plan-note-${annotationIndex}`}>
+                          {annotation}
+                        </small>
+                      ))}
                       {isMembership && (
                         <small className="payp-sub-text">
                           {isPlanSwitch
@@ -1126,12 +1172,14 @@ export default function PaymentCategoryTable({
                   <td className="reference">
                     <div>
                       <span>
-                        {isPlanSwitch && paidAmount === 0 && planSwitchCredit > 0
+                        {(isPlanSwitch && paidAmount === 0 && planSwitchCredit > 0) ||
+                        (!isPlanSwitch && paidAmount === 0 && renewalCredit > 0)
                           ? 'Internal credit'
                           : methodLabel}
                       </span>
                       <small className="payp-sub-text">
-                        {isPlanSwitch && paidAmount === 0 && planSwitchCredit > 0
+                        {(isPlanSwitch && paidAmount === 0 && planSwitchCredit > 0) ||
+                        (!isPlanSwitch && paidAmount === 0 && renewalCredit > 0)
                           ? 'No cash collected'
                           : stripeRow
                           ? 'Stripe / Card Auto'
@@ -1141,15 +1189,8 @@ export default function PaymentCategoryTable({
                       </small>
                     </div>
                   </td>
-                  <td>
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'flex-start',
-                        gap: '4px',
-                      }}
-                    >
+                  <td className="payp-status-column">
+                    <div className="payp-status-stack">
                       <Badge>{statusLabel}</Badge>
                       {stripeRow ? (
                         <span className="payp-auto-tag">
@@ -1170,7 +1211,7 @@ export default function PaymentCategoryTable({
                       )}
                     </div>
                   </td>
-                  <td>
+                  <td className="payp-slip-column">
                     <div className="payp-slip-cell">
                       <button
                         type="button"
@@ -1203,6 +1244,7 @@ export default function PaymentCategoryTable({
           </tbody>
         </table>
       </div>
+      <TablePagination page={safePage} total={safeRows.length} onPageChange={setPage} disabled={loading} />
 
       {!safeRows.length && loading && (
         <div className="empty-state" role="status">Loading payments...</div>
@@ -1216,13 +1258,6 @@ export default function PaymentCategoryTable({
             : 'Payments will appear here once recorded.'}
         />
       )}
-    </section>
-  );
-}
-
-function hasCreatedByName(rows) {
-  return rows.some(
-    (row) =>
-      Boolean(cleanText(row?.created_by_name) || cleanText(row?.createdByName))
+    </div>
   );
 }

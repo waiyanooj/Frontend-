@@ -15,7 +15,9 @@ const FILTER_TIERS = ['All', 'Express', 'Standard', 'Premium'];
 
 export default function MembershipPlansPage({ onNavigate }) {
   const { user } = useAuth();
+  const role = String(user?.role || '').toLowerCase();
   const canManage = canWrite(user?.role, 'plans');
+  const canViewAllPlans = canManage || role === 'accountant';
 
   const [plans, setPlans] = useState([]);
   const queryClient = useQueryClient();
@@ -53,13 +55,13 @@ export default function MembershipPlansPage({ onNavigate }) {
 
   const visiblePlans = useMemo(() => {
     return plans.filter((plan) => {
-      if (!canManage && (!plan.announced || plan.status !== 'active')) {
+      if (!canViewAllPlans && (!plan.announced || plan.status !== 'active')) {
         return false;
       }
       if (selectedTier === 'All') return true;
       return (plan.tier || '').toLowerCase() === selectedTier.toLowerCase();
     });
-  }, [plans, canManage, selectedTier]);
+  }, [plans, canViewAllPlans, selectedTier]);
 
   async function handleSave(payload) {
     if (!canManage || submitting) return;

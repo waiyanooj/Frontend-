@@ -4,6 +4,7 @@ import { useStaffListQuery } from '../../staff/hooks/staffQueries.js';
 import StaffFormModal from '../../staff/components/StaffFormModal.jsx';
 import { useStaffAttendanceQuery } from '../staffAttendanceQueries.js';
 import { useStaffAttendanceMutations } from '../staffAttendanceMutations.js';
+import TablePagination from '../../../components/common/TablePagination';
 import { canAccess, canCreate } from '../../../config/permissions.js';
 import './staffAttendance.css';
 
@@ -89,6 +90,7 @@ export default function StaffAttendancePage() {
   const [historySearch, setHistorySearch] = useState('');
   const [selectedDate, setSelectedDate] = useState(getYangonDate());
   const [page, setPage] = useState(1);
+  const [todayPage, setTodayPage] = useState(1);
   const [addingStaff, setAddingStaff] = useState(false);
 
   const today = getYangonDate();
@@ -106,7 +108,7 @@ export default function StaffAttendancePage() {
     search: historySearch,
     withAccessToken,
     page,
-    limit: 10,
+    limit: 5,
   });
 
   const {
@@ -140,6 +142,9 @@ export default function StaffAttendancePage() {
         staff.position?.toLowerCase().includes(keyword)
     );
   }, [staffQuery.data, search]);
+  const todayPageCount = Math.max(1, Math.ceil(filteredStaff.length / 5));
+  const safeTodayPage = Math.min(todayPage, todayPageCount);
+  const visibleStaff = filteredStaff.slice((safeTodayPage - 1) * 5, safeTodayPage * 5);
 
   const presentCount = todayRecords.filter(record => record.actualIn).length;
 
@@ -198,11 +203,6 @@ export default function StaffAttendancePage() {
     <div className="staff-attendance-page">
       <section className="staff-attendance-heading">
         <div>
-          <div className="staff-attendance-eyebrow">
-            <span />
-            IRONPULSE / TEAM MANAGEMENT
-          </div>
-
           <h1>
             Staff <span>Attendance</span>
           </h1>
@@ -284,7 +284,7 @@ export default function StaffAttendancePage() {
           </span>
         </div>
 
-        <div className="staff-table-toolbar">
+        <div className="staff-table-toolbar table-filter-bar">
           <div className="staff-search-box">
             <span>⌕</span>
             <input
@@ -334,7 +334,7 @@ export default function StaffAttendancePage() {
               </thead>
 
               <tbody>
-                {filteredStaff.map((staff) => {
+                {visibleStaff.map((staff) => {
                   const record = todayRecords.find(
                     (item) => Number(item.staffId) === Number(staff.staffId)
                   );
@@ -410,6 +410,7 @@ export default function StaffAttendancePage() {
             </table>
           </div>
         )}
+        <TablePagination page={safeTodayPage} total={filteredStaff.length} onPageChange={setTodayPage} disabled={staffQuery.isFetching || todayQuery.isFetching} />
       </section>
 
       <section className="staff-attendance-panel">
@@ -421,7 +422,7 @@ export default function StaffAttendancePage() {
           </div>
         </div>
 
-        <div className="staff-table-toolbar">
+        <div className="staff-table-toolbar table-filter-bar">
           <div className="staff-search-box">
             <span>⌕</span>
             <input
@@ -533,35 +534,7 @@ export default function StaffAttendancePage() {
           </table>
         </div>
 
-        <div className="staff-pagination">
-          <span>{pagination.total || 0} total records</span>
-
-          <div>
-            <button
-              type="button"
-              disabled={page <= 1 || attendanceQuery.isFetching}
-              onClick={() => setPage((current) => current - 1)}
-            >
-              Previous
-            </button>
-
-            <span>
-              {page} / {Math.max(pagination.totalPages || 1, 1)}
-            </span>
-
-            <button
-              type="button"
-              disabled={
-                !pagination.totalPages ||
-                page >= pagination.totalPages ||
-                attendanceQuery.isFetching
-              }
-              onClick={() => setPage((current) => current + 1)}
-            >
-              Next
-            </button>
-          </div>
-        </div>
+        <TablePagination page={page} pageSize={pagination.limit || 5} total={pagination.total || 0} onPageChange={setPage} disabled={attendanceQuery.isFetching} />
       </section>
 
       <footer className="staff-attendance-footer">

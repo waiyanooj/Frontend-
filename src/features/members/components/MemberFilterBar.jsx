@@ -5,9 +5,6 @@ export default function MemberFilterBar({
   onQueryChange,
   dateInputValue = '',
   onDateChange,
-  dateMode = 'all',
-  onSelectToday,
-  onSelectAllDates,
   planFilter = 'All',
   onPlanFilterChange,
   planOptions = [],
@@ -17,13 +14,12 @@ export default function MemberFilterBar({
   statusFilter = 'All',
   onStatusFilterChange,
   onReset,
-  totalFilteredCount = 0,
 }) {
   const safePlanOptions = Array.isArray(planOptions) ? planOptions : [];
   const safePromoOptions = Array.isArray(promoOptions) ? promoOptions : [];
 
   return (
-    <div className="mlp-filter-bar">
+    <div className="mlp-filter-bar table-filter-bar">
       <div className="search-box mlp-filter-search">
         <Icon name="search" size={18} />
         <input
@@ -41,24 +37,6 @@ export default function MemberFilterBar({
         value={dateInputValue}
         onChange={(e) => onDateChange?.(e.target.value)}
       />
-
-      {dateMode === 'all' ? (
-        <button
-          type="button"
-          className="mlp-filter-chip"
-          onClick={onSelectToday}
-        >
-          Today
-        </button>
-      ) : (
-        <button
-          type="button"
-          className="mlp-filter-chip"
-          onClick={onSelectAllDates}
-        >
-          All Dates
-        </button>
-      )}
 
       <select
         aria-label="Filter by plan"
@@ -102,7 +80,7 @@ export default function MemberFilterBar({
 
       <button
         type="button"
-        className="mlp-reset-btn"
+        className="button secondary mlp-reset-btn"
         onClick={onReset}
       >
         <span className="mlp-reset-icon" aria-hidden="true">
@@ -111,9 +89,6 @@ export default function MemberFilterBar({
         <span>Reset</span>
       </button>
 
-      <span className="muted mlp-records-count">
-        {Number(totalFilteredCount) || 0} records
-      </span>
     </div>
   );
 }

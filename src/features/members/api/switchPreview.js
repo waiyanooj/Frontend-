@@ -14,7 +14,21 @@ export async function fetchSwitchPreview({ memberId, planId, startDate, promoCod
   if (!Number.isFinite(payable) || payable < 0 || !Number.isFinite(appliedCredit) || appliedCredit < 0) {
     throw new Error('The server returned an invalid plan switch preview.');
   }
-  return { payable, appliedCredit, pricing: result.pricing };
+  const credit = result.credit || {};
+  const availableCredit = amount(
+    credit.available_credit ?? credit.current_balance ?? credit.credit_balance ??
+    credit.balance_before ?? credit.balance
+  );
+  const remainingCredit = amount(
+    credit.remaining_credit ?? credit.remaining_balance ?? credit.balance_after
+  );
+  return {
+    payable,
+    appliedCredit,
+    availableCredit: Number.isFinite(availableCredit) ? availableCredit : null,
+    remainingCredit: Number.isFinite(remainingCredit) ? remainingCredit : null,
+    pricing: result.pricing,
+  };
 }
 
 export function createSwitchPreviewLoader(fetchPreview, onChange) {

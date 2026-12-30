@@ -1,7 +1,11 @@
 .class-attendance-page {
   display: flex;
   flex-direction: column;
-  gap: var(--space-12);
+  gap: var(--space-8);
+}
+
+.class-attendance-page > .page-heading {
+  margin-bottom: 0;
 }
 
 .class-attendance-page .page-heading .eyebrow,

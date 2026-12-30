@@ -48,7 +48,7 @@ function CatalogHistory() {
     queryFn: ({ signal }) => fetchHistoryAnalytics({ ...filters, signal }),
   });
   return <>
-    <form className="panel history-filters" onSubmit={event => {
+    <form className="panel history-filters table-filter-bar" onSubmit={event => {
       event.preventDefault();
       setFilters(draft);
     }}>

@@ -2,10 +2,13 @@ import { httpClient } from '../../../lib/httpClient.js';
 
 export function createBookingsApi(client = httpClient) {
   return {
-    async getAll({ withAccessToken, signal } = {}) {
+    async getAll({ withAccessToken, memberId, signal } = {}) {
+      const query = memberId === undefined || memberId === null
+        ? ''
+        : `?memberId=${encodeURIComponent(memberId)}`;
       return withAccessToken(
         (accessToken, requestSignal) =>
-          client.get('/class-bookings', {
+          client.get(`/class-bookings${query}`, {
             accessToken,
             signal: requestSignal || signal,
           }),

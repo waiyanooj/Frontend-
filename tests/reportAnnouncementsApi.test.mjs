@@ -38,7 +38,7 @@ test('report submission counts UTF-8 request bytes and rejects oversized request
   assert.equal(calls.length, 1);
   assert.equal(calls[0].path, '/operations/reports');
   assert.equal(calls[0].options.csrf, true);
-  assert.deepEqual(calls[0].options.json, { ...values, related_class_id: null, attachments: [] });
+  assert.deepEqual(calls[0].options.json, { ...values, attachments: [] });
 });
 
 test('review and replies use OTM operations endpoints and supported review statuses', async () => {
@@ -89,6 +89,27 @@ test('announcement versions and acknowledgements stay associated with the curren
   assert.equal(calls[0].json.body, 'New policy');
   assert.equal(calls[1].path, '/operations/announcements/23/acknowledgements');
   assert.deepEqual(calls[1].json, { note: 'Read' });
+});
+
+test('restoring a historical announcement version uses the protected operations endpoint', async () => {
+  const calls = [];
+  const api = createReportAnnouncementsApi({
+    async post(path, options) {
+      calls.push({ path, ...options });
+      return { data: { announcement: { announcementId: 24, versionNo: 3, body: 'Restored text', restoredFromVersion: 1 } } };
+    },
+  });
+  const row = await api.restoreAnnouncement('session', 24, 1);
+  assert.equal(row.id, 24);
+  assert.equal(row.version_no, 3);
+  assert.equal(row.restoredFromVersion, 1);
+  assert.deepEqual(calls, [{
+    path: '/operations/announcements/24/restore',
+    accessToken: 'session',
+    csrf: true,
+    json: { version: 1 },
+  }]);
+  await assert.rejects(api.restoreAnnouncement('session', 24, 0), /valid announcement version/);
 });
 
 test('invalid staff records are not silently rendered as empty lists', async () => {

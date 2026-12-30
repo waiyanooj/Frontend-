@@ -9,7 +9,7 @@ function collection(response) {
 const pathId = id => encodeURIComponent(String(id));
 export function createNotificationsApi(client = httpClient) {
   return {
-    async list({ accessToken, signal, page = 1, limit = 20, status = 'all' } = {}) {
+    async list({ accessToken, signal, page = 1, limit = 5, status = 'all' } = {}) {
       return collection(await client.get(`/notifications?page=${page}&limit=${limit}&status=${encodeURIComponent(status)}`, { accessToken, signal }));
     },
     async unreadCount({ accessToken, signal } = {}) {
@@ -19,7 +19,7 @@ export function createNotificationsApi(client = httpClient) {
     },
     markRead: ({ accessToken, signal, id }) => client.patch(`/notifications/${pathId(id)}/read`, { accessToken, signal }),
     markAllRead: ({ accessToken, signal }) => client.patch('/notifications/read-all', { accessToken, signal }),
-    async listAnnouncements({ accessToken, signal, page = 1, limit = 20 } = {}) {
+    async listAnnouncements({ accessToken, signal, page = 1, limit = 5 } = {}) {
       return collection(await client.get(`/notifications/announcements?page=${page}&limit=${limit}`, { accessToken, signal }));
     },
     createAnnouncement: ({ accessToken, signal, title, message, targetRoles }) => client.post('/notifications/announcements', { accessToken, signal, json: { title, message, targetRoles } }),

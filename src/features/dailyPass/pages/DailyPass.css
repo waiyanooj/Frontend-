@@ -1,7 +1,11 @@
 .dp-page {
   display: flex;
   flex-direction: column;
-  gap: var(--space-9);
+  gap: var(--space-8);
+}
+
+.dp-page > .page-heading {
+  margin-bottom: 0;
 }
 
 .dp-page-top {
@@ -9,6 +13,22 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-8);
+}
+
+.dp-page-top h1 {
+  margin-bottom: 0;
+  color: var(--text);
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -1.1px;
+  line-height: 1.2;
+}
+
+.dp-page-top p {
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+  font-size: var(--font-size-base);
+  line-height: 1.65;
 }
 
 .dp-shell {
@@ -27,13 +47,14 @@
 /* Step 1: Compact plan cards */
 .dp-plan-mini-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 280px));
+  justify-content: start;
   gap: var(--space-7);
 }
 
 .dp-plan-mini-card {
   text-align: left;
-  padding: var(--space-8) var(--space-9);
+  padding: var(--space-6) var(--space-7);
   border-radius: var(--radius-lg);
   background: var(--data-panel);
   border: 1px solid var(--data-panel-border);
@@ -60,7 +81,7 @@
 .dp-plan-mini-sub {
   font-size: var(--font-size-sm);
   color: var(--muted);
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--space-4);
 }
 
 .dp-plan-mini-price {
@@ -78,6 +99,39 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-9);
+  align-items: stretch;
+}
+
+.dp-form-grid > label,
+.dp-form-grid > .dp-info-box {
+  min-width: 0;
+}
+
+.dp-form-grid > label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+  line-height: 1.25;
+}
+
+.dp-form-grid > label > input,
+.dp-form-grid > label > select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.dp-form-grid > label > .field-error {
+  margin: 0;
+  line-height: 1.35;
+}
+
+.dp-info-box {
+  min-height: 44px;
+  box-sizing: border-box;
 }
 
 .dp-label-hint {
@@ -446,9 +500,9 @@
   gap: 7px;
   padding: 7px 14px 7px 9px;
   border-radius: var(--radius-pill);
-  border: 1px dashed var(--pending-border);
-  background: rgba(251, 191, 36, 0.06);
-  color: var(--data-secondary);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
   font-size: var(--data-size-md);
   font-weight: var(--weight-bold);
   letter-spacing: 0.02em;
@@ -467,9 +521,9 @@
   width: 22px;
   height: 22px;
   border-radius: var(--radius-circle);
-  background: rgba(251, 191, 36, 0.16);
-  border: 1px solid var(--pending-border);
-  color: var(--pending-accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
   font-size: var(--font-size-md);
   line-height: 1;
   transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
@@ -477,10 +531,10 @@
 
 .dp-filter-reset-btn:hover {
   border-style: solid;
-  border-color: var(--pending-accent);
-  background: rgba(251, 191, 36, 0.15);
-  color: var(--pending-strong);
-  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.12);
+  border-color: var(--accent);
+  background: var(--accent-highlight);
+  color: var(--accent-hover);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .dp-filter-reset-btn:hover .dp-reset-icon {
@@ -493,9 +547,9 @@
 
 .dp-filter-reset-btn.is-dirty {
   border-style: solid;
-  border-color: rgba(251, 191, 36, 0.72);
-  background: rgba(251, 191, 36, 0.14);
-  color: var(--pending);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 /* =========================================================

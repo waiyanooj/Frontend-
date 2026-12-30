@@ -48,7 +48,8 @@ function isRenewalCreditItem(item) {
     0
   );
   const promoCode = item?.promo_code ?? item?.promo_code_snapshot;
-  return itemName.includes('(renewal)') && discount > 0 && !promoCode;
+  return Boolean(item?.is_renewal_credit_record) ||
+    (itemName.includes('(renewal)') && discount > 0 && !promoCode);
 }
 
 function resolvePaidAmount(item) {
@@ -120,6 +121,56 @@ function renderRemainingValue(amount) {
     return <span className="payp-remaining-due">{money(amount)}</span>;
   }
   return <span className="payp-remaining-clear">{money(0)}</span>;
+}
+
+function buildReceiptSlipDetails({
+  categoryLabel,
+  receiptNo,
+  idText,
+  paidDateLabel,
+  paidAt,
+  statusText,
+  payerName,
+  payerCode,
+  payerPhone,
+  itemName,
+  promoCode,
+  discountAmount,
+  methodText,
+  refText,
+  baseAmount,
+  paidAmount,
+  creditApplied,
+  isPlanSwitch,
+  isCreditAppliedRecord,
+  remainingAmount,
+}) {
+  const formattedTimestamp = formatReceiptTimestamp(paidAt);
+  return {
+    categoryLabel,
+    receiptNo,
+    idText,
+    paidDateLabel,
+    timestampLabel:
+      formattedTimestamp && formattedTimestamp !== '—'
+        ? formattedTimestamp
+        : `${idText} · ${paidDateLabel}`,
+    statusText,
+    payerName,
+    payerCode,
+    payerPhone,
+    itemName,
+    promoCode,
+    discountAmount,
+    methodText,
+    refText,
+    baseAmount,
+    paidAmount,
+    creditApplied,
+    isPlanSwitch,
+    isCreditAppliedRecord,
+    remainingAmount,
+  };
 }
 
 async function buildReceiptSlipPngBlob(details) {
@@ -208,17 +259,37 @@ async function buildReceiptSlipPngBlob(details) {
 
   let y = 274;
   rows.forEach(([label, value]) => {
+    const displayValue = String(value);
     ctx.textAlign = 'left';
     ctx.fillStyle = '#374151';
     ctx.font = '500 18px "Courier New", monospace';
     ctx.fillText(label, left, y);
 
-    ctx.textAlign = 'right';
     ctx.fillStyle = '#111827';
     ctx.font = '700 18px "Courier New", monospace';
-    ctx.fillText(String(value), right, y);
+    const maxWidth = right - left;
+    const words = displayValue.split(/\s+/);
+    const lines = [];
+    let line = '';
+    words.forEach((word) => {
+      const candidate = line ? `${line} ${word}` : word;
+      if (line && ctx.measureText(candidate).width > maxWidth) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = candidate;
+      }
+    });
+    if (line) lines.push(line);
 
-    y += 42;
+    ctx.textAlign = 'right';
+    if (label === 'Item' && lines.length > 1) {
+      lines.forEach((itemLine, index) => ctx.fillText(itemLine, right, y + 25 + index * 24));
+      y += 25 + lines.length * 24;
+    } else {
+      lines.forEach((itemLine, index) => ctx.fillText(itemLine, right, y + index * 24));
+      y += Math.max(42, lines.length * 24 + 12);
+    }
   });
 
   drawDashedLine(y + 4);
@@ -371,7 +442,7 @@ export default function PaymentReceiptModal({
   const creditApplied = isPlanSwitch
     ? Math.max(0, baseAmount - discountAmount - paidAmount - receiptRemainingAmount)
     : isRenewalCredit
-      ? discountAmount
+      ? Math.max(0, toSafeNumber(item.credit_applied_amount, discountAmount))
       : 0;
   const receiptStatus =
     isPlanSwitch && creditApplied > 0 && paidAmount === 0 && receiptRemainingAmount === 0
@@ -385,6 +456,14 @@ export default function PaymentReceiptModal({
     item.plan_name ??
     item.plan_name_snapshot ??
     '—';
+  const planTier = String(item.plan_tier_snapshot || item.plan_tier || '').trim();
+  const receiptPlanName = [
+    planTier ? `${planTier} Tier` : '',
+    itemName,
+    !isDaily && !isClass && item.duration_months_snapshot
+      ? `${item.duration_months_snapshot} mo`
+      : '',
+  ].filter(Boolean).join(' · ');
 
   const payerName =
     item.member?.full_name ||
@@ -415,12 +494,44 @@ export default function PaymentReceiptModal({
     '—';
 
   const methodText =
-    isPlanSwitch && paidAmount === 0 && creditApplied > 0
+    (isPlanSwitch || isRenewalCredit) && paidAmount === 0 && creditApplied > 0
       ? 'Internal credit'
       : item.payment_method || item.method || 'cash';
 
+  const slipDetails = buildReceiptSlipDetails({
+    categoryLabel,
+    receiptNo: item.receipt_no,
+    idText,
+    paidDateLabel,
+    paidAt: item.paid_at || item.created_at || item.paid_date,
+    statusText: receiptStatus,
+    payerName,
+    payerCode,
+    payerPhone,
+    itemName: receiptPlanName,
+    promoCode,
+    discountAmount,
+    methodText,
+    refText,
+    baseAmount,
+    paidAmount,
+    creditApplied,
+    isPlanSwitch,
+    isCreditAppliedRecord,
+    remainingAmount: receiptRemainingAmount,
+  });
+
   async function handlePrintClick() {
     if (hidePrintShare || isSavingPrint) return;
+    const printWidth = 960;
+    const printHeight = 640;
+    const printLeft = Math.max(0, Math.round((window.screen.availWidth - printWidth) / 2));
+    const printTop = Math.max(0, Math.round((window.screen.availHeight - printHeight) / 2));
+    const printWin = window.open(
+      '',
+      '_blank',
+      `width=${printWidth},height=${printHeight},left=${printLeft},top=${printTop}`
+    );
     const nextPrintItem = {
       ...item,
       remaining_amount: receiptRemainingAmount,
@@ -432,13 +543,43 @@ export default function PaymentReceiptModal({
       receipt_display_method: methodText,
       receipt_printed: 1,
     };
-    printReceiptElement(nextPrintItem);
     setPrintError({ receiptNo: item.receipt_no, message: '' });
     setIsSavingPrint(true);
     try {
+      const blob = await buildReceiptSlipPngBlob(slipDetails);
+      if (!blob) throw new Error('Could not create the receipt image.');
+
+      if (printWin) {
+        const imageUrl = URL.createObjectURL(blob);
+        printWin.document.open();
+        printWin.document.write(`<!doctype html>
+<html><head><meta charset="utf-8"><title>Payment Receipt</title>
+<style>
+  @page { size: 80mm 103.2258mm; margin: 0; }
+  html, body { width: 80mm; height: 103.2258mm; margin: 0; padding: 0; overflow: hidden; background: #fff; }
+  img { display: block; width: 80mm; height: 103.2258mm; margin: 0; object-fit: fill; }
+  @media print { html, body, img { break-after: avoid; page-break-after: avoid; } }
+</style></head><body><img id="receipt-slip" src="${imageUrl}" alt="Payment Receipt">
+<script>
+  const image = document.getElementById('receipt-slip');
+  let printStarted = false;
+  const startPrint = () => {
+    if (printStarted) return;
+    printStarted = true;
+    requestAnimationFrame(() => { window.focus(); window.print(); });
+  };
+  image.addEventListener('load', startPrint, { once: true });
+  if (image.complete) startPrint();
+  window.addEventListener('afterprint', () => { URL.revokeObjectURL('${imageUrl}'); window.close(); }, { once: true });
+</script></body></html>`);
+        printWin.document.close();
+      } else {
+        printReceiptElement(nextPrintItem);
+      }
       await recordReceiptPrintViaApi(item.receipt_no);
       onPrint?.({ ...item, receipt_printed: 1 });
     } catch (error) {
+      printWin?.close();
       setPrintError({
         receiptNo: item.receipt_no,
         message: `Receipt printed, but the receipt print status could not be updated: ${
@@ -462,35 +603,7 @@ export default function PaymentReceiptModal({
     const filename = `${safeReceipt}-slip.png`;
 
     try {
-      const formattedTimestamp = formatReceiptTimestamp(
-        item.paid_at || item.created_at || item.paid_date
-      );
-
-      const blob = await buildReceiptSlipPngBlob({
-        categoryLabel,
-        receiptNo: item.receipt_no,
-        idText,
-        paidDateLabel,
-        timestampLabel:
-          formattedTimestamp && formattedTimestamp !== '—'
-            ? formattedTimestamp
-            : `${idText} · ${paidDateLabel}`,
-        statusText: receiptStatus,
-        payerName,
-        payerCode,
-        payerPhone,
-        itemName,
-        promoCode,
-        discountAmount,
-        methodText,
-        refText,
-        baseAmount,
-        paidAmount,
-        creditApplied,
-        isPlanSwitch,
-        isCreditAppliedRecord,
-        remainingAmount: receiptRemainingAmount,
-      });
+      const blob = await buildReceiptSlipPngBlob(slipDetails);
 
       const emailTo =
         item.email || item.member?.email || item.payer_email || '';
@@ -555,6 +668,7 @@ export default function PaymentReceiptModal({
               {isDaily ? 'Pass & Date' : isClass ? 'Class Package' : 'Plan'}
             </span>
             <strong>
+              {!isDaily && !isClass && planTier ? `${planTier} Tier · ` : ''}
               {itemName}
               {isDaily && item.pass_date ? ` (${item.pass_date})` : ''}
               {isClass && item.class_sessions
@@ -630,16 +744,7 @@ export default function PaymentReceiptModal({
           <div className="payp-rcpt-actions payp-share-wrap">
             <button
               type="button"
-              className="button primary"
-              onClick={handlePrintClick}
-              disabled={isSavingPrint}
-            >
-              {isSavingPrint ? 'Saving print record…' : 'Print Receipt'}
-            </button>
-
-            <button
-              type="button"
-              className="button"
+              className="button secondary payp-receipt-action payp-receipt-share-action"
               aria-expanded={showShareMenu}
               aria-label="Share"
               disabled={isSharing}
@@ -649,6 +754,15 @@ export default function PaymentReceiptModal({
               }}
             >
               {isSharing ? 'Preparing…' : 'Share'}
+            </button>
+
+            <button
+              type="button"
+              className="button primary payp-receipt-action"
+              onClick={handlePrintClick}
+              disabled={isSavingPrint}
+            >
+              {isSavingPrint ? 'Saving print record…' : 'Print Receipt'}
             </button>
 
             {showShareMenu && (

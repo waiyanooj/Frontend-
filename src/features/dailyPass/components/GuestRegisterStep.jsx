@@ -31,6 +31,7 @@ export default function GuestRegisterStep({
   loadingPromos,
   selectedPromoId,
   onSelectPromo,
+  fieldErrors = {},
   pricing,
   error,
   onBack,
@@ -62,7 +63,7 @@ export default function GuestRegisterStep({
 
       <div className="dp-form-grid">
         <label htmlFor="dp-guest-name">
-          Name *
+          <span>Name *</span>
           <input
             id="dp-guest-name"
             name="guest_name"
@@ -72,10 +73,11 @@ export default function GuestRegisterStep({
             onChange={(e) => onChangeFullName(e.target.value)}
             required
           />
+          {fieldErrors.fullName && <small className="field-error" role="alert">{fieldErrors.fullName}</small>}
         </label>
 
         <label htmlFor="dp-guest-phone">
-          Phone No * <span className="dp-label-hint"></span>
+          <span>Phone No *</span>
           <input
             id="dp-guest-phone"
             name="guest_phone"
@@ -86,12 +88,13 @@ export default function GuestRegisterStep({
             onChange={handlePhoneChange}
             required
           />
+          {fieldErrors.phone && <small className="field-error" role="alert">{fieldErrors.phone}</small>}
         </label>
       </div>
 
       <div className="dp-form-grid">
         <label htmlFor="dp-visit-date">
-          Visit Date
+          <span>Visit Date</span>
           <input
             id="dp-visit-date"
             name="visit_date"
@@ -103,7 +106,7 @@ export default function GuestRegisterStep({
 
         {hasPromos ? (
           <label htmlFor="dp-promotion-id">
-            Promotion {loadingPromos ? <small>(Loading…)</small> : null}
+            <span>Promotion {loadingPromos ? <small>(Loading…)</small> : null}</span>
             <select
               id="dp-promotion-id"
               name="promotion_id"

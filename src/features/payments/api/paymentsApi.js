@@ -754,11 +754,78 @@ export function normalizePaymentRecord(
     String(p.payment_id ?? p.id ?? EM_DASH);
 
   const createdByUserId =
-    p.created_by_user_id ?? p.createdByUserId ?? null;
+    p.created_by_user_id ??
+    p.createdByUserId ??
+    p.payment?.created_by_user_id ??
+    p.payment?.createdByUserId ??
+    null;
+  const createdByRecord = [
+    p.created_by_user,
+    p.createdByUser,
+    p.created_by,
+    p.createdBy,
+    p.creator,
+    p.payment?.created_by_user,
+    p.payment?.createdByUser,
+    p.payment?.created_by,
+    p.payment?.createdBy,
+    p.payment?.creator,
+  ].find((value) => value && typeof value === 'object') || {};
+  const createdByStaff =
+    (createdByRecord.staff && typeof createdByRecord.staff === 'object'
+      ? createdByRecord.staff
+      : {}) || {};
   const createdByName =
-    cleanStr(p.created_by_name) || cleanStr(p.createdByName) || '';
+    cleanStr(p.created_by_name) ||
+    cleanStr(p.createdByName) ||
+    cleanStr(p.created_by_user_name) ||
+    cleanStr(p.createdByUserName) ||
+    cleanStr(p.created_by_display_name) ||
+    cleanStr(p.creator_name) ||
+    cleanStr(p.payment?.created_by_name) ||
+    cleanStr(p.payment?.createdByName) ||
+    cleanStr(p.payment?.created_by_user_name) ||
+    cleanStr(p.payment?.created_by_display_name) ||
+    cleanStr(createdByRecord.full_name) ||
+    cleanStr(createdByRecord.fullName) ||
+    cleanStr(createdByRecord.name) ||
+    cleanStr(createdByStaff.full_name) ||
+    cleanStr(createdByStaff.fullName) ||
+    cleanStr(createdByStaff.name) ||
+    [cleanStr(createdByStaff.first_name), cleanStr(createdByStaff.last_name)]
+      .filter(Boolean)
+      .join(' ') ||
+    [cleanStr(createdByStaff.firstName), cleanStr(createdByStaff.lastName)]
+      .filter(Boolean)
+      .join(' ') ||
+    '';
+  const createdByEmail =
+    cleanStr(p.created_by_email) ||
+    cleanStr(p.createdByEmail) ||
+    cleanStr(p.created_by_user_email) ||
+    cleanStr(p.createdByUserEmail) ||
+    cleanStr(p.creator_email) ||
+    cleanStr(p.payment?.created_by_email) ||
+    cleanStr(p.payment?.createdByEmail) ||
+    cleanStr(p.payment?.created_by_user_email) ||
+    cleanStr(createdByRecord.email) ||
+    cleanStr(createdByStaff.email) ||
+    '';
   const createdByRole =
-    cleanStr(p.created_by_role) || cleanStr(p.createdByRole) || '';
+    cleanStr(p.created_by_role) ||
+    cleanStr(p.createdByRole) ||
+    cleanStr(p.created_by_user_role) ||
+    cleanStr(p.createdByUserRole) ||
+    cleanStr(p.created_by_role_name) ||
+    cleanStr(p.creator_role) ||
+    cleanStr(p.payment?.created_by_role) ||
+    cleanStr(p.payment?.createdByRole) ||
+    cleanStr(p.payment?.created_by_user_role) ||
+    cleanStr(createdByRecord.role?.name) ||
+    cleanStr(createdByRecord.role) ||
+    cleanStr(createdByStaff.role?.name) ||
+    cleanStr(createdByStaff.role) ||
+    '';
 
   const verifiedByUserId =
     p.verified_by_user_id ?? p.verifiedByUserId ?? null;
@@ -783,16 +850,26 @@ export function normalizePaymentRecord(
     receipt_no: resolvedReceiptNo,
     subscription_code:
       cleanStr(matchedSub?.subscription_code) ||
-      cleanStr(p.subscription_code) ||
-      String(
-        matchedSub?.subscription_id ??
-          matchedSub?.id ??
-          p.subscription_id ??
-          ''
-      ),
+      cleanStr(p.subscription_code) || '',
     payment_type: paymentType,
     billing_mode: billingMode,
     payment_method: paymentMethod,
+    plan_tier:
+      p.plan_tier_snapshot ??
+      p.plan_tier ??
+      matchedSub?.plan_tier_snapshot ??
+      matchedSub?.plan_tier ??
+      matchedPlan?.tier ??
+      '',
+    duration_months_snapshot:
+      p.duration_months_snapshot ??
+      p.duration_months ??
+      pendingReg.duration_months_snapshot ??
+      pendingReg.duration_months ??
+      matchedSub?.duration_months_snapshot ??
+      matchedSub?.duration_months ??
+      matchedPlan?.duration_months ??
+      null,
     mobile_provider:
       p.mobile_provider ??
       p.mobileProvider ??
@@ -826,6 +903,7 @@ export function normalizePaymentRecord(
     status: computedStatus,
     created_by_user_id: createdByUserId,
     created_by_name: createdByName || null,
+    created_by_email: createdByEmail || null,
     created_by_role: createdByRole || null,
     verified_by_user_id: verifiedByUserId,
     verified_by_name: verifiedByName || null,
@@ -953,9 +1031,14 @@ export function printReceiptElement(item) {
   const payerPhone = escapeHtml(
     item.payer_phone || item.member_phone || item.phone || EM_DASH
   );
-  const itemName = escapeHtml(
-    item.item_name || item.item_name_snapshot || item.planName || EM_DASH
-  );
+  const rawItemName = item.item_name || item.item_name_snapshot || item.planName || EM_DASH;
+  const planTier = String(item.plan_tier_snapshot || item.plan_tier || '').trim();
+  const durationMonths = Number(item.duration_months_snapshot ?? item.duration_months);
+  const itemName = escapeHtml([
+    planTier ? `${planTier} Tier` : '',
+    rawItemName,
+    Number.isFinite(durationMonths) && durationMonths > 0 ? `${durationMonths} mo` : '',
+  ].filter(Boolean).join(' · '));
   const promoCode = item.promo_code || item.promo_code_snapshot || null;
   const discountAmount = Number(
     item.discount_amount ?? item.discount_amount_snapshot ?? 0
@@ -1054,22 +1137,48 @@ export function printReceiptElement(item) {
     <div class="slip-footer">Thank you for visiting</div>
   `;
 
-  document.body.appendChild(printArea);
-  document.body.classList.add('is-printing-receipt');
+  const printWin = window.open('', '_blank', 'width=520,height=760');
+  if (!printWin) {
+    document.body.appendChild(printArea);
+    document.body.classList.add('is-printing-receipt');
+    const cleanup = () => {
+      document.body.classList.remove('is-printing-receipt');
+      document.getElementById('receipt-print-area')?.remove();
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    requestAnimationFrame(() => window.print());
+    setTimeout(cleanup, 15000);
+    return;
+  }
 
-  let cleaned = false;
-  const cleanup = () => {
-    if (cleaned) return;
-    cleaned = true;
-    document.body.classList.remove('is-printing-receipt');
-    const area = document.getElementById('receipt-print-area');
-    if (area) area.remove();
-    window.removeEventListener('afterprint', cleanup);
-  };
-
-  window.addEventListener('afterprint', cleanup);
-  requestAnimationFrame(() => {
-    window.print();
-  });
-  setTimeout(cleanup, 15000);
+  printWin.addEventListener('afterprint', () => printWin.close(), { once: true });
+  printWin.document.open();
+  printWin.document.write(`<!doctype html>
+<html><head><meta charset="utf-8"><title>Receipt ${receiptNo}</title>
+<style>
+  @page { size: 80mm 103mm; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { width: 80mm; height: 103mm; margin: 0; padding: 0; background: #fff; color: #202536; }
+  body { font: 10pt/1.45 "Courier New", Courier, monospace; }
+  #receipt-print-area { display: flex; flex-direction: column; width: 80mm; height: 103mm; margin: 0; padding: 6mm; background: #fff; color: #202536; }
+  .slip-header { text-align: center; }
+  .slip-title { color: #202536; font-size: 16pt; font-weight: 700; letter-spacing: .03em; }
+  .slip-badge { display: table; margin: 2mm auto 3mm; padding: 1mm 5mm; border: 1px solid #202536; color: #202536; font-size: 10pt; font-weight: 700; }
+  .slip-sub { color: #202536; font-size: 10pt; }
+  .slip-hr { flex: 0 0 auto; width: 100%; margin: 5mm 0; border: 0; border-top: 1px dashed #7f899d; }
+  .slip-body { display: flex; flex-direction: column; gap: 2.5mm; }
+  .slip-line, .slip-total { display: flex; justify-content: space-between; align-items: flex-start; gap: 4mm; }
+  .slip-line span:first-child { color: #4b5567; }
+  .slip-line span:last-child { color: #202536; font-weight: 700; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+  .slip-total { align-items: baseline; color: #202536; font-size: 12pt; font-weight: 700; }
+  .slip-total span:last-child { font-size: 13pt; }
+  .slip-total + .slip-line { margin-top: 2mm; font-weight: 700; }
+  .slip-total + .slip-line span:last-child { color: #c52222; }
+  .slip-footer { margin-top: auto; padding-bottom: 2mm; color: #4b5567; text-align: center; font-size: 10pt; }
+  @media print { #receipt-print-area { break-inside: avoid; page-break-inside: avoid; } }
+</style></head><body>${printArea.outerHTML}</body></html>`);
+  printWin.document.close();
+  printWin.focus();
+  printWin.requestAnimationFrame(() => printWin.print());
 }

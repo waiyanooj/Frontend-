@@ -146,13 +146,17 @@ export default function PlanForm({
 
         <label>
           <span>Tier *</span>
-          <input
-            type="text"
+          <select
             name="tier"
             value={form.tier}
             onChange={handleChange}
-            placeholder="Express, Standard, Premium"
-          />
+            required
+          >
+            <option value="">Select tier</option>
+            {[...new Set(['Express', 'Standard', 'Premium', form.tier].filter(Boolean))].map((tier) => (
+              <option key={tier} value={tier}>{tier}</option>
+            ))}
+          </select>
           {errors.tier && <small className="pl-error">{errors.tier}</small>}
         </label>
 

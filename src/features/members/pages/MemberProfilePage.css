@@ -1,19 +1,47 @@
-.member-profile-summary { padding: var(--space-11); }
-.member-profile-summary .person { flex-wrap: wrap; }
-.member-profile-summary .avatar { width: 56px; height: 56px; object-fit: cover; }
-.member-profile-summary h2 { margin: 0 0 var(--space-2); font-size: 1.2rem; overflow-wrap: anywhere; }
+.member-profile-cards { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr); gap: var(--space-5); }
+.member-profile-summary, .member-current-card { padding: var(--space-9); }
+.member-profile-cards > .panel { margin-bottom: 0; min-height: 290px; display: flex; flex-direction: column; }
+.member-profile-person { display: flex; align-items: center; gap: var(--space-5); }
+.member-profile-person .avatar { width: 56px; height: 56px; object-fit: cover; }
+.member-profile-person h2 { margin: 0 0 var(--space-2); font-size: 1.2rem; overflow-wrap: anywhere; }
+.member-profile-person > :last-child { margin-left: auto; }
+.member-status-control { display: inline-flex; flex-direction: column; gap: var(--space-2); color: var(--muted); font-size: var(--font-size-xs); }
+.member-status-control select { min-width: 112px; min-height: 34px; padding: 0 var(--space-5); border: 1px solid var(--accent-border); border-radius: var(--radius-md); background: var(--accent-soft); color: var(--accent); font: inherit; font-size: var(--font-size-sm); cursor: pointer; }
+.member-status-control select:disabled { opacity: .65; cursor: wait; }
+.member-status-error { margin: var(--space-4) 0 0; color: var(--danger); font-size: var(--font-size-sm); }
 .member-profile-summary dl {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-10);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8) var(--space-10);
   border-top: 1px solid var(--border);
   padding-top: var(--space-9);
   margin: var(--space-9) 0 0;
 }
 .member-profile-summary dt { color: var(--muted); font-size: .8rem; }
 .member-profile-summary dd { margin: var(--space-2) 0 0; overflow-wrap: anywhere; }
+.member-profile-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-5); margin-top: auto; padding-top: var(--space-7); border-top: 1px solid var(--border); }
+.member-profile-actions .button { min-height: 38px; }
+.member-current-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-5); }
+.member-current-heading h2, .member-record-heading h2 { margin: 0 0 var(--space-3); font-size: 1.1rem; }
+.member-current-heading strong { color: var(--text); }
+.member-current-dates { color: var(--muted); font-family: var(--font-mono); font-size: var(--font-size-sm); }
+.member-current-card dl { margin: var(--space-7) 0 0; }
+.member-current-card dl > div { display: flex; justify-content: space-between; align-items: center; gap: var(--space-5); padding: var(--space-5) 0; border-top: 1px solid var(--border); }
+.member-current-card dt, .member-record-heading span { color: var(--muted); font-size: var(--font-size-sm); }
+.member-current-card dd { margin: 0; text-align: right; }
+.member-profile-tabs { display: flex; gap: var(--space-7); margin-top: var(--space-8); border-bottom: 1px solid var(--border); }
+.member-profile-tabs button { padding: var(--space-5) var(--space-1); color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; font: inherit; font-size: var(--font-size-md); }
+.member-profile-tabs button.active { color: var(--text); border-bottom-color: var(--accent); font-weight: var(--weight-semibold); }
+.member-record-panel { overflow: hidden; }
+.member-record-panel th { font-size: var(--table-header-size); }
+.member-record-heading { padding: var(--space-7) var(--space-8); }
+.member-record-heading h2 { margin-bottom: var(--space-2); }
+@container workspace (max-width: 450px) {
+  .member-profile-summary, .member-current-card { padding: var(--space-6); }
+  .member-profile-actions { flex-wrap: wrap; }
+}
 @container workspace (max-width: 760px) {
-  .member-profile-summary dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .member-profile-cards { grid-template-columns: 1fr; }
 }
 @container workspace (max-width: 450px) {
   .member-profile-summary dl { grid-template-columns: minmax(0, 1fr); }

@@ -5,11 +5,13 @@ function normalizePhoneDigits(val = '') {
   return String(val).replace(/\D/g, '');
 }
 
-function formatPromoOptionLabel(promo) {
+export function formatPromoOptionLabel(promo) {
   const code = String(promo?.code || '').trim();
   const type = String(
     promo?.discount_type ??
       promo?.discountType ??
+      promo?.benefit_type ??
+      promo?.benefitType ??
       promo?.promo_type ??
       promo?.type ??
       ''
@@ -18,6 +20,9 @@ function formatPromoOptionLabel(promo) {
     .toLowerCase();
 
   const rawValue =
+    promo?.discount_percent ??
+    promo?.discount_amount ??
+    promo?.bonus_days ??
     promo?.discount_value ??
     promo?.discountValue ??
     promo?.value ??
@@ -49,14 +54,18 @@ function formatPromoOptionLabel(promo) {
     type === 'fixed' ||
     type === 'fixed_amount' ||
     type === 'amount' ||
-    type === 'flat'
+    type === 'flat' ||
+    type === 'discount_amount' ||
+    promo?.discount_amount != null
   ) {
-    bonus = `${value.toLocaleString()} MMK OFF`;
+    const amount = Number(promo?.discount_amount ?? value) || 0;
+    bonus = `${amount.toLocaleString()} MMK OFF`;
   } else if (
     type === 'bonus_days' ||
     type === 'bonus_day' ||
     type === 'days' ||
-    bonusDays > 0
+    bonusDays > 0 ||
+    type === 'bonus_days'
   ) {
     const days = bonusDays > 0 ? bonusDays : value;
     bonus = `+${days} Bonus Day${days === 1 ? '' : 's'}`;

@@ -131,9 +131,6 @@ function buildPromotionPayload(data = {}, { isCreate = false } = {}) {
   if (data.description !== undefined) {
     payload.description = normalizeDescriptionJson(data.description);
   }
-  if (data.plan_benefits !== undefined) {
-    payload.plan_benefits = data.plan_benefits;
-  }
   if (data.benefit_type !== undefined) {
     payload.benefit_type = data.benefit_type;
   }

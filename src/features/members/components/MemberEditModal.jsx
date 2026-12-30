@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Modal from '../../../components/ui/Modal';
 import useMemberPhoto from './useMemberPhoto';
 import { PHOTO_HINT, PHOTO_TYPES, photoError } from '../api/memberPhoto';
@@ -31,11 +31,18 @@ export default function MemberEditModal({
   const [saving, setSaving] = useState(false);
   const image = useMemberPhoto(member, file);
 
+  useEffect(() => {
+    if (!member) return;
+    setEditForm(buildInitialEditForm(member));
+    setEditError('');
+    setFile(undefined);
+  }, [member]);
+
   if (!member) return null;
 
   function handleResetEdits() {
     setFile(undefined);
-    setEditForm(buildInitialEditForm(member));
+    setEditForm({ full_name: '', phone: '', email: '' });
     setEditError('');
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -248,9 +255,9 @@ export default function MemberEditModal({
             type="button"
             className="button secondary"
             onClick={handleResetEdits}
-            title="Revert edits back to original member values"
+            title="Clear the form fields"
           >
-            ↻ Refresh
+            Reset
           </button>
 
           <button type="submit" className="button primary" disabled={saving}>

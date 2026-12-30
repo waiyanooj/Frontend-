@@ -1,13 +1,18 @@
 import EmptyState from '../../../components/common/EmptyState';
+import { useState } from 'react';
+import TablePagination from '../../../components/common/TablePagination';
 import { formatMoney, formatMonth } from '../utils/reportUtils.js';
 
 /** Income vs expenses per month as simple CSS bars, followed by the exact figures. */
 export default function MonthlyBars({ monthly }) {
+  const [tablePage, setTablePage] = useState(1);
   if (!monthly.length) {
     return <EmptyState icon="reports" title="No financial activity in this period" />;
   }
 
   const peak = Math.max(1, ...monthly.flatMap((row) => [row.income, row.expenses]));
+  const safeTablePage = Math.min(tablePage, Math.max(1, Math.ceil(monthly.length / 5)));
+  const visibleMonths = monthly.slice((safeTablePage - 1) * 5, safeTablePage * 5);
   return (
     <>
       <div className="report-bars" role="img" aria-label="Income and expenses per month">
@@ -31,7 +36,7 @@ export default function MonthlyBars({ monthly }) {
             <tr><th>Month</th><th>Income</th><th>Expenses</th><th>Net</th></tr>
           </thead>
           <tbody>
-            {monthly.map((row) => (
+            {visibleMonths.map((row) => (
               <tr key={row.month}>
                 <td className="strong-cell">{formatMonth(row.month)}</td>
                 <td>{formatMoney(row.income)}</td>
@@ -42,6 +47,7 @@ export default function MonthlyBars({ monthly }) {
           </tbody>
         </table>
       </div>
+      <TablePagination page={safeTablePage} total={monthly.length} onPageChange={setTablePage} />
     </>
   );
 }

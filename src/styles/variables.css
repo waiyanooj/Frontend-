@@ -211,6 +211,8 @@
   --font-size-sm: 12px;
   --font-size-md: 13px;
   --font-size-base: 14px;
+  --table-header-size: var(--font-size-sm);
+  --table-cell-size: var(--font-size-md);
   --font-size-lg: 15px;
   --font-size-xl: 16px;
   --font-size-2xl: 18px;

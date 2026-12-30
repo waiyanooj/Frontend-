@@ -86,6 +86,14 @@ export default function ExpenseListPage() {
     if (deleted && expenses.length === 1 && page > 1) setPage(page - 1);
   }
 
+  function resetFilters() {
+    setSearch('');
+    setCategoryId('');
+    setFrom('');
+    setTo('');
+    setPage(1);
+  }
+
   if (denied) {
     return (
       <>
@@ -131,7 +139,7 @@ export default function ExpenseListPage() {
       )}
 
       <section className="panel">
-        <div className="table-toolbar expense-filters">
+        <div className="table-toolbar expense-filters table-filter-bar">
           <div className="search-box">
             <Icon name="search" size={18} />
             <input
@@ -155,9 +163,7 @@ export default function ExpenseListPage() {
             To
             <input type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} />
           </label>
-          <span className="muted">
-            {loading ? 'Loading…' : fetching ? 'Refreshing…' : `${pagination.total} records`}
-          </span>
+          <button type="button" className="table-filter-reset" onClick={resetFilters}>Reset</button>
         </div>
 
         <div className="table-scroll">

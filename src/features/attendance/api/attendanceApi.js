@@ -25,6 +25,7 @@ export function createAttendanceApi(client = httpClient) {
       page = 1,
       limit = 10,
       search = '',
+      memberId,
       date,
       signal,
     } = {}) {
@@ -35,6 +36,10 @@ export function createAttendanceApi(client = httpClient) {
 
       if (search.trim()) {
         params.set('search', search.trim());
+      }
+
+      if (memberId !== undefined && memberId !== null) {
+        params.set('memberId', String(memberId));
       }
 
       if (date) {

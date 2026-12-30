@@ -22,7 +22,7 @@ import {
 } from '../api/subscriptionsApi';
 import './SubscriptionListPage.css';
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 5;
 const EXPIRY_REMINDER_DAYS = 5;
 const ALLOWED_STATUSES = ['active', 'inactive', 'cancel'];
 
@@ -41,7 +41,10 @@ function getQueryFromHash() {
 export default function SubscriptionListPage({ onNavigate }) {
   const { save } = useData();
   const { user } = useAuth();
+  const role = String(user?.role || '').toLowerCase();
   const canManage = canUpdate(user?.role, 'subscriptions');
+  const canChangeStatus = role === 'receptionist' && canManage;
+  const canRenew = role === 'receptionist' && canManage;
   const [payments, setPayments] = useState([]);
   const today = useMemo(() => getTodayISO(), []);
 
@@ -105,6 +108,23 @@ export default function SubscriptionListPage({ onNavigate }) {
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
+
+  useEffect(() => {
+    if (loadState !== 'ready' || !query.trim()) return;
+    const searched = query.trim().toLowerCase();
+    const matchingSubscription = subscriptions.find((subscription) =>
+      String(subscription.subscription_id ?? subscription.id ?? '') === query.trim() ||
+      String(subscription.subscription_code || '').toLowerCase() === searched
+    );
+    const canonicalCode = String(matchingSubscription?.subscription_code || '').trim();
+    if (!canonicalCode || canonicalCode.toLowerCase() === searched) return;
+
+    setQuery(canonicalCode);
+    setPage(1);
+    if (typeof window !== 'undefined') {
+      window.location.hash = `#/subscriptions?q=${encodeURIComponent(canonicalCode)}`;
+    }
+  }, [loadState, query, subscriptions]);
 
   const memberMap = useMemo(() => {
     const map = new Map();
@@ -170,7 +190,7 @@ export default function SubscriptionListPage({ onNavigate }) {
         is_switched: String(sub.status || '').toLowerCase() === 'switched',
         id: sub.id ?? subId,
         subscription_id: subId,
-        subscription_code: sub.subscription_code || String(subId),
+        subscription_code: sub.subscription_code || '',
         member_id: member?.member_id ?? member?.id ?? sub.member_id ?? null,
         member_name: member?.full_name || sub.member_name || '—',
         member_code:
@@ -180,11 +200,18 @@ export default function SubscriptionListPage({ onNavigate }) {
         member_phone: member?.phone || sub.phone || '—',
         plan_name:
           sub.plan_name_snapshot || plan?.name || sub.plan_name || '—',
+        plan_tier:
+          sub.plan_tier_snapshot || sub.plan_tier || plan?.tier || '',
         duration_months: durationMonths,
         billing_provider: isStripe ? 'stripe' : 'manual',
         end_date: resolvedEndIso,
         start_date_label: formatDateOnly(sub.start_date),
         end_date_label: formatDateOnly(resolvedEndIso),
+        last_payment_date_label: formatDateOnly(
+          sub.last_paid_date ||
+          summary.payment_history[0]?.paid_at ||
+          summary.payment_history[0]?.created_at
+        ),
         final_amount_label: finalAmount,
         status: currentStatus,
         days_left: daysLeft,
@@ -198,6 +225,25 @@ export default function SubscriptionListPage({ onNavigate }) {
     });
 
     const switchedFromSubIds = new Set();
+    const openPlanSwitchPaymentMembers = new Set();
+    (Array.isArray(payments) ? payments : []).forEach((payment) => {
+      const isPlanSwitchPayment = Boolean(
+        payment?.is_plan_switch ||
+        payment?.isPlanSwitch ||
+        /plan\s*switch/i.test(String(payment?.item_name ?? payment?.item_name_snapshot ?? ''))
+      );
+      const remaining = Number(payment?.remaining_amount ?? payment?.balance_due ?? 0);
+      if (!isPlanSwitchPayment || !(remaining > 0)) return;
+      const memberId = payment?.member_id ?? payment?.member?.member_id ?? payment?.member?.id;
+      const memberCode = payment?.member_code ?? payment?.member?.member_code;
+      if (memberId != null && String(memberId).trim()) {
+        openPlanSwitchPaymentMembers.add(`id:${String(memberId).trim()}`);
+      }
+      if (memberCode && String(memberCode).trim()) {
+        openPlanSwitchPaymentMembers.add(`code:${String(memberCode).trim()}`);
+      }
+    });
+
     baseRows.forEach((r) => {
       const switchedFrom =
         r.switched_from_subscription_id ?? r.switch_from_subscription_id ?? null;
@@ -213,17 +259,28 @@ export default function SubscriptionListPage({ onNavigate }) {
       );
       const alreadySwitchedToNewSub =
         hasTargetSwitchId || switchedFromSubIds.has(String(r.subscription_id));
+      const switchedToSubscription = hasTargetSwitchId
+        ? baseRows.find((other) =>
+            String(other.subscription_id) === String(r.switched_to_subscription_id)
+          )
+        : null;
       const hasPendingSwitch = baseRows.some((other) =>
         other !== r && other.has_partial_payment && r.member_id != null &&
         String(other.member_id) === String(r.member_id) &&
         Number(other.subscription_id) > Number(r.subscription_id)
       );
+      const hasPendingSwitchPayment =
+        (r.member_id != null && openPlanSwitchPaymentMembers.has(`id:${String(r.member_id).trim()}`)) ||
+        (r.member_code && openPlanSwitchPaymentMembers.has(`code:${String(r.member_code).trim()}`));
       const canChangePlan = r.status === 'cancel' && !alreadySwitchedToNewSub &&
-        !r.is_switched && !r.has_partial_payment && !hasPendingSwitch;
+        !r.is_switched && !r.has_partial_payment && !hasPendingSwitch && !hasPendingSwitchPayment;
 
       return {
         ...r,
+        switched_to_subscription_code:
+          switchedToSubscription?.subscription_code || r.switched_to_subscription_code || '',
         already_switched_plan: alreadySwitchedToNewSub,
+        has_pending_plan_change: hasPendingSwitchPayment || hasPendingSwitch || r.has_partial_payment,
         can_change_plan: canChangePlan,
       };
     });
@@ -252,8 +309,9 @@ export default function SubscriptionListPage({ onNavigate }) {
     const qEng = toEnglishDigits(qRaw);
 
     return modeScopedRows.filter((row) => {
+      const rowStatus = row.is_switched ? 'switched' : row.status;
       const matchesStatus =
-        statusFilter === 'All' || row.status === statusFilter.toLowerCase();
+        statusFilter === 'All' || rowStatus === statusFilter.toLowerCase();
       if (!matchesStatus) return false;
       if (!qRaw) return true;
 
@@ -315,7 +373,7 @@ export default function SubscriptionListPage({ onNavigate }) {
   }
 
   async function handleSelectStatus(row, nextStatus) {
-    if (!canManage || row.is_switched) return;
+    if (!canChangeStatus || row.is_switched) return;
     if (row.status === 'cancel') {
       setNotice(
         `Subscription #${row.subscription_id} သည် "cancel" ဖြစ်ပြီးသားဖြစ်၍ status ပြန်ပြောင်း၍ မရပါ။`
@@ -334,7 +392,7 @@ export default function SubscriptionListPage({ onNavigate }) {
   }
 
   function handleUpdateManualPayment(row) {
-    if (!canManage || !row || row.billing_provider === 'stripe' || row.status === 'cancel') return;
+    if (!canRenew || !row || row.billing_provider === 'stripe' || row.status === 'cancel') return;
     if (row.has_partial_payment) {
       setNotice('Settle the open payment before renewing this subscription.');
       return;
@@ -344,6 +402,7 @@ export default function SubscriptionListPage({ onNavigate }) {
     savePendingSubscriptionUpdate({
       mode: 'subscription_update',
       subscription_id: row.subscription_id,
+      subscription_code: row.subscription_code,
       member_id: row.member_id,
       member_code: row.member_code,
       member_name: row.member_name,
@@ -370,7 +429,13 @@ export default function SubscriptionListPage({ onNavigate }) {
   }
 
   function goToNewPlanSwitch(row) {
-    if (!canManage || row?.has_partial_payment || row?.is_switched) return;
+    if (
+      !canManage ||
+      row?.has_partial_payment ||
+      row?.has_pending_plan_change ||
+      row?.can_change_plan === false ||
+      row?.is_switched
+    ) return;
     if (!row || row.status !== 'cancel') {
       setNotice(
         `Subscription #${row?.subscription_id ?? ''} ကို အရင် "cancel" လုပ်ပြီးမှ Plan Change လုပ်နိုင်ပါမည်။`
@@ -445,17 +510,19 @@ export default function SubscriptionListPage({ onNavigate }) {
   const billingModes = [
     { value: 'all', label: 'All', count: enrichedRows.length },
     { value: 'manual', label: 'Manual', count: manualCount },
-    { value: 'auto', label: 'Auto / Stripe', count: enrichedRows.length - manualCount },
+    { value: 'auto', label: 'Auto-Recurring', count: enrichedRows.length - manualCount },
   ];
+  const hasActiveFilters = Boolean(
+    query.trim() || statusFilter !== 'All' || billingMode !== 'all'
+  );
 
   return (
     <section className="subp-page">
       <div className="page-heading">
         <div>
-          <h2>Subscriptions</h2>
+          <h1>Subscriptions</h1>
           <p className="muted">
-            Manual &amp; Stripe billing
-            {loadState === 'ready' && ` · ${subscriptions.length} total`}
+            Manual &amp; Stripe billing{loadState === 'ready' && ` · ${subscriptions.length} total`}
           </p>
         </div>
       </div>
@@ -493,24 +560,7 @@ export default function SubscriptionListPage({ onNavigate }) {
           </div>
         ) : (
           <>
-            <div className="table-toolbar subp-toolbar">
-              <div className="subp-mode-bar" role="group" aria-label="Billing mode filter">
-                {billingModes.map(({ value, label, count }) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className="subp-mode-btn"
-                    aria-pressed={billingMode === value}
-                    onClick={() => {
-                      setBillingMode(value);
-                      setPage(1);
-                    }}
-                  >
-                    {label} ({count})
-                  </button>
-                ))}
-              </div>
-
+            <div className="table-toolbar subp-toolbar table-filter-bar">
               <div className="search-box">
                 <Icon name="search" size={18} />
                 <input
@@ -525,6 +575,19 @@ export default function SubscriptionListPage({ onNavigate }) {
               </div>
 
               <select
+                aria-label="Filter billing type"
+                value={billingMode}
+                onChange={(event) => {
+                  setBillingMode(event.target.value);
+                  setPage(1);
+                }}
+              >
+                {billingModes.map(({ value, label, count }) => (
+                  <option key={value} value={value}>{label} ({count})</option>
+                ))}
+              </select>
+
+              <select
                 aria-label="Filter subscription status"
                 value={statusFilter}
                 onChange={(e) => {
@@ -535,10 +598,21 @@ export default function SubscriptionListPage({ onNavigate }) {
                 <option value="All">All statuses</option>
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
-                <option value="cancel">Cancelled</option>
+                <option value="cancel">cancel</option>
+                <option value="switched">switched</option>
               </select>
 
-              <span className="muted">{filteredRows.length} records</span>
+              <button
+                type="button"
+                className={`dp-filter-reset-btn ${hasActiveFilters ? 'is-dirty' : ''}`}
+                onClick={() => { setQuery(''); setStatusFilter('All'); setBillingMode('all'); setPage(1); }}
+                title="Reset all subscription filters"
+                aria-label="Reset all subscription filters"
+              >
+                <span className="dp-reset-icon" aria-hidden="true">↻</span>
+                <span>Reset</span>
+              </button>
+
             </div>
 
             <SubscriptionTable
@@ -550,10 +624,10 @@ export default function SubscriptionListPage({ onNavigate }) {
               totalPages={totalPages}
               pageSize={PAGE_SIZE}
               onPageChange={setPage}
-              onSelectStatus={canManage ? handleSelectStatus : undefined}
-              onUpdateManual={canManage ? handleUpdateManualPayment : undefined}
+              onSelectStatus={canChangeStatus ? handleSelectStatus : undefined}
+              onUpdateManual={canRenew ? handleUpdateManualPayment : undefined}
               onSelectDetail={setSelectedSub}
-              onChangePlan={canManage ? goToNewPlanSwitch : undefined}
+              onChangePlan={role === 'receptionist' && canManage ? goToNewPlanSwitch : undefined}
               onOpenMember={goToMemberPage}
               onOpenPayments={goToPaymentsPage}
             />
@@ -563,11 +637,7 @@ export default function SubscriptionListPage({ onNavigate }) {
 
       <SubscriptionDetailModal
         subscription={selectedSub}
-        today={today}
         onClose={() => setSelectedSub(null)}
-        onUpdateManual={canManage ? handleUpdateManualPayment : undefined}
-        onChangePlan={canManage ? goToNewPlanSwitch : undefined}
-        onOpenMember={goToMemberPage}
         onOpenPayments={goToPaymentsPage}
       />
     </section>

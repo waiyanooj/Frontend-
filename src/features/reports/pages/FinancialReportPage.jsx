@@ -1,4 +1,5 @@
 import EmptyState from '../../../components/common/EmptyState';
+import TablePagination from '../../../components/common/TablePagination';
 import '../styles/reports.css';
 import { useState } from 'react';
 import PageHeader from '../../../components/common/PageHeader';
@@ -16,6 +17,9 @@ const TITLE = 'Financial reports';
 const DESCRIPTION = 'Know your numbers. Build a stronger business.';
 
 function BreakdownTable({ title, subtitle, columns, rows, empty }) {
+  const [tablePage, setTablePage] = useState(1);
+  const safeTablePage = Math.min(tablePage, Math.max(1, Math.ceil(rows.length / 5)));
+  const visibleRows = rows.slice((safeTablePage - 1) * 5, safeTablePage * 5);
   return (
     <section className="panel">
       <div className="panel-heading">
@@ -30,7 +34,7 @@ function BreakdownTable({ title, subtitle, columns, rows, empty }) {
             <tr>{columns.map((column) => <th key={column}>{column}</th>)}</tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
+            {visibleRows.map((row) => (
               <tr key={row.key}>
                 <td className="strong-cell">{row.label}</td>
                 <td>{row.count}</td>
@@ -41,6 +45,7 @@ function BreakdownTable({ title, subtitle, columns, rows, empty }) {
         </table>
         {!rows.length && <EmptyState icon="reports" title={empty} />}
       </div>
+      <TablePagination page={safeTablePage} total={rows.length} onPageChange={setTablePage} />
     </section>
   );
 }

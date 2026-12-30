@@ -3,12 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { canCreate } from '../../../config/permissions';
 import { useAuth } from '../../auth/hooks/useAuth';
 import PageHeader from '../../../components/common/PageHeader';
+import TablePagination from '../../../components/common/TablePagination';
 import Icon from '../../../components/ui/Icon';
 import MemberLookup from '../components/MemberLookup';
 import { attendanceApi } from '../api/attendanceApi';
 import './checkIn.css';
 
-const HISTORY_PAGE_SIZE = 8;
+const HISTORY_PAGE_SIZE = 5;
 
 function formatDateTime(value) {
   if (!value) return '—';
@@ -554,7 +555,7 @@ export default function CheckInPage() {
         </div>
 
         {/* HISTORY FILTERS */}
-        <div className="history-filters">
+        <div className="history-filters table-filter-bar">
           <div className="history-search-field">
             <Icon name="search" size={17} />
 
@@ -611,7 +612,6 @@ export default function CheckInPage() {
           </button>
         </div>
 
-        {/* RECORD COUNT */}
         <div className="history-results">
           Showing <strong>{filteredHistory.length}</strong> of{' '}
           <strong>{attendances.length}</strong> loaded records
@@ -695,6 +695,7 @@ export default function CheckInPage() {
               </table>
             </div>
 
+            <TablePagination page={historyPage} pageSize={HISTORY_PAGE_SIZE} total={filteredHistory.length} onPageChange={setHistoryPage} />
             {/* PAGINATION */}
             {filteredHistory.length > 0 && (
               <div className="history-pagination">

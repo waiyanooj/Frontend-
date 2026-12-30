@@ -1,4 +1,6 @@
 import formatDateTime from '../../../utils/formatDateTime';
+import { Children, useState } from 'react';
+import TablePagination from '../../../components/common/TablePagination';
 import './HistoryTable.css';
 
 const numbers = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
@@ -6,17 +8,21 @@ const amount = (value, currency) => value == null ? 'Unavailable' : numbers.form
 const categories = { plans: 'Membership plan', promotions: 'Promotion', daily_passes: 'Daily pass' };
 
 function Results({ title, columns, rows, total, children }) {
+  const [page, setPage] = useState(1);
+  const pages = Math.max(1, Math.ceil(rows.length / 5));
+  const safePage = Math.min(page, pages);
+  const visibleRows = Children.toArray(children).slice((safePage - 1) * 5, safePage * 5);
   return <section className="panel">
     <div className="panel-heading">
       <h2>{title}</h2>
-      <span className="muted">{rows.length} of {total}</span>
     </div>
     {total > rows.length && <p className="history-note">Only the latest {rows.length} records are shown. Narrow the filters to see earlier entries.</p>}
     {!rows.length ? <p className="empty-state">No matching records.</p> :
       <div className="table-scroll">
         <table aria-label={title}><thead><tr>{columns.map(col => <th key={col}>{col}</th>)}</tr></thead>
-          <tbody>{children}</tbody>
+          <tbody>{visibleRows}</tbody>
         </table>
+        <TablePagination page={safePage} total={rows.length} onPageChange={setPage} />
       </div>}
   </section>;
 }

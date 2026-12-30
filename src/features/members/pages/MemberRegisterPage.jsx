@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useData } from '../../../lib/useData';
 import money from '../../../utils/formatCurrency';
 import PaymentReceiptModal from '../../../components/common/PaymentReceiptModal';
@@ -14,7 +15,7 @@ import {
   settlePaymentViaApi,
 } from '../../payments/api/paymentsApi';
 import MemberPlanStep from '../components/MemberPlanStep';
-import MemberFormStep from '../components/MemberFormStep';
+import MemberFormStep, { formatPromoOptionLabel } from '../components/MemberFormStep';
 import useMemberPhoto from '../components/useMemberPhoto';
 import { photoError } from '../api/memberPhoto';
 import { loadAllMembers } from '../api/membersApi';
@@ -199,6 +200,7 @@ async function fetchRegisterCatalog(signal) {
 
 export default function MemberRegisterPage({ onNavigate }) {
   const { data, save } = useData();
+  const queryClient = useQueryClient();
   const [registrationFee, setRegistrationFee] = useState(null);
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [settingsError, setSettingsError] = useState('');
@@ -236,6 +238,7 @@ export default function MemberRegisterPage({ onNavigate }) {
     members: null,
     payments: null,
   });
+  const [renewalCreditSnapshot, setRenewalCreditSnapshot] = useState({ memberId: null, balance: null, loading: false });
 
   async function syncRegisterCatalog() {
     const updated = await fetchRegisterCatalog();
@@ -276,6 +279,7 @@ export default function MemberRegisterPage({ onNavigate }) {
   const [stage, setStage] = useState(() =>
     pendingSettlement ? 'payment' : readInitialStepFromSession()
   );
+  const [renewalPaymentStarted, setRenewalPaymentStarted] = useState(false);
   const [chosenPlanId, setSelectedPlanId] = useState(() => {
     const pending = readPendingRenewalFromSession();
     if (pending?.plan_id) return String(pending.plan_id);
@@ -313,6 +317,9 @@ export default function MemberRegisterPage({ onNavigate }) {
   });
 
   const [error, setError] = useState('');
+  const [formErrors, setFormErrors] = useState({});
+  const [paymentReferenceError, setPaymentReferenceError] = useState('');
+  const [paymentSlipError, setPaymentSlipError] = useState('');
   const [result, setResult] = useState(null);
   const [activeReceipt, setActiveReceipt] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -360,6 +367,55 @@ export default function MemberRegisterPage({ onNavigate }) {
   const isRenewalMode = Boolean(
     !isSettleMode && renewalMeta && renewalMeta.mode === 'subscription_update'
   );
+  const renewalSubscriptionCode =
+    renewalMeta?.subscription_code ||
+    subscriptions.find((sub) =>
+      String(sub.subscription_id ?? sub.id ?? '') === String(renewalMeta?.subscription_id ?? '')
+    )?.subscription_code ||
+    (renewalMeta?.subscription_id ? `SUB-${renewalMeta.subscription_id}` : '');
+  const renewalMember = useMemo(() => members.find((member) =>
+    (renewalMeta?.member_id != null &&
+      String(member.member_id ?? member.id ?? '') === String(renewalMeta.member_id)) ||
+    (renewalMeta?.member_code &&
+      String(member.member_code || '').toLowerCase() === String(renewalMeta.member_code).toLowerCase())
+  ) || null, [members, renewalMeta?.member_id, renewalMeta?.member_code]);
+  const renewalCreditMemberId = renewalMeta?.member_id ?? renewalMember?.member_id ?? renewalMember?.id ?? null;
+  const renewalCreditLoading = Boolean(isRenewalMode && renewalCreditMemberId != null && renewalCreditSnapshot.memberId !== String(renewalCreditMemberId));
+  const renewalCreditBalance = Math.max(0, Number(
+    renewalCreditSnapshot.memberId === String(renewalCreditMemberId)
+      ? renewalCreditSnapshot.balance
+      : renewalMember?.credit_balance
+  ) || 0);
+
+  useEffect(() => {
+    if (!isRenewalMode || renewalCreditMemberId == null) return undefined;
+    const controller = new AbortController();
+    const memberId = String(renewalCreditMemberId);
+    setRenewalCreditSnapshot((current) => ({ ...current, loading: true }));
+    fetchJsonSafe(`/members/${encodeURIComponent(memberId)}`, controller.signal)
+      .then((payload) => {
+        if (controller.signal.aborted) return;
+        const member = payload?.member ?? payload?.data?.member ?? payload?.data ?? payload;
+        const balance = Number(member?.credit_balance);
+        setRenewalCreditSnapshot({
+          memberId,
+          balance: Number.isFinite(balance) && balance >= 0
+            ? balance
+            : Number(renewalMember?.credit_balance) || 0,
+          loading: false,
+        });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setRenewalCreditSnapshot({
+            memberId,
+            balance: Number(renewalMember?.credit_balance) || 0,
+            loading: false,
+          });
+        }
+      });
+    return () => controller.abort();
+  }, [isRenewalMode, renewalCreditMemberId, renewalMember?.credit_balance]);
   const isPlanSwitchMode = Boolean(
     !isSettleMode &&
       !isRenewalMode &&
@@ -403,6 +459,36 @@ export default function MemberRegisterPage({ onNavigate }) {
     return () => switchLoader.invalidate();
   }, [switchKey, switchLoader, switchMemberId, switchPlanId, form.start_date, switchPromoCode]);
   const switchPreview = switchKey && switchPreviewState.key === switchKey ? switchPreviewState.preview : null;
+  const previousSwitchSubscription = useMemo(() => {
+    if (!planSwitchMeta?.switch_from_subscription_id) return null;
+    return subscriptions.find((sub) =>
+      String(sub.subscription_id ?? sub.id ?? '') ===
+      String(planSwitchMeta.switch_from_subscription_id)
+    ) || null;
+  }, [subscriptions, planSwitchMeta?.switch_from_subscription_id]);
+  const previousSwitchSubscriptionCode =
+    previousSwitchSubscription?.subscription_code ||
+    planSwitchMeta?.subscription_code ||
+    (planSwitchMeta?.switch_from_subscription_id
+      ? `SUB-${planSwitchMeta.switch_from_subscription_id}`
+      : EM_DASH);
+  const planSwitchMember = useMemo(() => members.find((member) =>
+    (planSwitchMeta?.member_id != null &&
+      String(member.member_id ?? member.id ?? '') === String(planSwitchMeta.member_id)) ||
+    (planSwitchMeta?.member_code &&
+      String(member.member_code || '').toLowerCase() === String(planSwitchMeta.member_code).toLowerCase())
+  ) || null, [members, planSwitchMeta?.member_id, planSwitchMeta?.member_code]);
+  const memberCreditBalanceValue = planSwitchMember?.credit_balance;
+  const parsedMemberCreditBalance =
+    memberCreditBalanceValue == null || memberCreditBalanceValue === ''
+      ? null
+      : Number(memberCreditBalanceValue);
+  const switchCreditBalance = switchPreview?.availableCredit ??
+    (Number.isFinite(parsedMemberCreditBalance) ? parsedMemberCreditBalance : null);
+  const switchCreditRemaining = switchPreview?.remainingCredit ??
+    (switchCreditBalance != null && switchPreview
+      ? Math.max(0, switchCreditBalance - switchPreview.appliedCredit)
+      : null);
 
   const waiveRegisterFee = Boolean(isRenewalMode || isPlanSwitchMode);
 
@@ -424,8 +510,22 @@ export default function MemberRegisterPage({ onNavigate }) {
     ]
   );
 
+  const renewalPlanPrice = isRenewalMode ? Math.max(0, Number(basePricing.finalPrice) || 0) : 0;
+  const renewalCreditApplied = isRenewalMode
+    ? Math.min(renewalCreditBalance, renewalPlanPrice)
+    : 0;
+  const renewalCreditRemaining = isRenewalMode
+    ? Math.max(0, renewalCreditBalance - renewalCreditApplied)
+    : 0;
+  const renewalAmountAfterCredit = isRenewalMode
+    ? Math.ceil(Math.max(0, renewalPlanPrice - renewalCreditApplied) / 100) * 100
+    : 0;
+  const creditOnlyRenewal = isRenewalMode && renewalCreditApplied > 0 && renewalAmountAfterCredit === 0;
+  const showRenewalCreditReview = isRenewalMode && renewalCreditApplied > 0 && renewalAmountAfterCredit > 0 && !renewalPaymentStarted;
+
   const pricing = useMemo(() => {
     if (isPlanSwitchMode) return { ...basePricing, finalPrice: switchPreview?.payable ?? 0 };
+    if (isRenewalMode) return { ...basePricing, finalPrice: renewalAmountAfterCredit };
     if (!isSettleMode) return basePricing;
     const dueAmt = Number(settleMeta?.remaining_amount || 0);
     return {
@@ -436,10 +536,11 @@ export default function MemberRegisterPage({ onNavigate }) {
       feeDiscount: 0,
       finalPrice: dueAmt,
     };
-  }, [isPlanSwitchMode, switchPreview, isSettleMode, settleMeta, basePricing]);
+  }, [isPlanSwitchMode, switchPreview, isRenewalMode, renewalAmountAfterCredit, isSettleMode, settleMeta, basePricing]);
 
   const effectivePaidAmount = useMemo(() => {
-    if (!form.allow_partial) {
+    const partialEnabled = form.allow_partial && !isSettleMode && !isRenewalMode && form.billing_mode !== 'auto_recurring' && form.payment_method !== 'stripe';
+    if (!partialEnabled) {
       return pricing.finalPrice;
     }
     const rawText = String(form.paid_amount_input ?? '').trim();
@@ -449,15 +550,23 @@ export default function MemberRegisterPage({ onNavigate }) {
     return raw;
   }, [
     form.allow_partial,
+    form.billing_mode,
+    form.payment_method,
+    isSettleMode,
+    isRenewalMode,
     form.paid_amount_input,
     pricing.finalPrice,
   ]);
 
   const remainingBalance = useMemo(() => {
-    if (!form.allow_partial) return 0;
+    if (!form.allow_partial || isSettleMode || isRenewalMode || form.billing_mode === 'auto_recurring' || form.payment_method === 'stripe') return 0;
     return Math.max(0, pricing.finalPrice - effectivePaidAmount);
   }, [
     form.allow_partial,
+    form.billing_mode,
+    form.payment_method,
+    isSettleMode,
+    isRenewalMode,
     pricing.finalPrice,
     effectivePaidAmount,
   ]);
@@ -477,6 +586,9 @@ export default function MemberRegisterPage({ onNavigate }) {
 
   function clearFeedback() {
     setError('');
+    setFormErrors({});
+    setPaymentReferenceError('');
+    setPaymentSlipError('');
     setResult(null);
   }
 
@@ -498,6 +610,7 @@ export default function MemberRegisterPage({ onNavigate }) {
   function handleTextChange(e) {
     const { name, value, type, checked } = e.target;
     clearFeedback();
+    if (name === 'reference_id') setPaymentReferenceError('');
 
     if (type === 'checkbox') {
       setForm((prev) => ({
@@ -541,6 +654,17 @@ export default function MemberRegisterPage({ onNavigate }) {
         return;
       }
       setForm((prev) => ({ ...prev, paid_amount_input: String(parsed) }));
+      return;
+    }
+
+    if (name === 'billing_mode') {
+      setForm((prev) => ({
+        ...prev,
+        billing_mode: value,
+        payment_method: value === 'auto_recurring' ? 'stripe' : (prev.payment_method === 'stripe' ? 'cash' : prev.payment_method),
+        allow_partial: false,
+        paid_amount_input: String(pricing.finalPrice ?? 0),
+      }));
       return;
     }
 
@@ -625,7 +749,8 @@ export default function MemberRegisterPage({ onNavigate }) {
     });
 
     if (!check.ok) {
-      setError(check.error);
+      setFormErrors(check.errors || {});
+      setError('');
       return;
     }
 
@@ -664,10 +789,31 @@ export default function MemberRegisterPage({ onNavigate }) {
   }
 
   async function handleConfirmPayment(e) {
-    e.preventDefault();
+    const creditOnly = Boolean(e?.creditOnly);
+    const checkoutForm = creditOnly
+      ? {
+          ...form,
+          billing_mode: 'one_time',
+          payment_method: 'cash',
+          allow_partial: false,
+          paid_amount_input: '0',
+          reference_id: '',
+          slip_image_name: '',
+          slip_image_preview: '',
+        }
+      : form;
+    e?.preventDefault?.();
     if (isSubmitting || submitLockRef.current || (isSettleMode && !settleMeta)) return;
 
     clearFeedback();
+
+    if (creditOnly && !(
+      (isPlanSwitchMode && switchPreview?.payable === 0 && switchPreview.appliedCredit > 0) ||
+      (isRenewalMode && creditOnlyRenewal)
+    )) {
+      setError('Credit can confirm this payment only when it fully covers the amount due.');
+      return;
+    }
 
     if (!isSettleMode && !selectedPlan) {
       setError('Selected plan is missing.');
@@ -693,13 +839,14 @@ export default function MemberRegisterPage({ onNavigate }) {
       return;
     }
 
-    if (isSettleMode && form.allow_partial) {
+    const partialEnabled = checkoutForm.allow_partial && !isSettleMode && !isRenewalMode && checkoutForm.billing_mode !== 'auto_recurring' && checkoutForm.payment_method !== 'stripe';
+    if (isSettleMode && checkoutForm.allow_partial) {
       if (!(effectivePaidAmount > 0 && effectivePaidAmount < settleMeta.remaining_amount)) {
         setError('Enter an amount above zero and below the outstanding balance, or turn off partial payment to settle in full.');
         return;
       }
-    } else if (form.allow_partial) {
-      const rawPartial = String(form.paid_amount_input ?? '').trim();
+    } else if (partialEnabled) {
+      const rawPartial = String(checkoutForm.paid_amount_input ?? '').trim();
       const parsedPartial = rawPartial === '' ? NaN : Number(rawPartial);
       const validPartial =
         Number.isFinite(parsedPartial) &&
@@ -720,13 +867,16 @@ export default function MemberRegisterPage({ onNavigate }) {
       }
     }
 
-    if (form.payment_method === 'mobile_banking') {
-      if (!form.reference_id.trim()) {
-        setError('Please enter a mobile banking transaction reference no.');
-        return;
+    if (checkoutForm.payment_method === 'mobile_banking') {
+      const hasReference = Boolean(checkoutForm.reference_id.trim());
+      const hasSlip = Boolean(checkoutForm.slip_image_preview || checkoutForm.slip_image_name);
+      if (!hasReference) {
+        setPaymentReferenceError('Please enter a mobile banking transaction reference no.');
       }
-      if (!form.slip_image_preview && !form.slip_image_name) {
-        setError('Please attach a payment slip screenshot.');
+      if (!hasSlip) {
+        setPaymentSlipError('Please attach a payment slip screenshot.');
+      }
+      if (!hasReference || !hasSlip) {
         return;
       }
     }
@@ -750,6 +900,8 @@ export default function MemberRegisterPage({ onNavigate }) {
         const paymentMethodLabel =
           form.payment_method === 'mobile_banking'
             ? `Mobile Banking (${form.mobile_wallet})`
+            : form.payment_method === 'stripe'
+              ? 'Stripe'
             : 'Cash';
 
         const targetPayId = settleNow.payment_id;
@@ -1125,7 +1277,8 @@ export default function MemberRegisterPage({ onNavigate }) {
 
       const effectiveForm = wasRenewalUpdate
         ? {
-            ...form,
+            ...checkoutForm,
+            billing_mode: 'one_time',
             full_name:
               form.full_name.trim() || pendingBeforeSubmit.member_name || '',
             phone:
@@ -1139,7 +1292,7 @@ export default function MemberRegisterPage({ onNavigate }) {
           }
         : wasPlanSwitch
           ? {
-              ...form,
+              ...checkoutForm,
               full_name:
                 form.full_name.trim() ||
                 preservedMember?.full_name ||
@@ -1161,7 +1314,7 @@ export default function MemberRegisterPage({ onNavigate }) {
               switched_from_subscription_id:
                 switchBeforeSubmit.switch_from_subscription_id,
             }
-          : { ...form, start_date: form.start_date || getTodayIso() };
+          : { ...checkoutForm, start_date: checkoutForm.start_date || getTodayIso() };
 
       const runner =
         typeof processMemberRegistration === 'function'
@@ -1175,7 +1328,7 @@ export default function MemberRegisterPage({ onNavigate }) {
           selectedPlan,
           selectedPromo,
           pricing,
-          effectivePaidAmount,
+          effectivePaidAmount: creditOnly ? 0 : effectivePaidAmount,
           remainingBalance,
           existingSubscriptions: subscriptions,
           existingMember: preservedMember,
@@ -1187,6 +1340,7 @@ export default function MemberRegisterPage({ onNavigate }) {
 
       if (wasRenewalUpdate && summary?.type !== 'error') {
         setRenewalMeta(null);
+        void queryClient.invalidateQueries({ queryKey: ['member-profile'] });
       }
       if (wasPlanSwitch && summary?.type !== 'error') {
         setPlanSwitchMeta(null);
@@ -1249,12 +1403,6 @@ export default function MemberRegisterPage({ onNavigate }) {
   }
 
   function handleDoneReset() {
-    const returnToPayments = Boolean(
-      result?.isSettleComplete || result?.isUnconfirmed
-    );
-    const returnToSubs = Boolean(
-      result?.isPlanSwitch || result?.isRenewalUpdate
-    );
     clearPendingSettleFromSession();
     clearPendingRenewalFromSession();
     clearPlanSwitchFromSession();
@@ -1270,23 +1418,17 @@ export default function MemberRegisterPage({ onNavigate }) {
     }
     setStage('select_plan');
 
-    if (returnToPayments) {
-      if (typeof onNavigate === 'function') {
-        onNavigate('payments');
-      }
-      if (typeof window !== 'undefined') {
-        window.location.hash = '#/payments';
-      }
-      return;
+    try {
+      sessionStorage.setItem('payments_preset_tab', 'membership');
+      sessionStorage.removeItem('payments_preset_query');
+    } catch {
+      // Payment list still opens with its default view if storage is unavailable.
     }
-
-    if (returnToSubs) {
-      if (typeof onNavigate === 'function') {
-        onNavigate('subscriptions');
-      }
-      if (typeof window !== 'undefined') {
-        window.location.hash = '#/subscriptions';
-      }
+    if (typeof onNavigate === 'function') {
+      onNavigate('payments');
+    }
+    if (typeof window !== 'undefined') {
+      window.location.hash = '#/payments';
     }
   }
 
@@ -1323,7 +1465,7 @@ export default function MemberRegisterPage({ onNavigate }) {
     <section className="mrf-page">
       <div className="page-heading">
         <div>
-          <h2>
+          <h1>
             {isReceiptReady
               ? result.title || 'Payment Completed'
               : isSettleMode
@@ -1333,7 +1475,7 @@ export default function MemberRegisterPage({ onNavigate }) {
                   : isRenewalMode
                     ? 'Subscription Renewal Payment'
                     : 'New Member Registration'}
-          </h2>
+          </h1>
           <p className="muted">
             {isReceiptReady
               ? result.detail || ''
@@ -1342,7 +1484,7 @@ export default function MemberRegisterPage({ onNavigate }) {
                 : isPlanSwitchMode && planSwitchMeta
                   ? `Existing Member: ${planSwitchMeta.full_name} (${planSwitchMeta.member_code}) · Register Fee: 0 MMK (Already Registered)`
                   : isRenewalMode && renewalMeta
-                    ? `Sub #${renewalMeta.subscription_id} · Paid Date: ${getTodayIso()} · Next Period: ${renewalMeta.next_start_date} → ${pricing.endDate}`
+                  ? `${renewalSubscriptionCode} · Paid Date: ${getTodayIso()} · Next Period: ${renewalMeta.next_start_date} → ${pricing.endDate}`
                     : 'Auto today start date & register fee'}
           </p>
         </div>
@@ -1389,7 +1531,7 @@ export default function MemberRegisterPage({ onNavigate }) {
           {result.photoWarning && <div className="mrf-notice is-warning" role="status">{result.photoWarning}</div>}
           <PaymentSuccessBanner
             variant={result.type === 'success' ? 'success' : 'warning'}
-            badgeText={`${(result.statusBadge || result.type).toUpperCase()}${
+            badgeText={`${(result.type === 'success' && !result.isSettleComplete ? (result.isRenewalUpdate ? 'RENEWED' : result.isPlanSwitch ? 'UPDATED' : 'REGISTERED') : (result.statusBadge || result.type)).toUpperCase()}${
               result.paymentId ? ` · ${result.paymentId}` : ''
             }`}
             codeLabel={
@@ -1397,7 +1539,11 @@ export default function MemberRegisterPage({ onNavigate }) {
             }
             title={
               result.type === 'success'
-                ? undefined
+                ? result.isRenewalUpdate
+                  ? 'Membership renewed successfully'
+                  : result.isPlanSwitch
+                    ? 'Membership plan updated successfully'
+                    : 'Member registered successfully'
                 : result.title || 'Payment Pending'
             }
             summaryText={`${result.memberName} (${result.planName})`}
@@ -1436,8 +1582,9 @@ export default function MemberRegisterPage({ onNavigate }) {
           {stage === 'form' && (
             <MemberFormStep
               photoUrl={photoUrl}
-                existingMembers={members}
-                canProceed={!settingsLoading && (isRenewalMode || isPlanSwitchMode || registrationFee !== null)}
+              errors={formErrors}
+              existingMembers={members}
+              canProceed={!settingsLoading && (isRenewalMode || isPlanSwitchMode || registrationFee !== null)}
               form={form}
               pricing={pricing}
               activePromos={activePromos}
@@ -1457,103 +1604,239 @@ export default function MemberRegisterPage({ onNavigate }) {
             />
           )}
 
-          {stage === 'preview' && (
-            <>
-              {isPlanSwitchMode && activePromos.length > 0 && (
-                <div className="panel" style={{ padding: '12px 16px' }}>
-                  <label
-                    htmlFor="plan-switch-promo"
-                    style={{
-                      display: 'block',
-                      fontSize: '13px',
-                      fontWeight: 600,
-                      marginBottom: '6px',
-                    }}
-                  >
-                    Promotion Code (Optional)
-                  </label>
-                  <select
-                    id="plan-switch-promo"
-                    className="payp-select"
-                    value={form.promotion_id}
-                    onChange={handlePromoChange}
-                  >
-                    <option value="">No Promotion</option>
-                    {activePromos.map((pr) => {
-                      const prId = pr.promotion_id ?? pr.id;
-                      return (
-                        <option key={prId} value={String(prId)}>
-                          {pr.code} \u2014 {pr.name || pr.title || ''}
-                        </option>
-                      );
-                    })}
-                  </select>
+          {stage === 'preview' && isPlanSwitchMode && (
+            <div className="panel mrf-switch-preview">
+              <div className="mrf-switch-preview__header">
+                <div>
+                  <h3>Review Plan Change</h3>
+                  <p className="muted">Check the new plan and credit before confirming.</p>
                 </div>
+                <span className="badge green">Plan Change</span>
+              </div>
+
+              <div className="mrf-switch-preview__details">
+                <div className="mrf-switch-preview__identity-card">
+                  <span>Member</span>
+                  <strong>{form.full_name || planSwitchMeta?.full_name || EM_DASH} · {planSwitchMeta?.member_code || EM_DASH}</strong>
+                </div>
+                <div className="mrf-switch-preview__identity-card">
+                  <span>Previous Subscription</span>
+                  <strong>{previousSwitchSubscriptionCode}</strong>
+                </div>
+                <div className="mrf-switch-preview__identity-card">
+                  <span>New Plan</span>
+                  <strong>
+                    {selectedPlan?.name || EM_DASH} · {selectedPlan?.duration_months ?? selectedPlan?.duration ?? '—'} mo
+                    {selectedPlan?.tier ? ` · ${selectedPlan.tier} Tier` : ''}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="mrf-switch-preview__calculation">
+                <h4>Credit &amp; Payment Calculation</h4>
+                <div className="mrf-switch-preview__row">
+                  <span>Plan Price</span>
+                  <strong>{money(selectedPlan?.price ?? pricing.planPrice)}</strong>
+                </div>
+                <div className="mrf-switch-preview__row">
+                  <span>Register Fee</span>
+                  <strong>0 MMK (waived)</strong>
+                </div>
+                {selectedPromo && (
+                  <div className="mrf-switch-preview__row">
+                    <span>Promotion</span>
+                    <strong>{selectedPromo.code}</strong>
+                  </div>
+                )}
+                {(pricing.planDiscount || 0) > 0 && (
+                  <div className="mrf-switch-preview__row">
+                    <span>Promotion Discount</span>
+                    <strong>−{money(pricing.planDiscount)}</strong>
+                  </div>
+                )}
+                <div className="mrf-switch-preview__row">
+                  <span>Current Credit Balance</span>
+                  <strong>{switchCreditBalance != null ? money(switchCreditBalance) : switchPreview ? money(switchPreview.appliedCredit) : 'Calculating…'}</strong>
+                </div>
+                <div className="mrf-switch-preview__row">
+                  <span>Credit Used</span>
+                  <strong>{switchPreview ? money(switchPreview.appliedCredit) : 'Calculating…'}</strong>
+                </div>
+                <div className="mrf-switch-preview__row">
+                  <span>Credit Remaining</span>
+                  <strong>{switchCreditRemaining != null ? money(switchCreditRemaining) : switchPreview ? '0 MMK' : 'Calculating…'}</strong>
+                </div>
+                <div className="mrf-switch-preview__row mrf-switch-preview__row--due">
+                  <span>Additional Payment Due</span>
+                  <strong>{switchPreview ? money(switchPreview.payable) : 'Calculating…'}</strong>
+                </div>
+              </div>
+
+              <label className="mrf-switch-preview__promo" htmlFor="plan-switch-promo">
+                <span>Promotion Code (Optional)</span>
+                <select
+                  id="plan-switch-promo"
+                  className="payp-select"
+                  value={form.promotion_id}
+                  onChange={handlePromoChange}
+                >
+                  <option value="">No Promotion</option>
+                  {activePromos.map((pr) => {
+                    const prId = pr.promotion_id ?? pr.id;
+                    return <option key={prId} value={String(prId)}>{formatPromoOptionLabel(pr)}</option>;
+                  })}
+                </select>
+              </label>
+
+              {switchPreviewState.key === switchKey && switchPreviewState.error && (
+                <div className="mrf-switch-preview__error" role="alert">{switchPreviewState.error}</div>
               )}
 
-              <CheckoutPreviewStep
-                title={
-                  isPlanSwitchMode
-                    ? 'Plan Change Preview'
-                    : 'Member Registration Preview'
-                }
-                customerTitle="Member Details"
-                summaryTitle="Membership Summary"
-                avatarText={
-                  form.full_name?.trim().slice(0, 2).toUpperCase() || 'MB'
-                }
-                avatarImage={photoUrl}
-                customerRows={[
-                  ...(isPlanSwitchMode && planSwitchMeta?.member_code
-                    ? [
-                        {
-                          label: 'Member Code',
-                          value: planSwitchMeta.member_code,
-                        },
-                      ]
-                    : []),
-                  { label: 'Full Name', value: form.full_name },
-                  { label: 'Phone', value: form.phone },
-                  { label: 'Email', value: form.email || EM_DASH },
-                ]}
-                summaryRows={[
-                  { label: 'Plan', value: selectedPlan?.name },
-                  { label: 'Start Date', value: form.start_date },
-                  { label: 'End Date', value: pricing.endDate },
-                  {
-                    label: 'Register Fee',
-                    value: isPlanSwitchMode
-                      ? '0 MMK (Existing Member)'
-                      : money(pricing.registerFee),
-                  },
-                  {
-                    label: 'Promotion',
-                    value: selectedPromo ? selectedPromo.code : 'None',
-                  },
-                  ...(isPlanSwitchMode ? [{ label: 'Applied Credit', value: switchPreview ? money(switchPreview.appliedCredit) : 'Unavailable' }] : []),
-                  { label: 'Total Payable', value: isPlanSwitchMode && !switchPreview ? 'Unavailable' : money(pricing.finalPrice) },
-                ]}
-                onBack={() => {
-                  clearFeedback();
-                  setStage(isPlanSwitchMode ? 'select_plan' : 'form');
-                }}
-                onNext={() => {
-                  clearFeedback();
-                  if (isPlanSwitchMode && !switchPreview) {
-                    setError(switchPreviewState.key === switchKey && switchPreviewState.error || 'Plan switch pricing is still loading or unavailable.');
-                    return;
-                  }
-                  setForm(prev => ({ ...prev, paid_amount_input: String(pricing.finalPrice ?? 0) }));
-                  setStage('payment');
-                }}
-              />
-            </>
+              <div className="mrf-bar-between mrf-switch-preview__actions">
+                <button type="button" className="button secondary" disabled={isSubmitting} onClick={() => { clearFeedback(); setStage('select_plan'); }}>
+                  Back
+                </button>
+                <button
+                  type="button"
+                  className="button primary"
+                  disabled={!switchPreview || isSubmitting}
+                  onClick={() => {
+                    clearFeedback();
+                    if (!switchPreview) return;
+                    if (switchPreview.payable === 0 && switchPreview.appliedCredit > 0) {
+                      handleConfirmPayment({ preventDefault() {}, creditOnly: true });
+                      return;
+                    }
+                    setForm((prev) => ({ ...prev, paid_amount_input: String(switchPreview.payable) }));
+                    setStage('payment');
+                  }}
+                >
+                  {isSubmitting ? 'Confirming…' : switchPreview?.payable === 0 && switchPreview?.appliedCredit > 0 ? 'Confirm with Credit' : 'Continue to Payment'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {stage === 'preview' && !isPlanSwitchMode && (
+            <CheckoutPreviewStep
+              title="Member Registration Preview"
+              customerTitle="Member Details"
+              summaryTitle="Membership Summary"
+              avatarText={form.full_name?.trim().slice(0, 2).toUpperCase() || 'MB'}
+              avatarImage={photoUrl}
+              customerRows={[
+                { label: 'Full Name', value: form.full_name },
+                { label: 'Phone', value: form.phone },
+                { label: 'Email', value: form.email || EM_DASH },
+              ]}
+              summaryRows={[
+                { label: 'Plan', value: selectedPlan?.name },
+                { label: 'Start Date', value: form.start_date },
+                { label: 'End Date', value: pricing.endDate },
+                ...(selectedPromo ? [{ label: 'Promotion', value: selectedPromo.code }] : []),
+                { label: 'Register Fee', value: money(pricing.registerFee) },
+                { label: 'Plan Price', value: money(pricing.planPrice) },
+                ...((pricing.planDiscount || 0) + (pricing.feeDiscount || 0) > 0 ? [{ label: 'Discount', value: `-${money((pricing.planDiscount || 0) + (pricing.feeDiscount || 0))}` }] : []),
+                { label: 'Total Payable', value: money(pricing.finalPrice) },
+              ]}
+              onBack={() => { clearFeedback(); setStage('form'); }}
+              onNext={() => {
+                clearFeedback();
+                setForm((prev) => ({ ...prev, paid_amount_input: String(pricing.finalPrice ?? 0) }));
+                setStage('payment');
+              }}
+            />
           )}
 
           {stage === 'payment' && isPlanSwitchMode && !switchPreview && (
             <div role="alert">{switchPreviewState.key === switchKey && switchPreviewState.error || 'Loading authoritative plan switch pricing…'}</div>
           )}
-          {stage === 'payment' && (!isPlanSwitchMode || switchPreview) && (
+          {stage === 'payment' && showRenewalCreditReview && (
+            <div className="panel mrf-switch-preview mrf-renewal-review">
+              <div className="mrf-switch-preview__header">
+                <div>
+                  <h3>Review Renewal Credit</h3>
+                  <p className="muted">Credit will be used first. Pay the remaining amount in the next step.</p>
+                </div>
+                <span className="badge green">Subscription Renewal</span>
+              </div>
+
+              <div className="mrf-switch-preview__details">
+                <div className="mrf-switch-preview__identity-card">
+                  <span>Subscription</span>
+                  <strong>{renewalSubscriptionCode}</strong>
+                </div>
+                <div className="mrf-switch-preview__identity-card">
+                  <span>Renewal Plan</span>
+                  <strong>{selectedPlan?.name || renewalMeta?.plan_name || EM_DASH}</strong>
+                </div>
+                <div className="mrf-switch-preview__identity-card">
+                  <span>Next Period</span>
+                  <strong>{renewalMeta?.next_start_date || EM_DASH} · {pricing.endDate}</strong>
+                </div>
+              </div>
+
+              <div className="mrf-switch-preview__calculation">
+                <h4>Credit &amp; Payment Calculation</h4>
+                <div className="mrf-switch-preview__row">
+                  <span>Plan Price</span>
+                  <strong>{money(renewalPlanPrice)}</strong>
+                </div>
+                {selectedPromo && (
+                  <div className="mrf-switch-preview__row">
+                    <span>Promotion</span>
+                    <strong>{selectedPromo.code}</strong>
+                  </div>
+                )}
+                <div className="mrf-switch-preview__row">
+                  <span>Current Credit Balance</span>
+                  <strong>{money(renewalCreditBalance)}</strong>
+                </div>
+                <div className="mrf-switch-preview__row">
+                  <span>Credit Used</span>
+                  <strong>−{money(renewalCreditApplied)}</strong>
+                </div>
+                <div className="mrf-switch-preview__row">
+                  <span>Credit Remaining</span>
+                  <strong>{money(renewalCreditRemaining)}</strong>
+                </div>
+                <div className="mrf-switch-preview__row mrf-switch-preview__row--due">
+                  <span>Additional Payment Due</span>
+                  <strong>{money(renewalAmountAfterCredit)}</strong>
+                </div>
+              </div>
+
+              <div className="mrf-bar-between mrf-switch-preview__actions">
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={isSubmitting || renewalCreditLoading}
+                  onClick={() => {
+                    clearFeedback();
+                    clearPendingRenewalFromSession();
+                    setRenewalMeta(null);
+                    onNavigate?.('subscriptions');
+                    if (typeof window !== 'undefined') window.location.hash = '#/subscriptions';
+                  }}
+                >
+                  Back
+                </button>
+                <button
+                  type="button"
+                  className="button primary"
+                  disabled={isSubmitting || renewalCreditLoading}
+                  onClick={() => {
+                    clearFeedback();
+                    setForm((prev) => ({ ...prev, paid_amount_input: String(renewalAmountAfterCredit) }));
+                    setRenewalPaymentStarted(true);
+                  }}
+                >
+                  Continue to Payment
+                </button>
+              </div>
+            </div>
+          )}
+          {stage === 'payment' && (!isPlanSwitchMode || switchPreview) && !showRenewalCreditReview && (
             <CheckoutPaymentStep
               title={
                 isSettleMode
@@ -1561,20 +1844,28 @@ export default function MemberRegisterPage({ onNavigate }) {
                   : isPlanSwitchMode
                     ? `Plan Change Payment (${planSwitchMeta?.member_code || ''})`
                     : isRenewalMode
-                      ? `Subscription Renewal Payment (Sub #${renewalMeta.subscription_id})`
+                      ? `Subscription Renewal Payment (${renewalSubscriptionCode})`
                       : 'Membership Payment'
               }
               form={form}
               pricing={pricing}
               effectivePaidAmount={effectivePaidAmount}
               remainingBalance={remainingBalance}
-              isSubmitting={isSubmitting || (isSettleMode && catalogLoading)}
-              allowPartialPayment={!isRenewalMode}
+              renewalPlanPrice={renewalPlanPrice}
+              renewalCreditBalance={renewalPaymentStarted ? 0 : renewalCreditBalance}
+              renewalCreditApplied={renewalPaymentStarted ? 0 : renewalCreditApplied}
+              renewalCreditRemaining={renewalPaymentStarted ? 0 : renewalCreditRemaining}
+              creditOnly={creditOnlyRenewal}
+              submitLabel={creditOnlyRenewal ? 'Confirm with Credit' : 'Pay & Complete'}
+              isSubmitting={isSubmitting || (isSettleMode && catalogLoading) || renewalCreditLoading}
+              allowPartialPayment={!isRenewalMode && !isSettleMode}
+              includeStripe
               onSelectPaymentMethod={(method) => {
                 clearFeedback();
                 setForm((prev) => ({
                   ...prev,
                   payment_method: method,
+          ...(method === 'stripe' ? { allow_partial: false, paid_amount_input: String(pricing.finalPrice ?? 0) } : {}),
                   reference_id: method === 'mobile_banking' ? prev.reference_id : '',
                   slip_image_name:
                     method === 'mobile_banking' ? prev.slip_image_name : '',
@@ -1586,9 +1877,14 @@ export default function MemberRegisterPage({ onNavigate }) {
                 clearFeedback();
                 setForm((prev) => ({ ...prev, mobile_wallet: wallet }));
               }}
+              billingMode={isRenewalMode ? 'one_time' : (form.billing_mode || 'one_time')}
+              showBillingType={!isSettleMode && !isRenewalMode}
+              referenceError={paymentReferenceError}
+              slipValidationError={paymentSlipError}
               onTextChange={handleTextChange}
               onChangeSlipImage={({ name, dataUrl }) => {
                 clearFeedback();
+                setPaymentSlipError('');
                 setForm((prev) => ({
                   ...prev,
                   slip_image_name: name || '',
@@ -1614,7 +1910,9 @@ export default function MemberRegisterPage({ onNavigate }) {
                 }
                 setStage('preview');
               }}
-              onSubmit={handleConfirmPayment}
+              onSubmit={creditOnlyRenewal
+                ? (e) => handleConfirmPayment({ preventDefault: () => e.preventDefault(), creditOnly: true })
+                : handleConfirmPayment}
             />
           )}
         </>

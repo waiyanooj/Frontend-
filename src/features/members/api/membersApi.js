@@ -113,6 +113,7 @@ export async function saveDirectoryMember(id, member, { withAccessToken, statusO
     full_name: member.full_name,
     phone: member.phone,
     email: member.email || null,
+    status: member.status,
   };
   const response = withAccessToken
     ? await withAccessToken((accessToken, signal) =>

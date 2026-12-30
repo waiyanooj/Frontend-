@@ -1,4 +1,4 @@
-export const STAFF_PAGE_LIMIT = 10;
+export const STAFF_PAGE_LIMIT = 5;
 export const ELIGIBLE_ACCOUNT_PAGE_LIMIT = 100;
 export const SALARY_TYPES = Object.freeze(["monthly", "daily", "hourly"]);
 export const API_ASSIGNABLE_ROLE_NAMES = new Set([

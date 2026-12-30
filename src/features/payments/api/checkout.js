@@ -1,12 +1,18 @@
 export const checkoutMethods = [
   { id: 'cash', label: 'Cash', sub: 'Front desk cash settlement' },
   { id: 'mobile_banking', label: 'Mobile Banking', sub: 'KPay · WavePay · AyaPay' },
+  { id: 'stripe', label: 'Card (Stripe)', sub: 'Pay securely by card with Stripe' },
 ];
 
 export function validateCheckout(method = 'cash', mode = 'one_time') {
-  if (mode !== 'one_time' || !checkoutMethods.some(({ id }) => id === method)) {
-    throw new Error('Choose cash or mobile banking for a one-time payment.');
+  if (mode === 'auto_recurring' && method === 'stripe') return;
+  if (mode === 'one_time' && checkoutMethods.some(({ id }) => id === method)) return;
+  if (mode !== 'one_time' && mode !== 'auto_recurring') {
+    throw new Error('Choose a supported membership billing type.');
   }
+  throw new Error(mode === 'auto_recurring'
+    ? 'Auto-recurring membership payments require a Stripe card.'
+    : 'Choose cash, mobile banking, or a Stripe card for a one-time payment.');
 }
 
 // The API accepts up to 100 KiB of JSON, including the data URL and other fields.

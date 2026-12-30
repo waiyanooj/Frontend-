@@ -1,4 +1,4 @@
-export const EXPENSE_PAGE_LIMIT = 10;
+export const EXPENSE_PAGE_LIMIT = 5;
 export const EXPENSE_DESCRIPTION_MAX_LENGTH = 255;
 export const CATEGORY_NAME_MAX_LENGTH = 80;
 export const CATEGORY_OPTIONS_LIMIT = 100;

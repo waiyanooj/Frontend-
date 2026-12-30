@@ -99,7 +99,7 @@ export default function PaymentReportPage() {
       </div>
 
       <section className="panel">
-        <div className="table-toolbar report-toolbar">
+        <div className="table-toolbar report-toolbar table-filter-bar">
           <div className="search-box">
             <Icon name="search" size={18} />
             <input

@@ -10,7 +10,7 @@ export default function SubscriptionTable({
   totalCount = 0,
   page = 1,
   totalPages = 1,
-  pageSize = 8,
+  pageSize = 5,
   onPageChange,
   onSelectStatus,
   onUpdateManual,
@@ -23,7 +23,7 @@ export default function SubscriptionTable({
   const safeTotal = Number(totalCount) || 0;
   const safePage = Math.max(1, Number(page) || 1);
   const safeTotalPages = Math.max(1, Number(totalPages) || 1);
-  const safePageSize = Math.max(1, Number(pageSize) || 8);
+  const safePageSize = Math.max(1, Number(pageSize) || 5);
 
   return (
     <>
@@ -68,7 +68,8 @@ export default function SubscriptionTable({
                       currentSubId
                 );
               const showChangePlan = isCanceled && !hasSwitchedAway && !row.is_switched &&
-                row.can_change_plan !== false && !hasBalance && Boolean(onChangePlan);
+                Boolean(onChangePlan);
+              const blockChangePlan = hasBalance || row.has_pending_plan_change || row.can_change_plan === false;
 
               const memberName = row?.member_name || row?.full_name || '—';
               const memberCode = row?.member_code || '—';
@@ -78,18 +79,14 @@ export default function SubscriptionTable({
               const durationMonths =
                 row?.duration_months ?? row?.duration_months_snapshot ?? 1;
 
-              const paymentPillLabel =
-                row?.open_balance_receipt_no ||
-                row?.latest_receipt_no ||
-                row?.last_receipt_no ||
-                row?.subscription_code ||
-                subId;
-
               return (
-                <tr key={`${currentSubId}-${idx}`}>
+                <tr
+                  key={`${currentSubId}-${idx}`}
+                  className={row.is_expiry_red_alert ? 'subp-row-expiring' : undefined}
+                >
                   <td className="reference subp-cell-id">
-                    <span className="subp-id-text" title={row?.subscription_code || String(subId)}>
-                      {row?.subscription_code || subId}
+                    <span className="subp-id-text" title={row?.subscription_code || 'Subscription'}>
+                      {row?.subscription_code || '—'}
                     </span>
                   </td>
 
@@ -99,7 +96,10 @@ export default function SubscriptionTable({
                         {memberName}
                       </strong>
                       <small className="subp-sub-text">
-                        {memberCode} · {memberPhone}
+                        {memberCode}
+                      </small>
+                      <small className="subp-sub-text">
+                        {memberPhone}
                       </small>
                       <button
                         type="button"
@@ -118,19 +118,14 @@ export default function SubscriptionTable({
                       <strong className="subp-primary-text">
                         {hasPlan ? planName : 'No plan'}
                       </strong>
+                      {row?.plan_tier && (
+                        <small className="subp-sub-text">{row.plan_tier} Tier</small>
+                      )}
                       <small className="subp-sub-text">
-                        {hasPlan && `${durationMonths} mo (30d/mo) · `}
-                        <span
-                          className={
-                            billingProvider === 'stripe'
-                              ? 'subp-stripe-text'
-                              : ''
-                          }
-                        >
-                          {billingProvider === 'stripe'
-                            ? 'Auto / Stripe'
-                            : 'Manual'}
-                        </span>
+                        {hasPlan ? `${durationMonths} mo (30d/mo)` : ''}
+                      </small>
+                      <small className={`subp-sub-text ${billingProvider === 'stripe' ? 'subp-stripe-text' : ''}`}>
+                        {billingProvider === 'stripe' ? 'Auto / Stripe' : 'Manual'}
                       </small>
                     </div>
                   </td>
@@ -159,13 +154,18 @@ export default function SubscriptionTable({
                             : `${daysLeft}d left`}
                         </small>
                       )}
+                      {row?.last_payment_date_label && row.last_payment_date_label !== '—' && (
+                        <small className="subp-sub-text">Updated {row.last_payment_date_label}</small>
+                      )}
                     </div>
                   </td>
 
                   <td className="subp-cell-status">
                     <div className="subp-status-stack">
                       <Badge>{row.is_switched ? 'switched' : status}</Badge>
-                      {row.switched_to_subscription_id && <small>To #{row.switched_to_subscription_id}</small>}
+                      {row.switched_to_subscription_code && (
+                        <small>To {row.switched_to_subscription_code}</small>
+                      )}
                       {onSelectStatus && !row.is_switched && <select
                         aria-label={`Change status for subscription ${subId}`}
                         className="subp-status-select"
@@ -181,20 +181,22 @@ export default function SubscriptionTable({
                   </td>
 
                   <td className="subp-cell-pay">
-                    <button
-                      type="button"
-                      className="subp-link-pill"
-                      title={`View payments for ${memberName}`}
-                      onClick={() => onOpenPayments?.(row)}
-                    >
-                      <span>{paymentPillLabel}</span>
-                      <span className="subp-link-arrow">↗</span>
-                    </button>
-                    {(hasBalance || row.payment_count > 1) && (
-                      <small className={hasBalance ? 'subp-pay-meta is-partial' : 'subp-pay-meta'}>
-                        {hasBalance ? 'Due ' + money(row.remaining_amount) : row.payment_count + ' payments'}
-                      </small>
-                    )}
+                    <div className="subp-pay-stack">
+                      <button
+                        type="button"
+                        className="subp-link-pill"
+                        title={`View payments for ${memberName}`}
+                        onClick={() => onOpenPayments?.(row)}
+                      >
+                        <span>{row?.open_balance_receipt_no || row?.latest_receipt_no || row?.last_receipt_no || row?.subscription_code || '—'}</span>
+                        <span className="subp-link-arrow">↗</span>
+                      </button>
+                      {(hasBalance || row.payment_count > 1) && (
+                        <small className={hasBalance ? 'subp-pay-meta is-partial' : 'subp-pay-meta'}>
+                          {hasBalance ? 'Due ' + money(row.remaining_amount) : row.payment_count + ' payments'}
+                        </small>
+                      )}
+                    </div>
                   </td>
 
                   <td className="subp-cell-action">
@@ -223,6 +225,8 @@ export default function SubscriptionTable({
                         <button
                           type="button"
                           className="text-button subp-action-link"
+                          disabled={blockChangePlan}
+                          title={blockChangePlan ? 'A plan change is already awaiting full payment. Settle the remaining balance before another plan change.' : 'Change plan'}
                           onClick={() => onChangePlan?.(row)}
                         >
                           Change Plan
